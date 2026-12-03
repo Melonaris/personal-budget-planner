@@ -1,0 +1,98 @@
+package ch.personalbudget.seed;
+
+import ch.personalbudget.data.PeopleRepo;
+import ch.personalbudget.data.Rows.ScenarioSettings;
+import ch.personalbudget.data.Rows.TaxRowEntry;
+import ch.personalbudget.data.ScenarioRepo;
+import ch.personalbudget.service.CalculationService;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.ApplicationArguments;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.core.annotation.Order;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+
+import static ch.personalbudget.calc.Money.bd;
+
+/**
+ * Creates an invented demo user with demo data (profile "dev" only). All numbers are made up.
+ * Runs only if the demo user does not exist yet, so it never overwrites anything.
+ */
+@Component
+@Order(1) // before UserBootstrap: where demo data is switched on, its user comes first
+@ConditionalOnProperty(name = "app.seed-demo", havingValue = "true")
+public class DemoSeeder implements ApplicationRunner {
+
+    private final PeopleRepo people;
+    private final ScenarioRepo scenarios;
+    private final PasswordEncoder encoder;
+    private final String username;
+    private final String password;
+
+    public DemoSeeder(PeopleRepo people, ScenarioRepo scenarios, PasswordEncoder encoder,
+                      @Value("${app.demo.username}") String username, @Value("${app.demo.password}") String password) {
+        this.people = people;
+        this.scenarios = scenarios;
+        this.encoder = encoder;
+        this.username = username;
+        this.password = password;
+    }
+
+    @Override
+    @Transactional
+    public void run(ApplicationArguments args) {
+        if (people.findUser(username).isPresent()) {
+            return;
+        }
+        long user = people.insertUser(username, encoder.encode(password));
+        long employer = people.insertEmployer(user, "Demo AG");
+        people.upsertYearSettings(employer, 2026, bd(6000), false, 12, bd("0.053"), bd("0.011"), bd("0.002425"),
+                bd(250), "Demo");
+        long mels = people.insertMunicipality(user, "Mels", "SG");
+        people.insertMunicipality(user, "Hasle b. B.", "BE");
+
+        ScenarioSettings settings = new ScenarioSettings("Monatsbudget", employer, 2026, mels, "LEDIG",
+                "KONFESSIONSLOS", 0, null, null, bd("0.03"), bd(2), bd(5), bd("0.2"), bd(1260), 6, bd(5000));
+        long scenario = scenarios.insert(user, true, settings);
+        var row = scenarios.find(user, scenario).orElseThrow();
+
+        people.replaceTaxTable(user, mels, 2026, CalculationService.profileHash(row), "MANUAL", demoTaxTable());
+
+        scenarios.insertTarget(scenario, "Notfallkonto", bd("0.5"), true, 0, null);
+        scenarios.insertTarget(scenario, "Anlage Fonds", bd("0.25"), false, 1, null);
+        scenarios.insertTarget(scenario, "Sparkonto", bd("0.25"), false, 2, null);
+
+        long fix = scenarios.insertGroup(scenario, "Fixkosten", true, 0);
+        item(fix, "Miete", "1400", 12, "FIXED", 1, true, 0);
+        item(fix, "Krankenkasse", "400", 12, "FIXED", 1, true, 1);
+        item(fix, "Hausrat", "480", 1, "FIXED", 1, false, 2);
+        item(fix, "Strom", "360", 1, "SHARED", 2, true, 3);
+        long life = scenarios.insertGroup(scenario, "Leben", true, 1);
+        item(life, "Lebensmittel", "85", 12, "PER_WEEK", 1, true, 0);
+        item(life, "Essen auswaerts", "20", 12, "PER_WORKDAY", 1, false, 1);
+        long other = scenarios.insertGroup(scenario, "Weiteres", true, 2);
+        item(other, "Abo", "60", 4, "FIXED", 1, false, 0);
+    }
+
+    private void item(long group, String name, String amount, int times, String kind, int sharedBy,
+                      boolean essential, int order) {
+        scenarios.insertItem(group, name, bd(amount), times, kind, sharedBy, true, essential, null, order, null);
+    }
+
+    /** Invented tax steps for the demo (income -> yearly tax), 40000 to 100000 in steps of 2500. */
+    private static List<TaxRowEntry> demoTaxTable() {
+        long[] tax = {2621, 2944, 3341, 3784, 4208, 4664, 5127, 5610, 6074, 6537, 7020, 7483, 7973, 8444, 8993,
+                9523, 10055, 10604, 11135, 11686, 12256, 12846, 13464, 14072, 14704};
+        List<TaxRowEntry> rows = new ArrayList<>();
+        for (int i = 0; i < tax.length; i++) {
+            rows.add(new TaxRowEntry(BigDecimal.valueOf(40000L + 2500L * i), BigDecimal.valueOf(tax[i])));
+        }
+        return rows;
+    }
+}

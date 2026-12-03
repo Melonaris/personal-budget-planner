@@ -1,0 +1,325 @@
+export type Kind = 'FIXED' | 'SHARED' | 'PER_WEEK' | 'PER_WORKDAY';
+
+export interface Me {
+  id: number;
+  username: string;
+}
+
+export interface Scenario {
+  id: number;
+  userId: number;
+  isBase: boolean;
+  name: string;
+  employerId: number | null;
+  year: number;
+  municipalityId: number | null;
+  taxCivilStatus: string;
+  taxDenomination: string;
+  taxChildren: number;
+  taxPartnerIncome: number | null;
+  taxWealth: number | null;
+  safetyMargin: number;
+  homeofficeDays: number;
+  holidayWeeks: number;
+  savingsThreshold: number;
+  pillar3aYearly: number;
+  emergencyMonths: number;
+  emergencyBalance: number;
+}
+
+/** The editable part of a scenario (request body of PUT /api/scenarios/{id}). */
+/** extraEmployerIds: the further jobs of the scenario; left out = unchanged, empty = none. */
+export type ScenarioBody = Omit<Scenario, 'id' | 'userId' | 'isBase'> & { extraEmployerIds?: number[] };
+
+export interface Group {
+  id: number;
+  scenarioId: number;
+  name: string;
+  active: boolean;
+  sortOrder: number;
+}
+
+export interface Item {
+  id: number;
+  groupId: number;
+  name: string;
+  amount: number;
+  timesPerYear: number;
+  kind: Kind;
+  sharedBy: number;
+  active: boolean;
+  essential: boolean;
+  note: string | null;
+  sortOrder: number;
+  accountId: number | null;
+}
+
+export interface ItemBody {
+  name: string;
+  amount: number;
+  timesPerYear: number;
+  kind: Kind;
+  sharedBy: number;
+  active: boolean;
+  essential: boolean;
+  note: string | null;
+  accountId: number | null;
+}
+
+export interface Target {
+  id: number;
+  scenarioId: number;
+  name: string;
+  share: number;
+  emergencyFund: boolean;
+  sortOrder: number;
+  accountId: number | null;
+}
+
+export interface TargetBody {
+  name: string;
+  share: number;
+  emergencyFund: boolean;
+  accountId: number | null;
+}
+
+export interface GroupView {
+  group: Group;
+  items: Item[];
+}
+
+export interface ScenarioDetail {
+  scenario: Scenario;
+  groups: GroupView[];
+  savingsTargets: Target[];
+  /** employers of the further jobs; the main job is scenario.employerId */
+  extraEmployerIds: number[];
+}
+
+export interface CalcResult {
+  grossYearly: number;
+  grossMonthly: number;
+  ahv: number;
+  alv: number;
+  nbu: number;
+  pk: number;
+  net: number;
+  taxYearly: number;
+  taxMonthly: number;
+  taxAboveTable: boolean;
+  disposable: number;
+  groupTotals: Record<string, number>;
+  costsTotal: number;
+  surplus: number;
+  surplusPercent: number | null;
+  lowSavings: boolean;
+  pillar3aMonthly: number;
+  remainingToSplit: number;
+  shortfall: boolean;
+  essentialMonthly: number;
+  emergencyTarget: number;
+  emergencyReached: boolean;
+  monthsToEmergencyTarget: number | null;
+  allocations: Record<string, number>;
+  unallocated: number;
+}
+
+export interface Calculation {
+  result: CalcResult;
+  warnings: string[];
+  itemMonthly: Record<string, number>;
+  /** the balance the budget works with: the ledger's if there is one, else the scenario's */
+  emergencyBalance: number;
+  emergencyFromLedger: boolean;
+}
+
+export interface RequiredGross {
+  targetDisposable: number;
+  result: { grossMonthly: number; grossYearly: number; taxYearly: number; settled: boolean };
+}
+
+export interface Employer {
+  id: number;
+  userId: number;
+  name: string;
+  active: boolean;
+}
+
+export interface YearSettings {
+  id: number;
+  employerId: number;
+  year: number;
+  baseGrossMonthly: number;
+  hasThirteenthSalary: boolean;
+  paymentsPerYear: number;
+  ahvRate: number;
+  alvRate: number;
+  nbuRate: number;
+  pkMonthly: number;
+  notes: string | null;
+}
+
+export type YearSettingsBody = Omit<YearSettings, 'id' | 'employerId' | 'year'>;
+
+export interface EmployerView {
+  employer: Employer;
+  years: YearSettings[];
+}
+
+export interface Municipality {
+  id: number;
+  userId: number;
+  name: string;
+  estvId: string | null;
+  canton: string | null;
+}
+
+export interface TaxRow {
+  income: number;
+  tax: number;
+}
+
+export type AccountKind = 'SALARY' | 'EXPENSES' | 'SAVINGS' | 'EMERGENCY' | 'INVESTMENT';
+
+export interface Account {
+  id: number;
+  userId: number;
+  name: string;
+  bank: string | null;
+  kind: AccountKind;
+}
+
+export interface AccountBody {
+  name: string;
+  bank: string | null;
+  kind: AccountKind;
+}
+
+export interface Credit {
+  id: number;
+  scenarioId: number;
+  name: string;
+  /** a fraction: 0.007 = 0.7 % */
+  yearlyRate: number;
+  repaymentStart: string;
+  runtimeMonths: number;
+  active: boolean;
+  autoActivate: boolean;
+  essential: boolean;
+  accountId: number | null;
+}
+
+export interface Draw {
+  id: number;
+  creditId: number;
+  drawDate: string;
+  amount: number;
+}
+
+export interface CreditSummary {
+  totalDrawn: number;
+  balanceAtStart: number;
+  interestBeforeRepayment: number;
+  monthlyPayment: number;
+  months: number;
+  totalPaid: number;
+  totalInterest: number;
+}
+
+export interface CreditView {
+  credit: Credit;
+  draws: Draw[];
+  /** true if the payment is part of the budget today */
+  countsNow: boolean;
+  summary: CreditSummary;
+}
+
+export interface CreditBody {
+  name: string;
+  yearlyRate: number;
+  repaymentStart: string;
+  runtimeMonths: number;
+  active: boolean;
+  autoActivate: boolean;
+  essential: boolean;
+  accountId: number | null;
+  draws: { date: string; amount: number }[];
+}
+
+export interface TransferLine {
+  kind: 'ITEM' | 'CREDIT' | 'SAVING' | 'PILLAR3A';
+  label: string;
+  amount: number;
+}
+
+/** accountId is null for the entry that collects everything without an account. */
+export interface AccountTransfer {
+  accountId: number | null;
+  name: string | null;
+  bank: string | null;
+  kind: AccountKind | null;
+  total: number;
+  lines: TransferLine[];
+}
+
+export interface SalaryChange {
+  id: number;
+  userId: number;
+  employerId: number | null;
+  effectiveOn: string;
+  grossMonthly: number;
+}
+
+/** A log entry with its change against the previous entry of the same employer (null for the first one). */
+export interface SalaryChangeView {
+  change: SalaryChange;
+  previousGross: number | null;
+  changeChf: number | null;
+  changePercent: number | null;
+}
+
+export interface SalaryChangeBody {
+  employerId: number | null;
+  effectiveOn: string;
+  grossMonthly: number;
+}
+
+export type LedgerKind = 'OPENING' | 'MONTHLY' | 'DEPOSIT' | 'WITHDRAWAL' | 'CORRECTION';
+export type Horizon = 'THIS_YEAR' | 'NEXT_YEAR' | 'FIVE_YEARS';
+
+/** The key PILLAR3A stands for the Säule 3a; every other name is a savings target of the base budget. */
+export const PILLAR_3A = 'PILLAR3A';
+
+export interface LedgerFund { name: string; balance: number; emergency: boolean; inBaseBudget: boolean }
+export interface LedgerState { started: boolean; startedOn: string | null; funds: LedgerFund[]; bookingError: string | null }
+export interface LedgerEntry {
+  id: number;
+  fund: string;
+  kind: LedgerKind;
+  entryDate: string;
+  /** signed: withdrawals are negative */
+  amount: number;
+  note: string | null;
+  caughtUp: boolean;
+}
+export interface LedgerView { state: LedgerState; entries: LedgerEntry[] }
+export interface LedgerEntryBody { fund: string; kind: 'DEPOSIT' | 'WITHDRAWAL' | 'CORRECTION'; date: string; amount: number; note: string | null }
+
+export interface HistoryPoint { month: string; partial: boolean; balances: Record<string, number> }
+export interface ProjectionPoint { month: string; balances: Record<string, number> }
+export interface SavingsChart {
+  started: boolean;
+  startedOn: string | null;
+  funds: string[];
+  history: HistoryPoint[];
+  projection: ProjectionPoint[];
+  emergencyTarget: number | null;
+  emergencyFund: string | null;
+  projectionError: string | null;
+}
+
+export interface CreditCurve {
+  repaymentStart: string;
+  monthlyPayment: number;
+  points: { month: string; balance: number }[];
+}

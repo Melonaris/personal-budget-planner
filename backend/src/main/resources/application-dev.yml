@@ -1,0 +1,7 @@
+# Profile "dev": local development with invented demo data.
+# Demo login (NOT real data): user "demo", password below. Never use this profile in Phase B.
+app:
+  seed-demo: true
+  demo:
+    username: demo
+    password: demo-Password-2026

@@ -1,0 +1,119 @@
+package ch.personalbudget.calc;
+
+import java.math.BigDecimal;
+import java.util.List;
+
+/** Plain input types for the calculation engine. No framework, no database: easy to test. */
+public final class Model {
+
+    private Model() {
+    }
+
+    /** How often an item is paid per year. Monthly amount = amount * timesPerYear / 12. */
+    public record Interval(int timesPerYear) {
+        public static final Interval MONTHLY = new Interval(12);
+        public static final Interval QUARTERLY = new Interval(4);
+        public static final Interval YEARLY = new Interval(1);
+
+        public Interval {
+            if (timesPerYear <= 0) {
+                throw new IllegalArgumentException("timesPerYear must be > 0");
+            }
+        }
+
+        public static Interval timesPerYear(int n) {
+            return new Interval(n);
+        }
+    }
+
+    public enum AmountKind {
+        /** Plain amount. */
+        FIXED,
+        /** Amount divided by sharedBy (rent shared by two people). */
+        SHARED,
+        /** Amount per week, converted to a month with 52/12. Interval is ignored. */
+        PER_WEEK,
+        /** Amount per working day: amount * (5 - homeoffice days) * ((52 - holiday weeks) / 12). Interval is ignored. */
+        PER_WORKDAY
+    }
+
+    public record Item(String name, BigDecimal amount, Interval interval, AmountKind kind, int sharedBy,
+                       boolean active, boolean essential) {
+        public Item {
+            if (sharedBy < 1) {
+                throw new IllegalArgumentException("sharedBy must be >= 1");
+            }
+        }
+
+        public static Item fixed(String name, String amount, Interval interval, boolean essential) {
+            return new Item(name, Money.bd(amount), interval, AmountKind.FIXED, 1, true, essential);
+        }
+
+        public Item inactive() {
+            return new Item(name, amount, interval, kind, sharedBy, false, essential);
+        }
+
+        public Item withKind(AmountKind newKind, int newSharedBy) {
+            return new Item(name, amount, interval, newKind, newSharedBy, active, essential);
+        }
+    }
+
+    public record Group(String name, boolean active, List<Item> items) {
+    }
+
+    /** Salary settings of one employer for one year. */
+    public record Salary(BigDecimal baseGrossMonthly, boolean hasThirteenthSalary,
+                         BigDecimal ahvRate, BigDecimal alvRate, BigDecimal nbuRate, BigDecimal pkMonthly) {
+    }
+
+    public record TaxRow(BigDecimal income, BigDecimal tax) {
+    }
+
+    /** What a tax lookup returned. aboveTable is true if the income is higher than the last step. */
+    public record TaxLookup(BigDecimal stepIncome, BigDecimal tax, boolean aboveTable) {
+    }
+
+    /** Tax table for one municipality, year and tax profile. Rows must be sorted by income ascending. */
+    public record TaxTable(List<TaxRow> rows) {
+        public TaxTable {
+            if (rows.isEmpty()) {
+                throw new IllegalArgumentException("tax table is empty");
+            }
+            for (int i = 1; i < rows.size(); i++) {
+                if (rows.get(i).income().compareTo(rows.get(i - 1).income()) <= 0) {
+                    throw new IllegalArgumentException("tax table must be sorted ascending by income");
+                }
+            }
+        }
+
+        /**
+         * Spreadsheet rule: INDEX(table, MIN(rows, COUNTIF(incomes, "<" & Y) + 1)).
+         * The first step strictly above Y; an income exactly on a step uses that step.
+         * Above the last step the last row is used and aboveTable is set.
+         */
+        public TaxLookup lookup(BigDecimal yearlyGross) {
+            int smaller = 0;
+            for (TaxRow row : rows) {
+                if (row.income().compareTo(yearlyGross) < 0) {
+                    smaller++;
+                }
+            }
+            boolean above = smaller >= rows.size();
+            int index = Math.min(rows.size(), smaller + 1) - 1;
+            TaxRow row = rows.get(index);
+            return new TaxLookup(row.income(), row.tax(), above);
+        }
+    }
+
+    /** Scenario settings used by the amount kinds and the savings check. */
+    public record Params(BigDecimal homeofficeDaysPerWeek, BigDecimal holidayWeeks, BigDecimal savingsThreshold) {
+    }
+
+    public record SavingsTarget(String name, BigDecimal share, boolean emergencyFund) {
+    }
+
+    /** Shares of all targets must add up to 1 (100 %). */
+    public record SavingsPlan(BigDecimal pillar3aYearly, int emergencyMonths, BigDecimal emergencyBalance,
+                              List<SavingsTarget> targets) {
+    }
+}

@@ -1,0 +1,13 @@
+# secrets and local config
+.env
+*.xlsx
+*.log
+# build output
+target/
+node_modules/
+dist/
+.angular/
+# IDE
+.idea/
+.vscode/
+*.iml

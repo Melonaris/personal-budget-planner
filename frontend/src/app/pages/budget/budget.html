@@ -1,0 +1,193 @@
+@if (loading() && !detail()) {
+  <p class="muted" role="status">{{ 'common.loading' | translate }}</p>
+} @else if (!scenario()) {
+  <p class="banner warn">{{ 'scenario.none' | translate }}</p>
+} @else {
+  <div class="toolbar">
+    <label class="select">
+      <span class="hidden-visually">{{ 'scenario.select' | translate }}</span>
+      <select [value]="selectedId()" (change)="onSelect($any($event.target).value)">
+        @for (s of scenarios(); track s.id) { <option [value]="s.id" [selected]="s.id === selectedId()">{{ s.name }}{{ s.isBase ? ' ★' : '' }}</option> }
+      </select>
+    </label>
+    <button type="button" class="secondary" (click)="nameAction.set({ kind: 'newScenario' })">{{ 'scenario.new' | translate }}</button>
+    <button type="button" class="secondary" (click)="scenarioOpen.set(true)">{{ 'scenario.settings' | translate }}</button>
+    @if (!scenario()!.isBase) {
+      <button type="button" class="danger" (click)="deleteScenario()">{{ 'common.delete' | translate }}</button>
+    }
+  </div>
+
+  @if (actionError()) {
+    <div class="banner error" role="alert">{{ 'error.' + actionError() | translate }}</div>
+  }
+
+  <div class="layout">
+    <!-- result: first on phones, right column on desktop -->
+    <aside class="stack">
+      @if (calcError()) {
+        <section class="card stack" aria-live="polite">
+          <h2>{{ 'calc.notPossible' | translate }}</h2>
+          <div class="banner warn">{{ 'error.' + calcError() | translate }}</div>
+          @switch (calcError()) {
+            @case ('NO_TAX_TABLE') { <button type="button" (click)="taxOpen.set(true)">{{ 'tax.open' | translate }}</button> }
+            @case ('NO_MUNICIPALITY') { <button type="button" (click)="taxOpen.set(true)">{{ 'tax.open' | translate }}</button> }
+            @case ('NO_EMPLOYER') { <button type="button" (click)="scenarioOpen.set(true)">{{ 'scenario.settings' | translate }}</button> }
+            @case ('NO_SALARY_SETTINGS') { <a class="btn" routerLink="/einstellungen">{{ 'nav.settings' | translate }}</a> }
+          }
+        </section>
+      }
+
+      @if (result(); as r) {
+        <section class="card" aria-labelledby="sum-h">
+          <h2 id="sum-h">{{ 'calc.monthly' | translate }}</h2>
+          <table class="kv">
+            <tbody>
+              <tr><th scope="row">{{ 'calc.gross' | translate }}</th><td>{{ r.grossMonthly | chf }}</td></tr>
+              <tr class="sub"><th scope="row">{{ 'calc.ahv' | translate }}</th><td>−{{ r.ahv | chf }}</td></tr>
+              <tr class="sub"><th scope="row">{{ 'calc.alv' | translate }}</th><td>−{{ r.alv | chf }}</td></tr>
+              <tr class="sub"><th scope="row">{{ 'calc.nbu' | translate }}</th><td>−{{ r.nbu | chf }}</td></tr>
+              <tr class="sub"><th scope="row">{{ 'calc.pk' | translate }}</th><td>−{{ r.pk | chf }}</td></tr>
+              <tr class="total"><th scope="row">{{ 'calc.net' | translate }}</th><td>{{ r.net | chf }}</td></tr>
+              <tr>
+                <th scope="row">
+                  <button type="button" class="link" (click)="taxOpen.set(true)" [attr.aria-label]="'tax.open' | translate">{{ 'calc.tax' | translate }} ✎</button>
+                  <span class="muted small">({{ r.taxYearly | chf }} / {{ 'calc.year' | translate }})</span>
+                </th>
+                <td>−{{ r.taxMonthly | chf }}</td>
+              </tr>
+              <tr class="total"><th scope="row">{{ 'calc.disposable' | translate }}</th><td>{{ r.disposable | chf }}</td></tr>
+              <tr><th scope="row">{{ 'calc.costs' | translate }}</th><td>−{{ r.costsTotal | chf }}</td></tr>
+              @if (r.groupTotals['Darlehen']; as credit) {
+                <tr class="sub"><th scope="row"><a routerLink="/kredite">{{ 'calc.ofWhichCredits' | translate }}</a></th><td>−{{ credit | chf }}</td></tr>
+              }
+              <tr class="total"><th scope="row">{{ 'calc.surplus' | translate }}</th><td>{{ r.surplus | chf }}</td></tr>
+            </tbody>
+          </table>
+          <p class="row">
+            @if (r.surplusPercent !== null) {
+              <span class="chip" [class.ok]="!r.lowSavings" [class.bad]="r.lowSavings">{{ r.surplusPercent }} % {{ 'calc.ofDisposable' | translate }}</span>
+            }
+            @if (r.lowSavings) {
+              <span class="small bad-text">{{ 'calc.lowSavings' | translate: { threshold: (scenario()!.savingsThreshold | pct: 0) } }}</span>
+            }
+          </p>
+          @for (w of calc()!.warnings; track w) {
+            @if (w !== 'LOW_SAVINGS') { <div class="banner warn small" role="alert">{{ 'warning.' + w | translate }}</div> }
+          }
+        </section>
+
+        <section class="card" aria-labelledby="sav-h">
+          <h2 id="sav-h">{{ 'savings.title' | translate }}</h2>
+          <table class="kv">
+            <tbody>
+              <tr><th scope="row">{{ 'savings.surplus' | translate }}</th><td>{{ r.surplus | chf }}</td></tr>
+              <tr class="sub"><th scope="row">{{ 'savings.pillar3a' | translate }}</th><td>−{{ r.pillar3aMonthly | chf }}</td></tr>
+              <tr class="total"><th scope="row">{{ 'savings.toSplit' | translate }}</th><td>{{ r.remainingToSplit | chf }}</td></tr>
+              @for (a of allocations(); track a[0]) {
+                <tr><th scope="row">{{ a[0] }}</th><td>{{ a[1] | chf }}</td></tr>
+              }
+            </tbody>
+          </table>
+          <h3 class="emergency-h">{{ 'savings.emergency' | translate }}</h3>
+          <div class="bar" role="progressbar" [attr.aria-valuenow]="emergencyPercent()" aria-valuemin="0" aria-valuemax="100"
+               [attr.aria-label]="'savings.emergency' | translate"><span [style.width.%]="emergencyPercent()"></span></div>
+          <p class="small">
+            {{ calc()!.emergencyBalance | chf }} / {{ r.emergencyTarget | chf }}
+            @if (r.emergencyReached) { <span class="chip ok">{{ 'savings.reached' | translate }}</span> }
+            @else if (r.monthsToEmergencyTarget !== null) { <span class="muted">· {{ 'savings.monthsToGo' | translate: { months: (r.monthsToEmergencyTarget | number: '1.0-1') } }}</span> }
+          </p>
+          @if (editBalance() === null) {
+            <button type="button" class="secondary" (click)="startEditBalance()">{{ 'savings.changeBalance' | translate }}</button>
+          } @else {
+            <form class="row" (submit)="$event.preventDefault(); saveBalance()">
+              <input class="grow" type="number" inputmode="decimal" min="0" step="10" [value]="editBalance()"
+                     (input)="editBalance.set(+$any($event.target).value)" [attr.aria-label]="'savings.balance' | translate" />
+              <button type="submit">{{ 'common.save' | translate }}</button>
+              <button type="button" class="secondary" (click)="editBalance.set(null)">{{ 'common.cancel' | translate }}</button>
+            </form>
+          }
+          <p class="muted small">{{ 'savings.essentialInfo' | translate: { amount: (r.essentialMonthly | chf), months: scenario()!.emergencyMonths } }}</p>
+        </section>
+      }
+
+      <section class="card stack">
+        <h2>{{ 'required.title' | translate }}</h2>
+        <p class="muted small">{{ 'required.help' | translate }}</p>
+        <label>
+          {{ 'required.target' | translate }}
+          <input type="number" inputmode="decimal" min="0" step="50" [value]="requiredTarget() ?? ''"
+                 (input)="setRequiredTarget($any($event.target).value)" [placeholder]="'required.placeholder' | translate" />
+        </label>
+        @if (detail()!.extraEmployerIds.length > 0) { <p class="banner warn small">{{ 'required.singleJobOnly' | translate }}</p> }
+        <button type="button" class="secondary" (click)="computeRequired()" [disabled]="detail()!.extraEmployerIds.length > 0">{{ 'required.compute' | translate }}</button>
+        @if (requiredError()) { <div class="banner warn">{{ 'error.' + requiredError() | translate }}</div> }
+        @if (required(); as q) {
+          <table class="kv" aria-live="polite">
+            <tbody>
+              <tr><th scope="row">{{ 'required.wanted' | translate }}</th><td>{{ q.targetDisposable | chf }}</td></tr>
+              <tr class="total"><th scope="row">{{ 'required.grossMonthly' | translate }}</th><td>{{ q.result.grossMonthly | chf }}</td></tr>
+              <tr><th scope="row">{{ 'required.grossYearly' | translate }}</th><td>{{ q.result.grossYearly | chf }}</td></tr>
+              <tr><th scope="row">{{ 'required.tax' | translate }}</th><td>{{ q.result.taxYearly | chf }}</td></tr>
+            </tbody>
+          </table>
+          @if (!q.result.settled) { <p class="banner warn small">{{ 'required.notSettled' | translate }}</p> }
+        }
+      </section>
+    </aside>
+
+    <!-- groups and items -->
+    <section class="groups stack" [attr.aria-label]="'group.title' | translate">
+      @for (gv of detail()!.groups; track gv.group.id) {
+        <article class="card" [class.off]="!gv.group.active">
+          <header class="row">
+            <h2 class="grow">{{ gv.group.name }}</h2>
+            <span class="total num">{{ result()?.groupTotals?.[gv.group.name] | chf }}</span>
+          </header>
+          <div class="row group-actions">
+            <label class="switch">
+              <input type="checkbox" [checked]="gv.group.active" (change)="toggleGroup(gv.group)" />{{ 'group.active' | translate }}
+            </label>
+            <span class="grow"></span>
+            <button type="button" class="link" (click)="nameAction.set({ kind: 'renameGroup', group: gv.group })">{{ 'group.rename' | translate }}</button>
+            <button type="button" class="link" (click)="deleteGroup(gv.group)">{{ 'common.delete' | translate }}</button>
+          </div>
+          <ul class="items">
+            @for (i of gv.items; track i.id) {
+              <li [class.off]="!i.active">
+                <button type="button" class="item-main" (click)="itemDialog.set({ item: i, groupId: gv.group.id })">
+                  <span class="name">{{ i.name }}
+                    @if (i.essential) { <span class="chip small">{{ 'item.essentialShort' | translate }}</span> }
+                  </span>
+                  <span class="meta muted small">{{ intervalKey(i) | translate: { n: i.timesPerYear } }}
+                    · {{ i.amount | chf }}{{ i.kind === 'SHARED' ? ' ÷ ' + i.sharedBy : '' }}</span>
+                </button>
+                <span class="num amount">{{ calc()?.itemMonthly?.[i.id] | chf }}</span>
+                <label class="switch" [attr.title]="'item.active' | translate">
+                  <input type="checkbox" [checked]="i.active" (change)="toggleItem(i, 'active')" [attr.aria-label]="('item.active' | translate) + ': ' + i.name" />
+                </label>
+              </li>
+            }
+          </ul>
+          <button type="button" class="secondary" (click)="itemDialog.set({ item: null, groupId: gv.group.id })">+ {{ 'item.new' | translate }}</button>
+        </article>
+      }
+      <button type="button" class="secondary add-group" (click)="nameAction.set({ kind: 'newGroup' })">+ {{ 'group.new' | translate }}</button>
+    </section>
+  </div>
+}
+
+@if (itemDialog(); as d) {
+  <app-item-dialog [item]="d.item" [groupId]="d.groupId" (saved)="refreshAfterChange()" (closed)="itemDialog.set(null)" />
+}
+@if (taxOpen() && scenario()) {
+  <app-tax-dialog [scenario]="scenario()!" (changed)="loadSelected()" (closed)="taxOpen.set(false)" />
+}
+@if (scenarioOpen() && scenario()) {
+  <app-scenario-dialog [scenario]="scenario()!" [savedTargets]="detail()!.savingsTargets" [emergencyFromLedger]="calc()?.emergencyFromLedger ?? false" [extraEmployerIds]="detail()!.extraEmployerIds"
+                       (saved)="refreshAfterChange()" (closed)="scenarioOpen.set(false)" />
+}
+@if (nameAction()) {
+  <app-name-dialog [title]="nameDialogTitle() | translate" [label]="nameDialogLabel() | translate"
+                   [initial]="nameDialogInitial()" [error]="nameError()"
+                   (submitted)="submitName($event)" (cancelled)="nameAction.set(null); nameError.set(null)" />
+}

@@ -1,0 +1,7 @@
+# Local development: adds a published database port on this computer only, so the backend can run from the IDE.
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --wait db
+# It uses the same volume as the full stack, so the data is shared.
+services:
+  db:
+    ports:
+      - "127.0.0.1:5432:5432"

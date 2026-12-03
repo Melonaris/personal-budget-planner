@@ -1,0 +1,61 @@
+/** Small pure helpers for the hand-drawn SVG charts (no chart library). */
+
+/** "2026-03" -> a running month number, so months can be placed on one axis. */
+export function monthIndex(month: string): number {
+  const [y, m] = month.split('-').map(Number);
+  return y * 12 + (m - 1);
+}
+
+/** Running month number -> "2026-03". */
+export function monthKey(index: number): string {
+  const y = Math.floor(index / 12);
+  return `${y}-${String(index - y * 12 + 1).padStart(2, '0')}`;
+}
+
+/** Axis maximum with a round number, e.g. 8'340 -> 9'000; ticks are 0..max in `steps` equal parts. */
+export function niceMax(value: number, steps = 4): { max: number; ticks: number[] } {
+  if (!(value > 0)) { return { max: 1, ticks: [0, 1] }; }
+  const rough = value / steps;
+  const pow = Math.pow(10, Math.floor(Math.log10(rough)));
+  const unit = [1, 2, 2.5, 5, 10].map((f) => f * pow).find((u) => u >= rough) ?? 10 * pow;
+  const count = Math.ceil(value / unit);
+  const ticks = Array.from({ length: count + 1 }, (_, i) => Math.round(i * unit * 100) / 100);
+  return { max: ticks[ticks.length - 1], ticks };
+}
+
+export interface Frame { width: number; height: number; left: number; right: number; top: number; bottom: number }
+
+export function linearScale(d0: number, d1: number, r0: number, r1: number): (v: number) => number {
+  return (v) => (d1 === d0 ? (r0 + r1) / 2 : r0 + ((v - d0) / (d1 - d0)) * (r1 - r0));
+}
+
+export interface XY { x: number; y: number }
+
+/** "M x y L x y ..." for a list of points. */
+export function linePath(points: XY[]): string {
+  return points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${round1(p.x)} ${round1(p.y)}`).join(' ');
+}
+
+/** The index of the entry of `xs` closest to `x` (xs sorted ascending); -1 if empty. */
+export function nearestIndex(xs: number[], x: number): number {
+  let best = -1;
+  let bestDist = Infinity;
+  xs.forEach((v, i) => {
+    const d = Math.abs(v - x);
+    if (d < bestDist) { best = i; bestDist = d; }
+  });
+  return best;
+}
+
+/**
+ * Position of a history point on the month axis. A month-end balance sits at the month number itself;
+ * the partial (current) month sits between the previous month-end and its own end, by the day of the month.
+ */
+export function historyX(month: string, partial: boolean, today: Date): number {
+  const idx = monthIndex(month);
+  if (!partial) { return idx; }
+  const days = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
+  return idx - 1 + today.getDate() / days;
+}
+
+function round1(n: number): number { return Math.round(n * 10) / 10; }

@@ -1,0 +1,100 @@
+import { Component, OnInit, inject, input, output, signal } from '@angular/core';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { firstValueFrom } from 'rxjs';
+import { ApiService, errorCode } from '../../core/api.service';
+import { Employer, SalaryChange } from '../../core/models';
+import { Modal } from '../../ui/modal';
+
+/** One entry of the salary-change log: effective date, new monthly gross, employer. */
+@Component({
+  selector: 'app-change-dialog',
+  imports: [Modal, ReactiveFormsModule, TranslatePipe],
+  template: `
+    <app-modal [title]="(change() ? 'salary.edit' : 'salary.new') | translate" (closed)="closed.emit()">
+      <form class="stack" [formGroup]="form" (ngSubmit)="save()">
+        <div class="form-grid">
+          <label>
+            {{ 'salary.date' | translate }}
+            <input type="date" formControlName="effectiveOn" />
+          </label>
+          <label>
+            {{ 'salary.gross' | translate }}
+            <input type="number" inputmode="decimal" min="0" step="50" formControlName="grossMonthly" />
+          </label>
+        </div>
+        <label>
+          {{ 'salary.employer' | translate }}
+          <select formControlName="employerId">
+            <option [ngValue]="null">{{ 'salary.noEmployer' | translate }}</option>
+            @for (e of employers(); track e.id) { <option [ngValue]="e.id">{{ e.name }}</option> }
+          </select>
+        </label>
+        <p class="muted small">{{ 'salary.dialogHelp' | translate }}</p>
+        @if (error()) { <div class="banner error" role="alert">{{ error() }}</div> }
+        <div class="row">
+          <button type="submit" [disabled]="form.invalid || busy()">{{ 'common.save' | translate }}</button>
+          @if (change()) {
+            <span class="grow"></span>
+            <button type="button" class="danger" (click)="remove()" [disabled]="busy()">{{ 'common.delete' | translate }}</button>
+          }
+        </div>
+      </form>
+    </app-modal>
+  `,
+})
+export class ChangeDialog implements OnInit {
+  readonly change = input<SalaryChange | null>(null);
+  readonly employers = input.required<Employer[]>();
+  readonly saved = output<void>();
+  readonly closed = output<void>();
+
+  private readonly api = inject(ApiService);
+  private readonly translate = inject(TranslateService);
+  protected readonly busy = signal(false);
+  protected readonly error = signal<string | null>(null);
+
+  protected readonly form = inject(FormBuilder).group({
+    effectiveOn: ['', [Validators.required]],
+    grossMonthly: [null as number | null, [Validators.required, Validators.min(0.01)]],
+    employerId: [null as number | null],
+  });
+
+  ngOnInit(): void {
+    const c = this.change();
+    if (c) {
+      this.form.setValue({ effectiveOn: c.effectiveOn, grossMonthly: c.grossMonthly, employerId: c.employerId });
+    } else if (this.employers().length === 1) {
+      this.form.patchValue({ employerId: this.employers()[0].id });
+    }
+  }
+
+  async save(): Promise<void> {
+    const v = this.form.getRawValue();
+    const body = { effectiveOn: v.effectiveOn ?? '', grossMonthly: v.grossMonthly ?? 0, employerId: v.employerId ?? null };
+    const existing = this.change();
+    await this.run(() => existing
+      ? firstValueFrom(this.api.updateSalaryChange(existing.id, body))
+      : firstValueFrom(this.api.addSalaryChange(body)));
+  }
+
+  async remove(): Promise<void> {
+    const c = this.change();
+    if (c && confirm(this.translate.instant('salary.confirmDelete'))) {
+      await this.run(() => firstValueFrom(this.api.deleteSalaryChange(c.id)));
+    }
+  }
+
+  private async run(action: () => Promise<unknown>): Promise<void> {
+    this.busy.set(true);
+    this.error.set(null);
+    try {
+      await action();
+      this.saved.emit();
+    } catch (e) {
+      this.error.set(this.translate.instant('error.' + errorCode(e)));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+}

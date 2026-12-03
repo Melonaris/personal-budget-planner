@@ -1,0 +1,125 @@
+import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { Observable } from 'rxjs';
+import {
+  Account, AccountBody, AccountTransfer, Calculation, CreditBody, CreditCurve, CreditView, Horizon, LedgerEntry, LedgerEntryBody, LedgerView, SavingsChart, SalaryChange, SalaryChangeBody, SalaryChangeView, Employer, EmployerView, Group, Item, ItemBody, Me, Municipality, RequiredGross, Scenario,
+  ScenarioBody, ScenarioDetail, Target, TargetBody, TaxRow, YearSettings, YearSettingsBody,
+} from './models';
+
+/** One place for every backend call. */
+@Injectable({ providedIn: 'root' })
+export class ApiService {
+  private readonly http = inject(HttpClient);
+
+  // auth
+  me(): Observable<Me> { return this.http.get<Me>('/api/auth/me'); }
+  login(username: string, password: string): Observable<Me> {
+    return this.http.post<Me>('/api/auth/login', { username, password });
+  }
+  logout(): Observable<void> { return this.http.post<void>('/api/auth/logout', {}); }
+
+  // scenarios
+  scenarios(): Observable<Scenario[]> { return this.http.get<Scenario[]>('/api/scenarios'); }
+  scenario(id: number): Observable<ScenarioDetail> { return this.http.get<ScenarioDetail>(`/api/scenarios/${id}`); }
+  createScenario(name: string, copyFromId: number | null): Observable<{ id: number }> {
+    return this.http.post<{ id: number }>('/api/scenarios', { name, copyFromId });
+  }
+  updateScenario(id: number, body: ScenarioBody): Observable<Scenario> {
+    return this.http.put<Scenario>(`/api/scenarios/${id}`, body);
+  }
+  deleteScenario(id: number): Observable<void> { return this.http.delete<void>(`/api/scenarios/${id}`); }
+  saveTargets(id: number, targets: TargetBody[]): Observable<Target[]> {
+    return this.http.put<Target[]>(`/api/scenarios/${id}/savings-targets`, targets);
+  }
+  calculation(id: number): Observable<Calculation> { return this.http.get<Calculation>(`/api/scenarios/${id}/calculation`); }
+  requiredGross(id: number, target: number | null): Observable<RequiredGross> {
+    let params = new HttpParams();
+    if (target !== null) { params = params.set('target', target); }
+    return this.http.get<RequiredGross>(`/api/scenarios/${id}/required-gross`, { params });
+  }
+
+  // groups and items
+  addGroup(scenarioId: number, name: string): Observable<Group> {
+    return this.http.post<Group>(`/api/scenarios/${scenarioId}/groups`, { name });
+  }
+  updateGroup(id: number, name: string, active: boolean): Observable<Group> {
+    return this.http.put<Group>(`/api/groups/${id}`, { name, active });
+  }
+  deleteGroup(id: number): Observable<void> { return this.http.delete<void>(`/api/groups/${id}`); }
+  addItem(groupId: number, body: ItemBody): Observable<Item> { return this.http.post<Item>(`/api/groups/${groupId}/items`, body); }
+  updateItem(id: number, body: ItemBody): Observable<Item> { return this.http.put<Item>(`/api/items/${id}`, body); }
+  deleteItem(id: number): Observable<void> { return this.http.delete<void>(`/api/items/${id}`); }
+
+  // accounts, credits, transfers
+  accounts(): Observable<Account[]> { return this.http.get<Account[]>('/api/accounts'); }
+  addAccount(body: AccountBody): Observable<Account> { return this.http.post<Account>('/api/accounts', body); }
+  updateAccount(id: number, body: AccountBody): Observable<Account> { return this.http.put<Account>(`/api/accounts/${id}`, body); }
+  deleteAccount(id: number): Observable<void> { return this.http.delete<void>(`/api/accounts/${id}`); }
+  credits(scenarioId: number): Observable<CreditView[]> { return this.http.get<CreditView[]>(`/api/scenarios/${scenarioId}/credits`); }
+  addCredit(scenarioId: number, body: CreditBody): Observable<CreditView> {
+    return this.http.post<CreditView>(`/api/scenarios/${scenarioId}/credits`, body);
+  }
+  updateCredit(id: number, body: CreditBody): Observable<CreditView> { return this.http.put<CreditView>(`/api/credits/${id}`, body); }
+  deleteCredit(id: number): Observable<void> { return this.http.delete<void>(`/api/credits/${id}`); }
+  transfers(scenarioId: number): Observable<AccountTransfer[]> {
+    return this.http.get<AccountTransfer[]>(`/api/scenarios/${scenarioId}/transfers`);
+  }
+
+  creditCurve(id: number): Observable<CreditCurve> { return this.http.get<CreditCurve>(`/api/credits/${id}/curve`); }
+
+  // savings ledger and chart
+  ledger(): Observable<LedgerView> { return this.http.get<LedgerView>('/api/ledger'); }
+  openLedger(balances: Record<string, number>): Observable<LedgerView> {
+    return this.http.post<LedgerView>('/api/ledger/opening', { balances });
+  }
+  addLedgerEntry(body: LedgerEntryBody): Observable<LedgerEntry> { return this.http.post<LedgerEntry>('/api/ledger/entries', body); }
+  deleteLedgerEntry(id: number): Observable<void> { return this.http.delete<void>(`/api/ledger/entries/${id}`); }
+  setEmergencyBalance(balance: number): Observable<LedgerView> {
+    return this.http.put<LedgerView>('/api/ledger/emergency-balance', { balance });
+  }
+  savingsChart(scenarioId: number, horizon: Horizon): Observable<SavingsChart> {
+    return this.http.get<SavingsChart>(`/api/scenarios/${scenarioId}/savings-chart`, { params: new HttpParams().set('horizon', horizon) });
+  }
+
+  // salary-change log and what-if (separate from the budget)
+  salaryChanges(): Observable<SalaryChangeView[]> { return this.http.get<SalaryChangeView[]>('/api/salary-changes'); }
+  addSalaryChange(body: SalaryChangeBody): Observable<SalaryChange> { return this.http.post<SalaryChange>('/api/salary-changes', body); }
+  updateSalaryChange(id: number, body: SalaryChangeBody): Observable<SalaryChange> {
+    return this.http.put<SalaryChange>(`/api/salary-changes/${id}`, body);
+  }
+  deleteSalaryChange(id: number): Observable<void> { return this.http.delete<void>(`/api/salary-changes/${id}`); }
+  /** employerId picks the job whose gross changes (default: the main job). */
+  whatIf(scenarioId: number, gross: number, employerId: number | null = null): Observable<Calculation> {
+    let params = new HttpParams().set('gross', gross);
+    if (employerId !== null) { params = params.set('employerId', employerId); }
+    return this.http.get<Calculation>(`/api/scenarios/${scenarioId}/what-if`, { params });
+  }
+
+  // employers, municipalities, tax
+  employers(): Observable<EmployerView[]> { return this.http.get<EmployerView[]>('/api/employers'); }
+  addEmployer(name: string): Observable<Employer> { return this.http.post<Employer>('/api/employers', { name }); }
+  deleteEmployer(id: number): Observable<void> { return this.http.delete<void>(`/api/employers/${id}`); }
+  saveYear(employerId: number, year: number, body: YearSettingsBody): Observable<YearSettings> {
+    return this.http.put<YearSettings>(`/api/employers/${employerId}/years/${year}`, body);
+  }
+  municipalities(): Observable<Municipality[]> { return this.http.get<Municipality[]>('/api/municipalities'); }
+  addMunicipality(name: string, canton: string | null): Observable<Municipality> {
+    return this.http.post<Municipality>('/api/municipalities', { name, canton });
+  }
+  taxTable(scenarioId: number): Observable<{ year: number; municipalityId: number; rows: TaxRow[] }> {
+    return this.http.get<{ year: number; municipalityId: number; rows: TaxRow[] }>(`/api/scenarios/${scenarioId}/tax-table`);
+  }
+  importTaxTable(scenarioId: number, rows: TaxRow[]): Observable<{ imported: number }> {
+    return this.http.put<{ imported: number }>(`/api/scenarios/${scenarioId}/tax-table`, { rows });
+  }
+}
+
+/** The backend sends a short code in "detail" (e.g. NO_TAX_TABLE). */
+export function errorCode(err: unknown): string {
+  if (err instanceof HttpErrorResponse) {
+    const detail = err.error?.detail;
+    if (typeof detail === 'string' && detail.length > 0) { return detail; }
+    return 'HTTP_' + err.status;
+  }
+  return 'UNKNOWN';
+}

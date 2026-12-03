@@ -1,0 +1,215 @@
+# Requirements: Personal Budget Planner
+
+Status: **DRAFT v3 for approval** (Stage 3, all open questions answered). Source: `budget_lohnprogression.xlsx` + interview answers.
+Rule: no calculation in this document is changed silently. Every place where the new app differs from the spreadsheet is marked **[CHANGE]**; things that need your decision are marked **[ASK]** and collected in section 8.
+
+---
+
+## 1. Goals and overview
+
+A web app (first local, later reachable from anywhere through a VPN) that replaces the spreadsheet. It plans one person's monthly budget in CHF from a gross salary:
+
+gross → deductions → net → tax → costs → savings, split over bank accounts.
+
+Goals, in your words:
+- Change a value in **one** place (today: 3 near-identical sheets that must be edited 3×).
+- Good on desktop, **also a good phone UI**. Desktop is the main device.
+- Switch any budget item or credit on or off.
+- Create, save and compare **scenarios**.
+- Tax tables updated **automatically**; an error is shown if that breaks.
+- Later: scan bills so that estimated budget items (e.g. electricity) move toward real values.
+
+Success (confirmed by you): one change updates everything, the phone is usable for checking and editing the budget, no more `#REF!`, and a scenario can be compared in seconds.
+
+## 2. Users and roles
+
+- **One user at a time; data belongs to one account.** Login and authentication exist **from the start**: the MVP ships with a demo user (demo data), but login, password hashing and per-user data separation are real, so real users can be added later without a rewrite.
+- Hosting and VPN access are **not** part of the MVP.
+
+## 3. Data model
+
+All money is stored as exact decimals (not floating point). Currency CHF. Fields marked * are required.
+
+### 3.1 Employer and salary
+| Entity | Fields | Notes |
+|---|---|---|
+| **Employer** | name*, active | You can have more than one |
+| **EmployerYearSettings** | employer*, year*, base_gross_monthly*, has_13th_salary*, payments_per_year* (default 12; any number allowed), ahv_rate*, alv_rate*, nbu_rate*, pk_monthly_amount*, notes | Editable at any time. Spreadsheet values: AHV 5.3 %, ALV 1.1 %, NBU 0.2425 %, PK a CHF amount per month |
+| **SalaryChange** | employer*, effective_date*, gross_monthly*, note | Log for the separate **salary view** only. Never feeds the budget. |
+
+### 3.2 Budget
+| Entity | Fields | Notes |
+|---|---|---|
+| **Scenario** | name*, is_base, tax_municipality*, safety_margin (default 3 %), homeoffice_days_per_week, holiday_weeks, savings_threshold (default 20 %), reference_date | A scenario is a full copy of the budget, including its own tax profile. There is always one base scenario named **"Monatsbudget"** (your normal monthly budget). Other scenarios are copies of it that you can change freely. |
+| **BudgetGroup** | scenario*, name*, sort_order, active* | You can create your own groups and switch each group on or off (an off group counts nothing). Spreadsheet groups: Versicherungen, Wohnen, Wohnen+, Weiteres, Subscriptions. |
+| **BudgetItem** | group*, name*, amount*, interval* (monthly, quarterly, yearly, or N times per year), active*, **is_essential*** (toggle), account, note, amount_kind | See 3.2.1. `is_essential` marks necessities; the emergency-fund target is based on these. |
+| **Account** | name*, bank, kind* (salary, expenses, savings, emergency, investment) | Spreadsheet: Lohnkonto, Ausgaben, Sparkonto, Notfallkonto, Investment |
+
+**3.2.1 Amount kinds** (the spreadsheet hides these inside labels and formulas):
+All amounts, including food and dining out, are values **you set and change** in the app; none are fixed in the code.
+- `fixed`: a plain amount.
+- `shared`: amount ÷ number of people (rent `1487/2`, electricity `480/2` become amount 1487 / 2 and 480 / 2).
+- `per_week`: amount × 52/12 (food: 85 per week).
+- `per_workday`: amount × (5 − homeoffice_days) × ((52 − holiday_weeks)/12) (dining out: 25 per day).
+- `linked`: taken from a credit (3.4).
+
+### 3.3 Savings plan (per scenario)
+| Field | Notes |
+|---|---|
+| pillar_3a_yearly | Spreadsheet: 1263 per year, taken off the surplus first |
+| emergency_fund_months | Number of months of essential costs the fund should cover (default 6) |
+| emergency_fund_balance | Tracked by the app. You can also **set it manually** or record a withdrawal (e.g. "took CHF 500 out"); the app then resumes filling the fund until the target is reached again. |
+| split | Percentages of what remains after 3a, per account kind. Spreadsheet: emergency 50 %, fund 25 %, savings account 25 %. You define it. |
+
+### 3.4 Credit (replaces the "Darlehen" sheet)
+| Entity | Fields |
+|---|---|
+| **Credit** | name*, annual_interest_rate*, repayment_start_date*, runtime* (months or years), active, auto_activate_at_start (default on) |
+| **CreditDraw** | credit*, date*, amount* (spreadsheet: 6 draws per semester, about CHF 47.4k incl. interest after 5 years) |
+
+Interest accumulates from each draw onward. A credit produces a budget item (`linked`), see 5.4.
+
+### 3.5 Tax
+| Entity | Fields |
+|---|---|
+| **TaxProfile** (one per **scenario**) | civil_status* (ledig, verheiratet, ...), denomination* (yours: konfessionslos), children, partner income, wealth and any other input the federal calculator requires. Each scenario has its own values, so a scenario with kids does not change "Monatsbudget". Values are entered in a **tax modal** (see below). |
+| **Municipality** | name*, ESTV place id (looked up automatically when you add a place), canton. **Mels** and **Hasle b. B.** exist by default; you can add more. |
+| **TaxStepConfig** | income_from, income_to, step (spreadsheet: 40 000 to 140 000 in steps of 2 500; you define them) |
+| **TaxTable** | municipality*, year*, **profile_hash*** (the tax-profile inputs it was calculated for), status (ok / outdated / failed), fetched_at, origin (auto / manual) |
+| **TaxRow** | table*, income_step*, tax_amount* |
+| **TaxFetchLog** | municipality, run_at, result, message |
+
+## 4. Features
+
+### MVP
+
+**Tax modal:** clicking the tax value (or a tax button) opens a modal where you enter all inputs for the tax request (civil status, denomination, children, partner income, wealth, municipality...). The inputs are saved **on the current scenario**. Changing them only affects that scenario. After saving, the app fetches the tax table for that profile.
+0. Login and authentication from the start (demo user for now).
+1. Employer + yearly settings (salary, rates, PK, 13th salary, payments per year).
+2. Budget groups and items (create, edit, reorder, interval, amount kinds, active on/off, account assignment).
+3. Monthly calculation (section 5): net, tax, costs, savings, 20 % check.
+4. Savings plan: 3a, emergency-fund target with automatic redistribution, user-defined split.
+5. Scenarios: create (copy), save, switch, **side-by-side comparison**.
+6. Credits with draws, deferred repayment and calculated monthly payment, switchable on/off.
+7. Required-gross calculator (the old "MIN Budget" and "Budget Calculator" in one feature, 5.5).
+8. Tax tables: automatic fetching about twice a month from the federal tax calculator (swisstaxcalculator.estv.admin.ch), error banner, manual import fallback. Tax profile (civil status, denomination), default places Mels and Hasle b. B.; when you add a place the app tries to find its id.
+9. Per-account monthly transfer summary.
+10. Charts: cost breakdown by group, savings over time, credit balance curve.
+11. Salary-change view (separate, no effect on budget). **Decided in increment 5:** (a) a saved log of entries (effective date, new monthly gross, optional employer; the change in CHF and % is calculated against the previous entry of the same employer) with a step chart of the gross over time, and (b) a read-only what-if: pick a scenario and a hypothetical monthly gross and see net, tax, costs, surplus next to today. The what-if uses the scenario's tax table and saves nothing. The log never changes salary settings, scenarios or tax tables.
+12. Phone-friendly UI (responsive).
+13. Demo data for development and tests. No import of the spreadsheet (you chose "start fresh").
+
+### Later
+- Scan bills, store them, adjust estimates (electricity etc.).
+- Actual spending vs plan.
+- Export to Excel/PDF.
+- Offline use (you answered: not needed).
+- Hosting and VPN access (Phase B).
+
+## 5. Business rules and calculations (carried over exactly)
+
+Notation: `Y` = gross per **year** = `base_gross_monthly × 13` with a 13th salary, otherwise `base_gross_monthly × 12`. `G` = average gross per month = `Y / 12`. The budget always uses `G`. `payments_per_year` (12, 13, ...) only affects how much each payout is (`Y / payments_per_year`), not tax or budget. A 13th salary is taxed as normal income on top of the regular earnings (no special tax). If it is split over 12 payments, `G` is the same.
+
+### 5.1 Deductions
+- AHV = `MROUND(ahv_rate × G, 0.05)`, ALV and NBU the same (round to the nearest CHF 0.05).
+- PK = the fixed `pk_monthly_amount` (spreadsheet: `D8`, not a percentage).
+- **Net** = `G − AHV − ALV − NBU − PK`.
+- Spreadsheet equivalent: the deduction rate in the calculators is `AHV + ALV + NBU` = 6.6425 %.
+
+### 5.2 Tax
+- Tax per year = tax row of the **first income step strictly above `Y`**:
+  `index = MIN(number_of_steps, COUNT(steps < Y) + 1)`; if `Y` equals a step, that step is used.
+  Spreadsheet formula: `INDEX(TABELLE_STEUER, MIN(ROWS(TABELLE_EINKOMMEN), COUNTIF(TABELLE_EINKOMMEN,"<"&12*G)+1), MATCH(domicile, TABELLE_ORTE, 0))`.
+- `Y` as defined above (the spreadsheet used `12 × G`; identical without a 13th salary).
+- **[CHANGE]** Above the last step, the spreadsheet silently uses the last row (tax understated). The app will show a warning instead and still use the last row.
+- Monthly tax = `Y_tax / 12`.
+- The tax table used comes from the scenario's municipality **and** its tax profile. Because the profile differs per scenario, tables are fetched and stored per (municipality, year, profile).
+
+### 5.3 Costs and savings
+- Monthly amount of an item: `yearly ÷ 12`; `quarterly × 4 ÷ 12`; `monthly` as is. **[CHANGE]** adds "N times per year" = `amount × N ÷ 12`.
+- Only **active** items count (the spreadsheet's "x").
+- Group total = sum of its active items. Spreadsheet quirk: the Subscriptions group sums all rows regardless of "x"; the app uses the active flag everywhere. **[CHANGE, confirmed by you]**
+- **Disposable = Net − monthly tax.** (Spreadsheet: `D21 = E4 + D1`, where `E4` contains the deductions and tax as negatives.)
+- **Surplus** = `Disposable − sum of group totals` (spreadsheet `E98`).
+- **20 % check:** if `Surplus < 0.2 × Disposable` show "Niedriger Rücklagewert", otherwise the surplus as a percentage (`ROUND(Surplus / Disposable × 100, 0)`). Threshold configurable (default 20 %).
+
+### 5.4 Savings split
+- Step 1: pillar 3a = `yearly ÷ 12`, taken off the surplus.
+- Step 2: `Remaining = Surplus − 3a`; each target gets `Remaining × share`.
+- Spreadsheet default shares: emergency 50 %, fund `(100 % − emergency) ÷ 2` = 25 %, savings account 25 % (`D101 = (100% − D100)/2`, `D102 = D101`).
+- **[CHANGE]** Shares are free percentages you define (must total 100 %).
+- **[CHANGE]** When the emergency fund balance reaches its target, its share is redistributed to the other targets in proportion to their shares.
+- Emergency-fund **target** = `emergency_fund_months × sum of monthly amounts of all active items with is_essential = on` (default 6 months). **[CHANGE]** The spreadsheet instead used 6 × (basic groups + 3a − leisure items), with inconsistent ranges in `F100`; your answer replaces that with the essential toggle.
+- While `emergency_fund_balance < target`, the emergency share is paid in. When balance >= target, its share goes to the other targets (proportional to their shares). If you withdraw money, the balance drops and filling resumes.
+- "Months to reach the target" = `(target − balance) ÷ monthly emergency contribution`.
+- Pillar 3a counts as essential (confirmed by you, as in the spreadsheet). It is part of the target calculation: `emergency_fund_months × (essential items + 3a monthly)`.
+
+### 5.5 Required gross for a target (old MIN Budget / Budget Calculator)
+Inputs: target disposable income `T`, PK, deduction rate `r = AHV + ALV + NBU`, safety margin `m` (3 %), municipality.
+- Note on signs: the spreadsheet stores PK as a **negative** number (`E8 = −276.3`), so its `(goal − PK)` really adds the pension contribution. In the app PK is a positive amount and the formulas read `T + PK`. Result is identical; verified against the spreadsheet's cached values.
+- Start: `G₀ = (T + PK) / (1 − r)`.
+- Repeat 10 times: `tax_k = tax(12 × G_k) × (1 + m)`, `G_{k+1} = (T + PK + tax_k/12) / (1 − r)`.
+- Result is the last `G` and its yearly tax.
+- Target `T` is either entered manually (Calculator: 5000) or derived from costs: `T = sum of group totals / 80 × 100` (MIN Budget, i.e. costs equal 80 % of disposable, which leaves the 20 % savings).
+- The spreadsheet always iterates exactly 10 times; the app keeps 10 (confirmed) and shows a note if the result has not settled.
+
+### 5.6 Credits **[CHANGE, you chose the standard monthly schedule]**
+- Balance at repayment start `B`: each draw grows with interest from its date until the repayment start.
+- Monthly payment `p` so that the balance is zero after the runtime of `n` months: `p = B × i / (1 − (1+i)^−n)` with `i = rate / 12`, rounded **up** to CHF 0.01 (spreadsheet also rounds up: `ROUNDUP(…, 2)`). If rate = 0: `p = B / n`.
+- Outputs: monthly payment, total interest (accrued + paid), exact duration, schedule of balances.
+- The credit is part of the budget only while active, or automatically from `repayment_start_date` if auto-activation is on. Today it is inactive: repayment starts in about 5 years.
+- Interest is **compounded monthly**: `i = rate / 12`. Balance at repayment start `B = Σ draw × (1+i)^(months from draw date to repayment start)`. **[CHANGE]** The spreadsheet compounds yearly; the final sum is slightly higher, which you accepted.
+- **Decided in increment 4:** credits belong to a **scenario** (a copy of a scenario copies its credits). A credit counts in the budget as an automatic cost line **"Darlehen"** (one item per credit, not editable) while it is switched on, or, with auto-activation, from the month of the repayment start, and never after its last payment month. Payments fall on the **last day of each month**, the first one in the month of the repayment start. Switching a credit off asks for confirmation and also turns off auto-activation (otherwise it would switch itself on again). A credit is not "essential" unless you mark it so.
+- **Accounts** belong to the user. Items, savings targets and credits can point to one account. The transfer summary per account lists assigned items, credit payments and savings shares; everything without an account (and the pillar 3a payment) is collected under "Ohne Konto".
+- Spreadsheet reference values for tests: rate 0.7 %, 10 years, 5-year deferral, `H9 = 47 425.60`, payment 410.59 per month. The new schedule will differ slightly; I will show you the difference side by side.
+
+### 5.7 13th salary
+The spreadsheet's switch is half broken (`#REF!`). Resolved with your answer: see the notation at the top of section 5. `Y = base × 13`, taxed as normal income, budget uses `Y / 12`.
+
+### 5.8 Tax fetching
+- Per municipality and year, the app checks whether the table for the current year (and last year) is available. If yes, it stores it and stops checking until the new year. If not, it retries about twice a month.
+- If fetching fails or the source changes: show an error, keep the last good table, offer manual import (paste/CSV).
+
+## 6. Non-functional needs
+
+- **Performance:** small data (one person, tens of items, a few hundred loan rows). Every screen should update in under 1 s.
+- **Security and privacy:** salary data stays local in the MVP; no third-party services; secrets not in the code; passwords hashed (Phase B). Demo data only in tests, never the real file in the repo.
+- **Accessibility:** readable contrast, keyboard use, touch targets at least 44 px, works with browser zoom.
+- **Phone:** all MVP screens usable at about 375 px width.
+- **Backups:** the local database can be exported and restored with one command; a documented backup for Phase B.
+- **Correctness:** every calculation and rule in section 5 has automated tests with demo numbers. Decimal arithmetic, CHF formatting `1'234.50`.
+- **Language:** German first. All texts live in translation files so a second language can be added without touching the code.
+- **Retention:** keep all data until you delete it (assumption).
+
+## 7. Assumptions
+
+- Single currency (CHF), single user.
+- The spreadsheet remains untouched; the app never writes to it.
+- Tax tables follow the personal situation set in the tax profile (civil status, denomination). The spreadsheet's original settings are unknown.
+- No import (you chose "start fresh"); the app starts with demo data you can delete.
+- Hosting and VPN are decided after the MVP works. Login exists from the start (demo user).
+
+## 8. Open questions
+
+All questions from v1 and v2 are answered. Decisions taken: required-gross calculator keeps exactly 10 iterations; tax profile includes children, partner income and wealth, edited per scenario in a modal; tax lookup stays on gross salary (`12 × G` / `Y`); pillar 3a counts as essential.
+
+Remaining item, to be checked in Stage 4 (not a decision for you yet):
+1. **Tax fetching feasibility:** whether the federal tax calculator can be queried automatically, and if not, how manual import works. I'll report what I find.
+
+
+## 9. Charts and savings ledger (decided)
+
+- New page "Diagramme": cost breakdown per group, savings over time (booked history solid, projection dashed, horizons: end of this year, end of next year, in 5 years), credit balance curve. Every chart also has a table view.
+- Savings history is a ledger of real balances. Opening balances are entered once (default 0, emergency fund prefilled). The app books the base budget's monthly amounts at each month-end with catch-up (flagged "nachgebucht"); withdrawals, extraordinary deposits and corrections are entered by hand. A withdrawal that would make a balance negative is rejected.
+- The ledger is the source of the emergency balance (see README).
+
+
+## 10. Several jobs at once (decided, not in the spreadsheet)
+
+- A scenario has one main job (`employerId`) and up to 5 further jobs. Same year for all; salary, rates and PK come from each employer's settings for that year.
+- Every job is deducted on its own (AHV, ALV, NBU rounded to 0.05 per job, PK per job); the results are added up.
+- Tax: ONE lookup on the **sum of the yearly grosses** (the existing rule: the table is looked up on gross, not on net).
+- An employer can appear only once per scenario. A missing salary setting for any job blocks the calculation (`NO_SALARY_SETTINGS`).
+- "Benötigter Bruttolohn" works for one job only (`REQUIRED_GROSS_SINGLE_JOB`): with several jobs it is open which job should carry the difference.
+- What-if (Lohn page) changes the gross of the chosen job; the others stay as saved. The salary-change log is unchanged.
+- API: `PUT /api/scenarios/{id}` takes `extraEmployerIds` (left out = unchanged, empty = none); `GET /api/scenarios/{id}` returns it; `GET /api/scenarios/{id}/what-if?gross=&employerId=`.
