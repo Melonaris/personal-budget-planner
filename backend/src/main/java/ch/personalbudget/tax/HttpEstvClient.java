@@ -35,7 +35,7 @@ public class HttpEstvClient implements EstvClient {
     public List<Location> searchLocation(String search, int taxYear) throws EstvException {
         ObjectNode body = json.createObjectNode();
         body.put("Search", search);
-        body.put("Language", "de");
+        body.put("Language", 1); // 1 = German
         body.put("TaxYear", taxYear);
         JsonNode response = post("API_searchLocation", body);
         List<Location> result = new ArrayList<>();

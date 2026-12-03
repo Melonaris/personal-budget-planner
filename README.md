@@ -134,7 +134,8 @@ header: read the `XSRF-TOKEN` cookie and send its value as `X-XSRF-TOKEN`.
 | `GET /api/ledger`, `POST /api/ledger/opening`, `POST /api/ledger/entries`, `DELETE /api/ledger/entries/{id}`, `PUT /api/ledger/emergency-balance` | Savings ledger (real balances). Opening balances are entered once. The app books the base budget's monthly amounts at each month-end (missed months are caught up and flagged). You add withdrawals, extra deposits and corrections; only those can be deleted. |
 | `GET /api/scenarios/{id}/savings-chart?horizon=THIS_YEAR\|NEXT_YEAR\|FIVE_YEARS` | Booked history plus projection per fund |
 | `GET /api/credits/{id}/curve` | Balance per month: grows to the repayment start, then falls to 0 |
-| `GET/POST /api/municipalities` | Tax municipalities |
+| `GET/POST /api/municipalities` | Tax municipalities. `POST` takes an optional `estvId` (ESTV location id) |
+| `GET /api/municipalities/search?q=8887 Mels&year=2026` | Looks a place up at the ESTV (one request, at most one per second); returns `locationId`, `city`, `canton`, `zip` |
 | `GET/PUT /api/scenarios/{id}/tax-table` | Tax table of the scenario's municipality, year and tax profile (manual import) |
 | `GET /api/scenarios/{id}/tax-status`, `POST /api/scenarios/{id}/tax-status/retry` | State of the table (OK / ESTIMATE / MISSING), fetch progress, last error; "retry now" |
 | `GET/PUT /api/settings` | Birthday (age for the tax request) |

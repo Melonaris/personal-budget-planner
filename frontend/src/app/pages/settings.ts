@@ -4,6 +4,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService, errorCode } from '../core/api.service';
 import { EmployerView, Municipality, WealthView, YearSettings } from '../core/models';
+import { MunicipalitySearch } from '../ui/municipality-search';
 import { NameDialog } from '../ui/name-dialog';
 
 const round4 = (n: number) => Math.round(n * 10000) / 10000;
@@ -11,7 +12,7 @@ const round4 = (n: number) => Math.round(n * 10000) / 10000;
 /** Employers with yearly salary and deduction rates, and the list of tax municipalities. */
 @Component({
   selector: 'app-settings',
-  imports: [ReactiveFormsModule, TranslatePipe, NameDialog],
+  imports: [ReactiveFormsModule, TranslatePipe, NameDialog, MunicipalitySearch],
   template: `
     <h1>{{ 'nav.settings' | translate }}</h1>
     <div class="cols">
@@ -114,11 +115,15 @@ const round4 = (n: number) => Math.round(n * 10000) / 10000;
         <ul class="plain">
           @for (m of municipalities(); track m.id) { <li>{{ m.name }} @if (m.canton) { <span class="muted">({{ m.canton }})</span> }</li> }
         </ul>
+        <app-municipality-search (added)="load()" />
+        <details>
+          <summary>{{ 'municipalitySearch.manual' | translate }}</summary>
         <form class="row" [formGroup]="munForm" (ngSubmit)="addMunicipality()">
           <input class="grow" formControlName="name" [placeholder]="'tax.newMunicipalityPlaceholder' | translate" [attr.aria-label]="'tax.newMunicipalityPlaceholder' | translate" />
           <input class="canton" formControlName="canton" maxlength="2" placeholder="SG" [attr.aria-label]="'settings.canton' | translate" />
           <button type="submit" class="secondary" [disabled]="munForm.invalid">{{ 'tax.addMunicipality' | translate }}</button>
         </form>
+        </details>
         <p class="muted small">{{ 'settings.municipalitiesHelp' | translate }}</p>
       </section>
     </div>
@@ -177,7 +182,7 @@ export class SettingsPage {
     void this.load();
   }
 
-  private async load(selectId?: number): Promise<void> {
+  protected async load(selectId?: number): Promise<void> {
     const [employers, municipalities] = await Promise.all([
       firstValueFrom(this.api.employers()), firstValueFrom(this.api.municipalities()),
     ]);

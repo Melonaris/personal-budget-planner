@@ -8,6 +8,7 @@ import ch.personalbudget.data.Rows.TaxRowEntry;
 import ch.personalbudget.data.Rows.YearSettingsRow;
 import ch.personalbudget.data.ScenarioRepo;
 import ch.personalbudget.security.AppUser;
+import ch.personalbudget.tax.EstvClient;
 import ch.personalbudget.tax.TaxFetchService;
 import ch.personalbudget.tax.TaxProfile;
 import ch.personalbudget.tax.TaxProfileService;
@@ -29,11 +30,15 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -61,7 +66,9 @@ public class SetupController {
     public record EmployerView(EmployerRow employer, List<YearSettingsRow> years) {
     }
 
-    public record MunicipalityBody(@NotBlank @Size(max = 200) String name, @Size(max = 5) String canton) {
+    /** estvId (optional) is the ESTV location id of a place found with the search. */
+    public record MunicipalityBody(@NotBlank @Size(max = 200) String name, @Size(max = 5) String canton,
+                                   @Size(max = 50) String estvId) {
     }
 
     public record TaxRowBody(@NotNull @DecimalMin("0") BigDecimal income, @NotNull @DecimalMin("0") BigDecimal tax) {
@@ -74,9 +81,14 @@ public class SetupController {
     private final ScenarioRepo scenarios;
     private final TaxProfileService profiles;
     private final TaxFetchService fetch;
+    private final EstvClient estv;
+    private final Clock clock;
+    private Instant lastSearch = Instant.EPOCH;
 
     public SetupController(PeopleRepo people, ScenarioRepo scenarios, TaxProfileService profiles,
-                           TaxFetchService fetch) {
+                           TaxFetchService fetch, EstvClient estv, Clock clock) {
+        this.estv = estv;
+        this.clock = clock;
         this.people = people;
         this.scenarios = scenarios;
         this.profiles = profiles;
@@ -128,9 +140,46 @@ public class SetupController {
     @ResponseStatus(HttpStatus.CREATED)
     public MunicipalityRow addMunicipality(@AuthenticationPrincipal AppUser me,
                                            @Valid @RequestBody MunicipalityBody b) {
-        long id = people.insertMunicipality(me.id(), b.name().trim(), b.canton());
+        String name = b.name().trim();
+        String canton = b.canton() == null || b.canton().isBlank() ? null : b.canton().trim().toUpperCase();
+        String estvId = b.estvId() == null || b.estvId().isBlank() ? null : b.estvId().trim();
+        if (people.municipalityNameExists(me.id(), name)) {
+            // two places can share a name (Mels SG / Mels elsewhere): the canton tells them apart
+            if (canton == null || people.municipalityNameExists(me.id(), name + " (" + canton + ")")) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "NAME_EXISTS");
+            }
+            name = name + " (" + canton + ")";
+        }
+        long id = people.insertMunicipality(me.id(), name, canton, estvId);
         fetch.requestCheck(me.id(), false);
         return people.findMunicipality(me.id(), id).orElseThrow();
+    }
+
+    /**
+     * Looks a place up at the ESTV (postcode or name, for example "8887 Mels"). One request per call, started by
+     * the user; calls closer than 1 second apart are refused so the service is never hammered.
+     */
+    @GetMapping("/municipalities/search")
+    public List<EstvClient.Location> searchMunicipalities(@RequestParam String q,
+                                                           @RequestParam(required = false) Integer year) {
+        String search = q.trim();
+        if (search.length() < 2 || search.length() > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_SEARCH");
+        }
+        synchronized (this) {
+            Instant now = clock.instant();
+            if (now.isBefore(lastSearch.plusSeconds(1))) {
+                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "SEARCH_TOO_FAST");
+            }
+            lastSearch = now;
+        }
+        try {
+            return estv.searchLocation(search, year != null ? year : LocalDate.now(clock).getYear());
+        } catch (EstvClient.TooManyRequests e) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "ESTV_TOO_MANY_REQUESTS");
+        } catch (EstvClient.EstvException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "ESTV_UNAVAILABLE");
+        }
     }
 
     // ---- tax table of a scenario (manual import; the automatic fetch will use the same storage) ----

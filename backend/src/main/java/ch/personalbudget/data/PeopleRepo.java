@@ -113,8 +113,19 @@ public class PeopleRepo {
     }
 
     public long insertMunicipality(long userId, String name, String canton) {
-        return jdbc.sql("insert into municipality (user_id, name, canton) values (:u,:n,:c) returning id")
-                .param("u", userId).param("n", name).param("c", canton).query(Long.class).single();
+        return insertMunicipality(userId, name, canton, null);
+    }
+
+    /** estvId = the ESTV location id (TaxLocationID) if it is already known, so the fetch needs no lookup. */
+    public long insertMunicipality(long userId, String name, String canton, String estvId) {
+        return jdbc.sql("insert into municipality (user_id, name, canton, estv_id) values (:u,:n,:c,:e) returning id")
+                .param("u", userId).param("n", name).param("c", canton).param("e", estvId)
+                .query(Long.class).single();
+    }
+
+    public boolean municipalityNameExists(long userId, String name) {
+        return jdbc.sql("select count(*) from municipality where user_id=:u and lower(name)=lower(:n)")
+                .param("u", userId).param("n", name).query(Long.class).single() > 0;
     }
 
     // ---- tax tables ----

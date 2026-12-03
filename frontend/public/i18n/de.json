@@ -305,7 +305,11 @@
     "NEGATIVE_BALANCE": "Der Stand dürfte dadurch nicht unter 0 fallen.",
     "ENTRY_NOT_DELETABLE": "Monatsbuchungen und Anfangsstände kann man nicht löschen.",
     "NO_EMERGENCY_FUND": "Im Basisbudget ist kein Notfallkonto markiert.",
-    "INVALID_BIRTHDAY": "Ungültiger Geburtstag."
+    "INVALID_BIRTHDAY": "Ungültiger Geburtstag.",
+    "INVALID_SEARCH": "Bitte mindestens 2 Zeichen eingeben.",
+    "SEARCH_TOO_FAST": "Bitte kurz warten und noch einmal suchen.",
+    "ESTV_TOO_MANY_REQUESTS": "Der Bund meldet zu viele Anfragen. Bitte später noch einmal versuchen.",
+    "ESTV_UNAVAILABLE": "Die Suche beim Bund ist gerade nicht erreichbar. Du kannst den Ort von Hand erfassen."
   },
   "credit": {
     "title": "Darlehen",
@@ -466,5 +470,11 @@
       "title": "Jahresabschluss {{year}}: Stände prüfen",
       "text": "Prüfe im Sparbuch die Kontostände per 31.12.{{year}} (Notfallkonto, Sparkonto, Säule 3a) und trage unter «Einstellungen» den Wert des Anlagefonds für das Steuerjahr {{next}} ein. Daraus berechnet die App das Vermögen für die Steuern {{next}}."
     }
+  },
+  "municipalitySearch": {
+    "placeholder": "PLZ oder Ort suchen, z. B. 8887 Mels",
+    "search": "Suchen",
+    "none": "Nichts gefunden. Bitte PLZ oder Ortsnamen prüfen.",
+    "manual": "Ort von Hand erfassen"
   }
 }

@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
   Account, AccountBody, AccountTransfer, Calculation, CreditBody, CreditCurve, CreditView, Horizon, LedgerEntry, LedgerEntryBody, LedgerView, SavingsChart, SalaryChange, SalaryChangeBody, SalaryChangeView, Employer, EmployerView, Group, Item, ItemBody, Me, Municipality, RequiredGross, Scenario,
-  ScenarioBody, ScenarioDetail, Target, TargetBody, TaxRow, TaxStatus, PersonalSettings, Task, TaskOverview, WealthView, YearSettings, YearSettingsBody,
+  ScenarioBody, ScenarioDetail, Target, TargetBody, TaxRow, TaxStatus, PersonalSettings, Task, TaskOverview, EstvLocation, WealthView, YearSettings, YearSettingsBody,
 } from './models';
 
 /** One place for every backend call. */
@@ -100,8 +100,13 @@ export class ApiService {
     return this.http.put<YearSettings>(`/api/employers/${employerId}/years/${year}`, body);
   }
   municipalities(): Observable<Municipality[]> { return this.http.get<Municipality[]>('/api/municipalities'); }
-  addMunicipality(name: string, canton: string | null): Observable<Municipality> {
-    return this.http.post<Municipality>('/api/municipalities', { name, canton });
+  addMunicipality(name: string, canton: string | null, estvId: string | null = null): Observable<Municipality> {
+    return this.http.post<Municipality>('/api/municipalities', { name, canton, estvId });
+  }
+  searchMunicipalities(q: string, year: number | null): Observable<EstvLocation[]> {
+    let params = new HttpParams().set('q', q);
+    if (year !== null) { params = params.set('year', year); }
+    return this.http.get<EstvLocation[]>('/api/municipalities/search', { params });
   }
   taxTable(scenarioId: number): Observable<{ year: number; municipalityId: number; rows: TaxRow[] }> {
     return this.http.get<{ year: number; municipalityId: number; rows: TaxRow[] }>(`/api/scenarios/${scenarioId}/tax-table`);

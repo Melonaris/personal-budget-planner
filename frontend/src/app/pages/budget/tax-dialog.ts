@@ -5,6 +5,7 @@ import { firstValueFrom } from 'rxjs';
 import { ApiService, errorCode } from '../../core/api.service';
 import { Municipality, Scenario, ScenarioBody, TaxRow, TaxStatus } from '../../core/models';
 import { Modal } from '../../ui/modal';
+import { MunicipalitySearch } from '../../ui/municipality-search';
 
 export const CIVIL_STATUSES = ['LEDIG', 'VERHEIRATET', 'GESCHIEDEN', 'VERWITWET', 'EINGETRAGENE_PARTNERSCHAFT'];
 export const DENOMINATIONS = ['KONFESSIONSLOS', 'REFORMIERT', 'ROEMISCH_KATHOLISCH', 'CHRISTKATHOLISCH', 'ANDERE'];
@@ -36,7 +37,7 @@ export function parseTaxRows(text: string): TaxRow[] {
  */
 @Component({
   selector: 'app-tax-dialog',
-  imports: [Modal, ReactiveFormsModule, TranslatePipe],
+  imports: [Modal, ReactiveFormsModule, TranslatePipe, MunicipalitySearch],
   template: `
     <app-modal [title]="'tax.title' | translate" (closed)="closed.emit()">
       <p class="muted small">{{ 'tax.intro' | translate: { scenario: scenario().name } }}</p>
@@ -48,11 +49,7 @@ export function parseTaxRows(text: string): TaxRow[] {
             @for (m of municipalities(); track m.id) { <option [ngValue]="m.id">{{ m.name }}{{ m.canton ? ' (' + m.canton + ')' : '' }}</option> }
           </select>
         </label>
-        <div class="row">
-          <input class="grow" [value]="newMunicipality()" (input)="newMunicipality.set($any($event.target).value)"
-                 [placeholder]="'tax.newMunicipalityPlaceholder' | translate" [attr.aria-label]="'tax.newMunicipalityPlaceholder' | translate" />
-          <button type="button" class="secondary" (click)="addMunicipality()" [disabled]="newMunicipality().trim() === ''">{{ 'tax.addMunicipality' | translate }}</button>
-        </div>
+        <app-municipality-search [year]="scenario().year" (added)="municipalityAdded($event)" />
 
         <div class="form-grid">
           <label>
@@ -145,7 +142,6 @@ export class TaxDialog implements OnInit, OnDestroy {
   protected readonly civilStatuses = CIVIL_STATUSES;
   protected readonly denominations = DENOMINATIONS;
   protected readonly municipalities = signal<Municipality[]>([]);
-  protected readonly newMunicipality = signal('');
   protected readonly tableRows = signal<TaxRow[] | null>(null);
   protected readonly status = signal<TaxStatus | null>(null);
   protected readonly retryMessage = signal<string | null>(null);
@@ -200,17 +196,9 @@ export class TaxDialog implements OnInit, OnDestroy {
     }
   }
 
-  async addMunicipality(): Promise<void> {
-    const name = this.newMunicipality().trim();
-    if (name === '') { return; }
-    try {
-      const m = await firstValueFrom(this.api.addMunicipality(name, null));
-      this.municipalities.update((list) => [...list, m].sort((a, b) => a.name.localeCompare(b.name)));
-      this.form.patchValue({ municipalityId: m.id });
-      this.newMunicipality.set('');
-    } catch (e) {
-      this.error.set(this.translate.instant('error.' + errorCode(e)));
-    }
+  protected municipalityAdded(m: Municipality): void {
+    this.municipalities.update((list) => [...list, m].sort((x, y) => x.name.localeCompare(y.name)));
+    this.form.patchValue({ municipalityId: m.id });
   }
 
   async save(): Promise<void> {

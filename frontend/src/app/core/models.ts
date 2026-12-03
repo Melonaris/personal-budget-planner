@@ -184,6 +184,14 @@ export interface TaxStatus {
   wealthSource: 'LEDGER' | 'OVERRIDE' | 'MANUAL' | null;
 }
 
+/** A place found by the search at the Federal Tax Administration. */
+export interface EstvLocation {
+  locationId: string;
+  city: string;
+  canton: string;
+  zip: string;
+}
+
 export interface Task {
   id: number;
   userId: number;
