@@ -90,40 +90,17 @@ public final class BudgetCalculator {
 
     public static Result calculate(Salary salary, TaxTable taxTable, List<Group> groups,
                                    Params params, SavingsPlan plan) {
-        return calculate(List.of(salary), taxTable, groups, params, plan);
-    }
-
-    /**
-     * Several jobs at once: every job is deducted with its own rates and PK, the results are added up, and the
-     * tax is looked up once on the sum of the yearly grosses (same rule as with one job).
-     */
-    public static Result calculate(List<Salary> salaries, TaxTable taxTable, List<Group> groups,
-                                   Params params, SavingsPlan plan) {
         validateShares(plan);
-        if (salaries.isEmpty()) {
-            throw new IllegalArgumentException("at least one job is needed");
-        }
 
-        // 1. gross -> net, job by job
-        BigDecimal grossYearly = BigDecimal.ZERO;
-        BigDecimal gross = BigDecimal.ZERO;
-        BigDecimal ahv = BigDecimal.ZERO;
-        BigDecimal alv = BigDecimal.ZERO;
-        BigDecimal nbu = BigDecimal.ZERO;
-        BigDecimal pk = BigDecimal.ZERO;
-        for (Salary salary : salaries) {
-            BigDecimal yearly = grossYearly(salary);
-            BigDecimal monthly = div(yearly, TWELVE);
-            grossYearly = grossYearly.add(yearly);
-            gross = gross.add(monthly);
-            ahv = ahv.add(Money.mround(monthly.multiply(salary.ahvRate()), RAPPEN_STEP));
-            alv = alv.add(Money.mround(monthly.multiply(salary.alvRate()), RAPPEN_STEP));
-            nbu = nbu.add(Money.mround(monthly.multiply(salary.nbuRate()), RAPPEN_STEP));
-            pk = pk.add(salary.pkMonthly());
-        }
-        BigDecimal net = gross.subtract(ahv).subtract(alv).subtract(nbu).subtract(pk);
+        // 1. gross -> net
+        BigDecimal grossYearly = grossYearly(salary);
+        BigDecimal gross = div(grossYearly, TWELVE);
+        BigDecimal ahv = Money.mround(gross.multiply(salary.ahvRate()), RAPPEN_STEP);
+        BigDecimal alv = Money.mround(gross.multiply(salary.alvRate()), RAPPEN_STEP);
+        BigDecimal nbu = Money.mround(gross.multiply(salary.nbuRate()), RAPPEN_STEP);
+        BigDecimal net = gross.subtract(ahv).subtract(alv).subtract(nbu).subtract(salary.pkMonthly());
 
-        // 2. tax (looked up on the yearly gross of all jobs together) and disposable income
+        // 2. tax (looked up on the yearly gross) and disposable income
         TaxLookup lookup = taxTable.lookup(grossYearly);
         BigDecimal taxMonthly = div(lookup.tax(), TWELVE);
         BigDecimal disposable = net.subtract(taxMonthly);
@@ -196,7 +173,7 @@ public final class BudgetCalculator {
             months = div(emergencyTarget.subtract(plan.emergencyBalance()), emergencyContribution);
         }
 
-        return new Result(grossYearly, gross, ahv, alv, nbu, pk, net,
+        return new Result(grossYearly, gross, ahv, alv, nbu, salary.pkMonthly(), net,
                 lookup.tax(), taxMonthly, lookup.aboveTable(), disposable,
                 groupTotals, costs, surplus, percent, low,
                 pillar3a, remaining, shortfall,

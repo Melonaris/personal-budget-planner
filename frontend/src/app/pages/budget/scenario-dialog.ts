@@ -33,26 +33,6 @@ interface TargetRowState { name: string; sharePercent: number; emergencyFund: bo
             <input type="number" min="2000" max="2200" formControlName="year" />
           </label>
         </div>
-        <fieldset class="jobs stack">
-          <legend>{{ 'scenario.extraJobs' | translate }}</legend>
-          @for (id of extraJobs(); track $index) {
-            <div class="row">
-              <select class="grow" [attr.aria-label]="'scenario.extraJob' | translate" (change)="setJob($index, $any($event.target).value)">
-                <option value="">{{ 'common.choose' | translate }}</option>
-                @for (e of jobChoices($index); track e.employer.id) {
-                  <option [value]="e.employer.id" [selected]="e.employer.id === id">{{ e.employer.name }}</option>
-                }
-              </select>
-              <button type="button" class="secondary" (click)="removeJob($index)">{{ 'common.delete' | translate }}</button>
-            </div>
-          }
-          <div class="row">
-            <button type="button" class="secondary" (click)="addJob()" [disabled]="!form.controls.employerId.value || extraJobs().length >= 5">
-              {{ 'scenario.addJob' | translate }}
-            </button>
-          </div>
-          <p class="muted small">{{ 'scenario.jobsHelp' | translate }}</p>
-        </fieldset>
         <div class="form-grid">
           <label>
             {{ 'scenario.homeoffice' | translate }}
@@ -131,8 +111,6 @@ export class ScenarioDialog implements OnInit {
   readonly savedTargets = input.required<Target[]>();
   /** true if the savings ledger tracks the emergency fund: the value there wins, so the field is locked */
   readonly emergencyFromLedger = input(false);
-  /** employers of the further jobs of this scenario */
-  readonly extraEmployerIds = input<number[]>([]);
   readonly saved = output<void>();
   readonly closed = output<void>();
 
@@ -141,7 +119,6 @@ export class ScenarioDialog implements OnInit {
   protected readonly employers = signal<EmployerView[]>([]);
   protected readonly accounts = signal<Account[]>([]);
   protected readonly targets = signal<TargetRowState[]>([]);
-  protected readonly extraJobs = signal<(number | null)[]>([]);
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
 
@@ -170,7 +147,6 @@ export class ScenarioDialog implements OnInit {
       marginPercent: round2(s.safetyMargin * 100), pillar3aYearly: s.pillar3aYearly,
       emergencyMonths: s.emergencyMonths, emergencyBalance: s.emergencyBalance,
     });
-    this.extraJobs.set([...this.extraEmployerIds()]);
     if (this.emergencyFromLedger()) {
       this.form.controls.emergencyBalance.disable();
     }
@@ -202,24 +178,6 @@ export class ScenarioDialog implements OnInit {
     this.targets.update((list) => list.filter((_, i) => i !== index));
   }
 
-  /** Employers that can still be picked for job number `index`: not the main job, not another extra job. */
-  protected jobChoices(index: number): EmployerView[] {
-    const taken = new Set<number | null>([this.form.controls.employerId.value, ...this.extraJobs().filter((_, i) => i !== index)]);
-    return this.employers().filter((e) => !taken.has(e.employer.id));
-  }
-
-  protected addJob(): void {
-    this.extraJobs.update((list) => [...list, null]);
-  }
-
-  protected setJob(index: number, value: string): void {
-    this.extraJobs.update((list) => list.map((id, i) => (i === index ? (value === '' ? null : Number(value)) : id)));
-  }
-
-  protected removeJob(index: number): void {
-    this.extraJobs.update((list) => list.filter((_, i) => i !== index));
-  }
-
   async save(): Promise<void> {
     const v = this.form.getRawValue();
     const s = this.scenario();
@@ -235,7 +193,6 @@ export class ScenarioDialog implements OnInit {
       pillar3aYearly: v.pillar3aYearly ?? 0,
       emergencyMonths: v.emergencyMonths ?? 6,
       emergencyBalance: v.emergencyBalance ?? s.emergencyBalance,
-      extraEmployerIds: this.extraJobs().filter((id): id is number => id !== null),
     };
     const targets: TargetBody[] = this.targets()
       .filter((t) => t.name.trim() !== '')

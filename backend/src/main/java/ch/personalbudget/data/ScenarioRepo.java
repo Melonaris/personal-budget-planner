@@ -98,22 +98,6 @@ public class ScenarioRepo {
                 .query(ScenarioRow.class).optional();
     }
 
-    /** Employers of the further jobs of a scenario (the main job is scenario.employerId). */
-    public List<Long> extraEmployers(long scenarioId) {
-        return jdbc.sql("select employer_id from scenario_extra_job where scenario_id=:s order by sort_order, employer_id")
-                .param("s", scenarioId).query(Long.class).list();
-    }
-
-    @Transactional
-    public void replaceExtraEmployers(long scenarioId, List<Long> employerIds) {
-        jdbc.sql("delete from scenario_extra_job where scenario_id=:s").param("s", scenarioId).update();
-        int order = 0;
-        for (Long id : employerIds) {
-            jdbc.sql("insert into scenario_extra_job (scenario_id, employer_id, sort_order) values (:s, :e, :o)")
-                    .param("s", scenarioId).param("e", id).param("o", order++).update();
-        }
-    }
-
     /** Deep copy: settings, savings targets, groups and items. */
     @Transactional
     public long copy(long userId, ScenarioRow source, String newName) {
@@ -122,7 +106,6 @@ public class ScenarioRepo {
                 source.taxPartnerIncome(), source.taxWealth(), source.safetyMargin(), source.homeofficeDays(),
                 source.holidayWeeks(), source.savingsThreshold(), source.pillar3aYearly(),
                 source.emergencyMonths(), source.emergencyBalance()));
-        replaceExtraEmployers(newId, extraEmployers(source.id()));
         for (TargetRow t : targets(source.id())) {
             insertTarget(newId, t.name(), t.share(), t.emergencyFund(), t.sortOrder(), t.accountId());
         }

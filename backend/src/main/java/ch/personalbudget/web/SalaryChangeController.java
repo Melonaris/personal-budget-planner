@@ -84,12 +84,11 @@ public class SalaryChangeController {
     /** What would net, tax and surplus be with this monthly gross? Calculated only, never saved. */
     @GetMapping("/scenarios/{id}/what-if")
     public CalculationService.Calculation whatIf(@AuthenticationPrincipal AppUser me, @PathVariable long id,
-                                                 @RequestParam BigDecimal gross,
-                                                 @RequestParam(required = false) Long employerId) {
+                                                 @RequestParam BigDecimal gross) {
         if (gross.signum() <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_GROSS");
         }
-        return calculation.calculate(me.id(), id, gross, employerId);
+        return calculation.calculate(me.id(), id, gross);
     }
 
     private SalaryChangeRow get(AppUser me, long id) {

@@ -53,11 +53,7 @@
     "sum": "Summe",
     "none": "Es ist noch kein Szenario vorhanden.",
     "confirmDelete": "Szenario «{{name}}» wirklich löschen?",
-    "balanceFromLedger": "Wird im Sparverlauf (Seite «Diagramme») geführt und kann dort geändert werden.",
-    "extraJobs": "Weitere Jobs gleichzeitig",
-    "extraJob": "Weiterer Job",
-    "addJob": "Weiteren Job hinzufügen",
-    "jobsHelp": "Jeder Job wird mit eigenen Abzügen (AHV, ALV, NBU, PK) gerechnet. Die Steuer wird einmal auf dem Total der Jahresbruttolöhne aller Jobs nachgeschlagen. Lohn und Sätze stehen unter «Einstellungen» (Jahr des Szenarios)."
+    "balanceFromLedger": "Wird im Sparverlauf (Seite «Diagramme») geführt und kann dort geändert werden."
   },
   "group": {
     "title": "Budgetgruppen",
@@ -157,8 +153,7 @@
     "grossMonthly": "Brutto pro Monat",
     "grossYearly": "Brutto pro Jahr",
     "tax": "Steuern pro Jahr",
-    "notSettled": "Die Berechnung hat sich nach 10 Runden nicht ganz eingependelt. Das Ergebnis ist eine Näherung.",
-    "singleJobOnly": "Mit mehreren Jobs ist der benötigte Bruttolohn nicht berechenbar: Es wäre offen, welcher Job den Unterschied tragen soll."
+    "notSettled": "Die Berechnung hat sich nach 10 Runden nicht ganz eingependelt. Das Ergebnis ist eine Näherung."
   },
   "tax": {
     "open": "Steuerangaben bearbeiten",
@@ -277,10 +272,7 @@
     "UNKNOWN_KIND": "Unbekannte Art der Buchung.",
     "NEGATIVE_BALANCE": "Der Stand dürfte dadurch nicht unter 0 fallen.",
     "ENTRY_NOT_DELETABLE": "Monatsbuchungen und Anfangsstände kann man nicht löschen.",
-    "NO_EMERGENCY_FUND": "Im Basisbudget ist kein Notfallkonto markiert.",
-    "DUPLICATE_EMPLOYER": "Jeder Arbeitgeber kann pro Szenario nur einmal vorkommen.",
-    "UNKNOWN_JOB": "Dieser Arbeitgeber gehört nicht zum Szenario.",
-    "REQUIRED_GROSS_SINGLE_JOB": "Mit mehreren Jobs ist der benötigte Bruttolohn nicht berechenbar."
+    "NO_EMERGENCY_FUND": "Im Basisbudget ist kein Notfallkonto markiert."
   },
   "credit": {
     "title": "Darlehen",
@@ -363,8 +355,7 @@
     "today": "Heute",
     "withNew": "Mit neuem Lohn",
     "notSaved": "Nur eine Rechnung: Es wird nichts gespeichert.",
-    "grossShort": "Brutto / Monat",
-    "whatIfJob": "Welcher Job ändert sich?"
+    "grossShort": "Brutto / Monat"
   },
   "charts": {
     "title": "Diagramme",

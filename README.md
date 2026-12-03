@@ -35,7 +35,6 @@ Never committed (see `.gitignore`): `.env`, the original spreadsheet, logs and b
 | Credits (draws, deferred repayment, on/off) and bank accounts (assign items, credits, savings targets; monthly transfer summary): database, API, UI | Done, 14 more backend tests |
 | Salary-change view (log with change in CHF and %, step chart, what-if calculation): database, API, UI | Done, 14 more backend tests, 4 more frontend tests |
 | Charts page "Diagramme" (cost breakdown, savings over time with booked history + projection, credit balance curve) and the savings ledger: database, API, UI | Done, 20 more backend tests, 6 more frontend tests |
-| Several jobs at once per scenario (own deductions per job, one tax lookup on the combined gross), what-if per job | Done, 10 more backend tests |
 | Full-stack Docker Compose (db + backend + frontend/nginx, db unpublished, first user from `.env`) | Done, 5 more backend tests; image build and login through nginx checked by hand |
 | Automatic tax fetching | Not started (feasibility looks OK, see notes) |
 | Frontend (Angular, German UI, phone layout): login, budget, scenarios, tax dialog, comparison, settings | Done, 7 unit tests |

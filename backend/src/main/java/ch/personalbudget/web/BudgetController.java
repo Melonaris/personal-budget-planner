@@ -60,8 +60,7 @@ public class BudgetController {
             @NotNull @DecimalMin("0") @DecimalMax("1") BigDecimal savingsThreshold,
             @NotNull @DecimalMin("0") BigDecimal pillar3aYearly,
             @Min(0) @Max(120) int emergencyMonths,
-            @NotNull @DecimalMin("0") BigDecimal emergencyBalance,
-            @Size(max = 5) List<Long> extraEmployerIds) {
+            @NotNull @DecimalMin("0") BigDecimal emergencyBalance) {
 
         ScenarioSettings toSettings() {
             return new ScenarioSettings(name.trim(), employerId, year, municipalityId, taxCivilStatus,
@@ -96,8 +95,7 @@ public class BudgetController {
     public record GroupView(GroupRow group, List<ItemRow> items) {
     }
 
-    public record ScenarioDetail(ScenarioRow scenario, List<GroupView> groups, List<TargetRow> savingsTargets,
-                                 List<Long> extraEmployerIds) {
+    public record ScenarioDetail(ScenarioRow scenario, List<GroupView> groups, List<TargetRow> savingsTargets) {
     }
 
     private final ScenarioRepo scenarios;
@@ -125,7 +123,7 @@ public class BudgetController {
         ScenarioRow s = scenario(me, id);
         List<GroupView> groups = scenarios.groups(id).stream()
                 .map(g -> new GroupView(g, scenarios.items(g.id()))).toList();
-        return new ScenarioDetail(s, groups, scenarios.targets(id), scenarios.extraEmployers(id));
+        return new ScenarioDetail(s, groups, scenarios.targets(id));
     }
 
     /** Creates a scenario as a full copy of another one (default: the base scenario "Monatsbudget"). */
@@ -160,22 +158,7 @@ public class BudgetController {
         if (settings.municipalityId() != null && people.findMunicipality(me.id(), settings.municipalityId()).isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "UNKNOWN_MUNICIPALITY");
         }
-        // a missing list leaves the further jobs as they are; an empty list removes them
-        boolean changeJobs = body.extraEmployerIds() != null;
-        List<Long> extra = changeJobs ? body.extraEmployerIds() : scenarios.extraEmployers(id);
-        if (!extra.isEmpty() && settings.employerId() == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "NO_EMPLOYER");
-        }
-        if (extra.stream().distinct().count() != extra.size() || extra.contains(settings.employerId())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "DUPLICATE_EMPLOYER");
-        }
-        if (extra.stream().anyMatch(e -> people.findEmployer(me.id(), e).isEmpty())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "UNKNOWN_EMPLOYER");
-        }
         scenarios.update(me.id(), id, settings);
-        if (changeJobs) {
-            scenarios.replaceExtraEmployers(id, extra);
-        }
         return scenario(me, id);
     }
 

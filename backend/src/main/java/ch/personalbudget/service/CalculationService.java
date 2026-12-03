@@ -70,7 +70,7 @@ public class CalculationService {
     public record RequiredGross(BigDecimal targetDisposable, RequiredGrossCalculator.Result result) {
     }
 
-    private record Input(ScenarioRow scenario, List<YearSettingsRow> salaryRows, TaxTable table, List<Group> groups,
+    private record Input(ScenarioRow scenario, YearSettingsRow salaryRow, TaxTable table, List<Group> groups,
                          List<Group> plainGroups, List<CreditService.CreditView> credits) {
     }
 
@@ -111,29 +111,14 @@ public class CalculationService {
      * With grossOverride null the saved salary is used.
      */
     public Calculation calculate(long userId, long scenarioId, BigDecimal grossOverride) {
-        return calculate(userId, scenarioId, grossOverride, null);
-    }
-
-    /**
-     * With several jobs, grossOverride replaces the gross of the job of {@code overrideEmployerId}
-     * (null = the main job of the scenario). The other jobs stay as saved.
-     */
-    public Calculation calculate(long userId, long scenarioId, BigDecimal grossOverride, Long overrideEmployerId) {
         Input in = load(userId, scenarioId);
         ScenarioRow s = in.scenario();
+        YearSettingsRow y = in.salaryRow();
 
-        long overridden = overrideEmployerId != null ? overrideEmployerId : in.salaryRows().get(0).employerId();
-        if (grossOverride != null && in.salaryRows().stream().noneMatch(y -> y.employerId() == overridden)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "UNKNOWN_JOB");
-        }
-        List<Salary> salaries = new ArrayList<>();
-        for (YearSettingsRow y : in.salaryRows()) {
-            Salary salary = salary(y);
-            if (grossOverride != null && y.employerId() == overridden) {
-                salary = new Salary(grossOverride, salary.hasThirteenthSalary(), salary.ahvRate(), salary.alvRate(),
-                        salary.nbuRate(), salary.pkMonthly());
-            }
-            salaries.add(salary);
+        Salary salary = salary(y);
+        if (grossOverride != null) {
+            salary = new Salary(grossOverride, salary.hasThirteenthSalary(), salary.ahvRate(), salary.alvRate(),
+                    salary.nbuRate(), salary.pkMonthly());
         }
         Params params = new Params(s.homeofficeDays(), s.holidayWeeks(), s.savingsThreshold());
         List<TargetRow> targetRows = scenarios.targets(s.id());
@@ -142,7 +127,7 @@ public class CalculationService {
         EmergencyBalance emergency = emergencyBalance(s, targetRows);
         SavingsPlan plan = new SavingsPlan(s.pillar3aYearly(), s.emergencyMonths(), emergency.amount(), targets);
 
-        BudgetCalculator.Result r = BudgetCalculator.calculate(salaries, in.table(), in.groups(), params, plan);
+        BudgetCalculator.Result r = BudgetCalculator.calculate(salary, in.table(), in.groups(), params, plan);
 
         List<String> warnings = new ArrayList<>();
         if (r.taxAboveTable()) {
@@ -182,7 +167,7 @@ public class CalculationService {
     public Projection project(long userId, long scenarioId, java.time.YearMonth first, int months) {
         Input in = load(userId, scenarioId);
         ScenarioRow s = in.scenario();
-        List<Salary> salaries = in.salaryRows().stream().map(CalculationService::salary).toList();
+        Salary salary = salary(in.salaryRow());
         Params params = new Params(s.homeofficeDays(), s.holidayWeeks(), s.savingsThreshold());
         List<TargetRow> targetRows = scenarios.targets(s.id());
         List<SavingsTarget> targets = targetRows.stream()
@@ -209,7 +194,7 @@ public class CalculationService {
             java.time.LocalDate monthEnd = first.plusMonths(m).atEndOfMonth();
             List<Group> groups = withCredits(in.plainGroups(), in.credits(),
                     v -> CreditService.countsOn(v.credit(), monthEnd));
-            BudgetCalculator.Result r = BudgetCalculator.calculate(salaries, in.table(), groups, params,
+            BudgetCalculator.Result r = BudgetCalculator.calculate(salary, in.table(), groups, params,
                     new SavingsPlan(s.pillar3aYearly(), s.emergencyMonths(), emergency, targets));
             target = r.emergencyTarget();
             r.allocations().forEach((name, amount) -> balance.merge(name, amount, BigDecimal::add));
@@ -225,11 +210,7 @@ public class CalculationService {
     public RequiredGross requiredGross(long userId, long scenarioId, BigDecimal target) {
         Input in = load(userId, scenarioId);
         ScenarioRow s = in.scenario();
-        if (in.salaryRows().size() > 1) {
-            // the solver works for one job; with several jobs it is unclear which one should carry the difference
-            throw unprocessable("REQUIRED_GROSS_SINGLE_JOB");
-        }
-        YearSettingsRow y = in.salaryRows().get(0);
+        YearSettingsRow y = in.salaryRow();
         BigDecimal wanted = target;
         if (wanted == null) {
             BudgetCalculator.Result r = calculate(userId, scenarioId).result();
@@ -249,13 +230,8 @@ public class CalculationService {
         if (s.employerId() == null) {
             throw unprocessable("NO_EMPLOYER");
         }
-        List<YearSettingsRow> salaryRows = new ArrayList<>();
-        salaryRows.add(people.findYearSettings(s.employerId(), s.year())
-                .orElseThrow(() -> unprocessable("NO_SALARY_SETTINGS")));
-        for (Long extra : scenarios.extraEmployers(s.id())) {
-            salaryRows.add(people.findYearSettings(extra, s.year())
-                    .orElseThrow(() -> unprocessable("NO_SALARY_SETTINGS")));
-        }
+        YearSettingsRow y = people.findYearSettings(s.employerId(), s.year())
+                .orElseThrow(() -> unprocessable("NO_SALARY_SETTINGS"));
         if (s.municipalityId() == null) {
             throw unprocessable("NO_MUNICIPALITY");
         }
@@ -268,7 +244,7 @@ public class CalculationService {
         List<Group> groups = scenarios.groups(s.id()).stream().map(g -> new Group(g.name(), g.active(),
                 scenarios.items(g.id()).stream().map(CalculationService::toItem).toList())).toList();
         List<CreditService.CreditView> creditViews = credits.views(s.id());
-        return new Input(s, salaryRows, table, withCredits(groups, creditViews, CreditService.CreditView::countsNow), groups,
+        return new Input(s, y, table, withCredits(groups, creditViews, CreditService.CreditView::countsNow), groups,
                 creditViews);
     }
 

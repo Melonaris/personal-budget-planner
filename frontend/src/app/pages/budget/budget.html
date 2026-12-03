@@ -118,8 +118,7 @@
           <input type="number" inputmode="decimal" min="0" step="50" [value]="requiredTarget() ?? ''"
                  (input)="setRequiredTarget($any($event.target).value)" [placeholder]="'required.placeholder' | translate" />
         </label>
-        @if (detail()!.extraEmployerIds.length > 0) { <p class="banner warn small">{{ 'required.singleJobOnly' | translate }}</p> }
-        <button type="button" class="secondary" (click)="computeRequired()" [disabled]="detail()!.extraEmployerIds.length > 0">{{ 'required.compute' | translate }}</button>
+        <button type="button" class="secondary" (click)="computeRequired()">{{ 'required.compute' | translate }}</button>
         @if (requiredError()) { <div class="banner warn">{{ 'error.' + requiredError() | translate }}</div> }
         @if (required(); as q) {
           <table class="kv" aria-live="polite">
@@ -183,7 +182,7 @@
   <app-tax-dialog [scenario]="scenario()!" (changed)="loadSelected()" (closed)="taxOpen.set(false)" />
 }
 @if (scenarioOpen() && scenario()) {
-  <app-scenario-dialog [scenario]="scenario()!" [savedTargets]="detail()!.savingsTargets" [emergencyFromLedger]="calc()?.emergencyFromLedger ?? false" [extraEmployerIds]="detail()!.extraEmployerIds"
+  <app-scenario-dialog [scenario]="scenario()!" [savedTargets]="detail()!.savingsTargets" [emergencyFromLedger]="calc()?.emergencyFromLedger ?? false"
                        (saved)="refreshAfterChange()" (closed)="scenarioOpen.set(false)" />
 }
 @if (nameAction()) {

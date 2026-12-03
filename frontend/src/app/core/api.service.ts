@@ -88,11 +88,8 @@ export class ApiService {
     return this.http.put<SalaryChange>(`/api/salary-changes/${id}`, body);
   }
   deleteSalaryChange(id: number): Observable<void> { return this.http.delete<void>(`/api/salary-changes/${id}`); }
-  /** employerId picks the job whose gross changes (default: the main job). */
-  whatIf(scenarioId: number, gross: number, employerId: number | null = null): Observable<Calculation> {
-    let params = new HttpParams().set('gross', gross);
-    if (employerId !== null) { params = params.set('employerId', employerId); }
-    return this.http.get<Calculation>(`/api/scenarios/${scenarioId}/what-if`, { params });
+  whatIf(scenarioId: number, gross: number): Observable<Calculation> {
+    return this.http.get<Calculation>(`/api/scenarios/${scenarioId}/what-if`, { params: new HttpParams().set('gross', gross) });
   }
 
   // employers, municipalities, tax

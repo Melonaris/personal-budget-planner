@@ -81,14 +81,6 @@ const H = 220;
             @for (s of scenarios(); track s.id) { <option [value]="s.id" [selected]="s.id === selectedId()">{{ s.name }}</option> }
           </select>
         </label>
-        @if (jobs().length > 1) {
-          <label>
-            {{ 'salary.whatIfJob' | translate }}
-            <select (change)="whatIfJob.set(+$any($event.target).value)">
-              @for (id of jobs(); track id) { <option [value]="id" [selected]="id === whatIfJob()">{{ employerName(id) }}</option> }
-            </select>
-          </label>
-        }
         <label>
           {{ 'salary.whatIfGross' | translate }}
           <input type="number" inputmode="decimal" min="0" step="50" [value]="whatIfGross() ?? ''"
@@ -163,9 +155,6 @@ export class SalaryPage {
   protected readonly scenarios = signal<Scenario[]>([]);
   protected readonly selectedId = signal<number | null>(null);
   protected readonly whatIfGross = signal<number | null>(null);
-  /** employers of all jobs of the selected scenario (main job first) and the one the what-if changes */
-  protected readonly jobs = signal<number[]>([]);
-  protected readonly whatIfJob = signal<number | null>(null);
   protected readonly current = signal<CalcResult | null>(null);
   protected readonly whatIf = signal<CalcResult | null>(null);
   protected readonly whatIfError = signal<string | null>(null);
@@ -195,7 +184,7 @@ export class SalaryPage {
     this.scenarios.set(list);
     this.employers.set(employers.map((e) => e.employer));
     this.selectedId.set(pickScenario(list)?.id ?? null);
-    await Promise.all([this.loadLog(), this.loadJobs()]);
+    await this.loadLog();
   }
 
   private async loadLog(): Promise<void> {
@@ -209,21 +198,11 @@ export class SalaryPage {
     await this.loadLog();
   }
 
-  private async loadJobs(): Promise<void> {
-    const id = this.selectedId();
-    if (id === null) { return; }
-    const d = await firstValueFrom(this.api.scenario(id));
-    const ids = [d.scenario.employerId, ...d.extraEmployerIds].filter((e): e is number => e !== null);
-    this.jobs.set(ids);
-    this.whatIfJob.set(ids[0] ?? null);
-  }
-
-  protected async onSelect(value: string): Promise<void> {
+  protected onSelect(value: string): void {
     this.selectedId.set(Number(value));
     rememberScenario(Number(value));
     this.current.set(null);
     this.whatIf.set(null);
-    await this.loadJobs();
   }
 
   protected async compute(): Promise<void> {
@@ -234,7 +213,7 @@ export class SalaryPage {
     try {
       const [now, later] = await Promise.all([
         firstValueFrom(this.api.calculation(id)),
-        firstValueFrom(this.api.whatIf(id, gross, this.jobs().length > 1 ? this.whatIfJob() : null)),
+        firstValueFrom(this.api.whatIf(id, gross)),
       ]);
       this.current.set(now.result);
       this.whatIf.set(later.result);

@@ -28,8 +28,7 @@ export interface Scenario {
 }
 
 /** The editable part of a scenario (request body of PUT /api/scenarios/{id}). */
-/** extraEmployerIds: the further jobs of the scenario; left out = unchanged, empty = none. */
-export type ScenarioBody = Omit<Scenario, 'id' | 'userId' | 'isBase'> & { extraEmployerIds?: number[] };
+export type ScenarioBody = Omit<Scenario, 'id' | 'userId' | 'isBase'>;
 
 export interface Group {
   id: number;
@@ -92,8 +91,6 @@ export interface ScenarioDetail {
   scenario: Scenario;
   groups: GroupView[];
   savingsTargets: Target[];
-  /** employers of the further jobs; the main job is scenario.employerId */
-  extraEmployerIds: number[];
 }
 
 export interface CalcResult {

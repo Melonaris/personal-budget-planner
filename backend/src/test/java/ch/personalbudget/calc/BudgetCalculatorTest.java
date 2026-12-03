@@ -48,42 +48,6 @@ class BudgetCalculatorTest {
         assertThat(r.net()).isEqualByComparingTo("5351.45");
     }
 
-    // ---- several jobs at once ----
-
-    @Test
-    void twoJobsAreDeductedSeparatelyAndTaxedOnTheCombinedGross() {
-        Salary second = new Salary(bd(1000), false, bd("0.053"), bd("0.011"), bd("0.002425"), bd(40));
-        var both = BudgetCalculator.calculate(List.of(DemoData.salary(), second), DemoData.taxTable(),
-                DemoData.groups(), DemoData.params(), DemoData.plan("0"));
-        var first = run("0");
-        assertThat(both.grossYearly()).isEqualByComparingTo("84000");
-        assertThat(both.grossMonthly()).isEqualByComparingTo("7000");
-        // each job is rounded on its own: 318.00 + 53.00, 66.00 + 11.00, 14.55 + 2.45 (2.425 rounds to 2.45)
-        assertThat(both.ahv()).isEqualByComparingTo("371.00");
-        assertThat(both.alv()).isEqualByComparingTo("77.00");
-        assertThat(both.nbu()).isEqualByComparingTo(first.nbu().add(bd("2.45")));
-        assertThat(both.pk()).isEqualByComparingTo(first.pk().add(bd(40)));
-        assertThat(both.net()).isEqualByComparingTo(
-                bd(7000).subtract(both.ahv()).subtract(both.alv()).subtract(both.nbu()).subtract(both.pk()));
-        // one tax lookup on 84000, not one per job
-        assertThat(both.taxYearly()).isEqualByComparingTo(DemoData.taxTable().lookup(bd(84000)).tax());
-        assertThat(both.taxYearly()).isGreaterThan(first.taxYearly());
-    }
-
-    @Test
-    void aListWithOneJobGivesTheSameResultAsTheSingleJobCall() {
-        var one = BudgetCalculator.calculate(List.of(DemoData.salary()), DemoData.taxTable(), DemoData.groups(),
-                DemoData.params(), DemoData.plan("0"));
-        assertThat(one).isEqualTo(run("0"));
-    }
-
-    @Test
-    void noJobAtAllIsRejected() {
-        assertThatThrownBy(() -> BudgetCalculator.calculate(List.<Salary>of(), DemoData.taxTable(),
-                DemoData.groups(), DemoData.params(), DemoData.plan("0")))
-                .isInstanceOf(IllegalArgumentException.class);
-    }
-
     @Test
     void thirteenthSalaryRaisesYearlyGrossAndIsTaxedAsNormalIncome() {
         Salary s = new Salary(bd(5000), true, bd("0.053"), bd("0.011"), bd("0.002425"), bd(250));
