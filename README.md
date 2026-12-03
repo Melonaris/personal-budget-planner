@@ -4,6 +4,26 @@ Web app that replaces `budget_lohnprogression.xlsx`. Requirements: [REQUIREMENTS
 
 Stack: Java 21 + Spring Boot 4 (backend), Angular 22 (frontend), PostgreSQL. The whole stack runs with Docker Compose.
 
+## Git workflow (git-flow)
+
+| Branch | Rule |
+|---|---|
+| `main` | Only releases that work. Nothing is committed here directly; it only receives merges from `release/*` and `hotfix/*`. |
+| `develop` | The integration branch. Nothing is committed here directly; it only receives finished `feature/*` branches. |
+| `feature/<name>` | One piece of work, started from `develop`. Tests must pass before it is finished. |
+
+```powershell
+git flow feature start <name>      # branch off develop
+git flow feature finish <name>     # merge back into develop (no fast-forward) and delete the branch
+git flow release start 1.0.0       # when develop is ready: stabilise, then
+git flow release finish 1.0.0      # merge into main, tag v1.0.0, merge back into develop
+git flow hotfix start 1.0.1        # urgent fix of what is on main
+```
+
+Run `./mvnw test` (backend) and `npx ng test --watch=false` (frontend) before finishing a feature.
+The git-flow settings live in `.git/config` (`gitflow.*`); on a fresh clone run `git flow init -d` after creating `develop`.
+Never committed (see `.gitignore`): `.env`, the original spreadsheet, logs and build output.
+
 ## Status
 
 | Part | State |
