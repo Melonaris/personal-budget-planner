@@ -56,6 +56,18 @@ public class LedgerRepo {
         return result;
     }
 
+    /** Balance of every fund that has entries up to and including {@code date}. A mutable map. */
+    public Map<String, BigDecimal> balancesUntil(long userId, LocalDate date) {
+        Map<String, BigDecimal> result = new LinkedHashMap<>();
+        jdbc.sql("select fund, sum(amount) as total from ledger_entry where user_id=:u and entry_date<=:d "
+                        + "group by fund order by min(id)")
+                .param("u", userId).param("d", date).query((rs, i) -> {
+                    result.put(rs.getString("fund"), rs.getBigDecimal("total"));
+                    return null;
+                }).list();
+        return result;
+    }
+
     public long insert(long userId, String fund, String kind, LocalDate date, BigDecimal amount, String note,
                        boolean caughtUp) {
         return jdbc.sql("""

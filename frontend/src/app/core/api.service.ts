@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
   Account, AccountBody, AccountTransfer, Calculation, CreditBody, CreditCurve, CreditView, Horizon, LedgerEntry, LedgerEntryBody, LedgerView, SavingsChart, SalaryChange, SalaryChangeBody, SalaryChangeView, Employer, EmployerView, Group, Item, ItemBody, Me, Municipality, RequiredGross, Scenario,
-  ScenarioBody, ScenarioDetail, Target, TargetBody, TaxRow, YearSettings, YearSettingsBody,
+  ScenarioBody, ScenarioDetail, Target, TargetBody, TaxRow, TaxStatus, PersonalSettings, WealthView, YearSettings, YearSettingsBody,
 } from './models';
 
 /** One place for every backend call. */
@@ -108,6 +108,25 @@ export class ApiService {
   }
   importTaxTable(scenarioId: number, rows: TaxRow[]): Observable<{ imported: number }> {
     return this.http.put<{ imported: number }>(`/api/scenarios/${scenarioId}/tax-table`, { rows });
+  }
+  taxStatus(scenarioId: number): Observable<TaxStatus> {
+    return this.http.get<TaxStatus>(`/api/scenarios/${scenarioId}/tax-status`);
+  }
+  retryTaxFetch(scenarioId: number): Observable<void> {
+    return this.http.post<void>(`/api/scenarios/${scenarioId}/tax-status/retry`, {});
+  }
+
+  // personal settings and wealth of a tax year
+  personalSettings(): Observable<PersonalSettings> { return this.http.get<PersonalSettings>('/api/settings'); }
+  savePersonalSettings(birthday: string | null): Observable<PersonalSettings> {
+    return this.http.put<PersonalSettings>('/api/settings', { birthday });
+  }
+  wealth(taxYear: number): Observable<WealthView> { return this.http.get<WealthView>(`/api/wealth/${taxYear}`); }
+  setInvestment(taxYear: number, value: number): Observable<WealthView> {
+    return this.http.put<WealthView>(`/api/wealth/${taxYear}/investment`, { value });
+  }
+  deleteInvestment(taxYear: number): Observable<WealthView> {
+    return this.http.delete<WealthView>(`/api/wealth/${taxYear}/investment`);
   }
 }
 

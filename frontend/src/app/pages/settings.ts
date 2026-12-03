@@ -3,7 +3,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService, errorCode } from '../core/api.service';
-import { EmployerView, Municipality, YearSettings } from '../core/models';
+import { EmployerView, Municipality, WealthView, YearSettings } from '../core/models';
 import { NameDialog } from '../ui/name-dialog';
 
 const round4 = (n: number) => Math.round(n * 10000) / 10000;
@@ -75,6 +75,40 @@ const round4 = (n: number) => Math.round(n * 10000) / 10000;
         }
       </section>
 
+      <section class="card stack" aria-labelledby="pers-h">
+        <h2 id="pers-h">{{ 'settings.personal' | translate }}</h2>
+        <label>
+          {{ 'settings.birthday' | translate }}
+          <input type="date" [value]="birthday()" (change)="saveBirthday($any($event.target).value)" />
+        </label>
+        <p class="muted small">{{ 'settings.birthdayHelp' | translate }}</p>
+        @if (birthdayMessage(); as m) { <div class="banner ok small" role="status">{{ m }}</div> }
+
+        <h3>{{ 'settings.wealthTitle' | translate }}</h3>
+        <p class="muted small">{{ 'settings.wealthHelp' | translate }}</p>
+        <label>
+          {{ 'settings.wealthYear' | translate }}
+          <input type="number" min="2000" max="2200" [value]="wealthYear()" (change)="setWealthYear(+$any($event.target).value)" />
+        </label>
+        @if (wealth(); as w) {
+          <p class="small">
+            {{ 'settings.wealthAsOf' | translate: { date: w.asOf } }}<br />
+            {{ 'settings.wealthTotal' | translate: { amount: w.exact, rounded: w.rounded } }}<br />
+            {{ 'settings.wealthSource' | translate: { source: ('tax.source.' + w.source | translate) } }}
+          </p>
+          <form class="row" (submit)="$event.preventDefault(); saveInvestment()">
+            <label class="grow">
+              {{ 'settings.investmentOverride' | translate }}
+              <input type="number" min="0" step="100" [value]="investmentInput()" (input)="investmentInput.set($any($event.target).value)" />
+            </label>
+            <button type="submit" class="secondary" [disabled]="investmentInput() === ''">{{ 'common.save' | translate }}</button>
+          </form>
+          @if (w.investmentOverride !== null) {
+            <div class="row"><button type="button" class="secondary" (click)="removeInvestment()">{{ 'settings.investmentOverrideRemove' | translate }}</button></div>
+          }
+        }
+      </section>
+
       <section class="card stack" aria-labelledby="mun-h">
         <h2 id="mun-h">{{ 'settings.municipalities' | translate }}</h2>
         <ul class="plain">
@@ -115,6 +149,11 @@ export class SettingsPage {
   protected readonly busy = signal(false);
   protected readonly message = signal<string | null>(null);
   protected readonly messageOk = signal(false);
+  protected readonly birthday = signal('');
+  protected readonly birthdayMessage = signal<string | null>(null);
+  protected readonly wealthYear = signal(new Date().getFullYear());
+  protected readonly wealth = signal<WealthView | null>(null);
+  protected readonly investmentInput = signal('');
 
   protected readonly current = computed(() => this.employers().find((e) => e.employer.id === this.employerId()) ?? null);
 
@@ -144,9 +183,46 @@ export class SettingsPage {
     ]);
     this.employers.set(employers);
     this.municipalities.set(municipalities);
+    this.birthday.set((await firstValueFrom(this.api.personalSettings())).birthday ?? '');
+    await this.loadWealth();
     const id = selectId ?? this.employerId();
     this.employerId.set(employers.find((e) => e.employer.id === id)?.employer.id ?? employers[0]?.employer.id ?? null);
     this.fillForm();
+  }
+
+  private async loadWealth(): Promise<void> {
+    const w = await firstValueFrom(this.api.wealth(this.wealthYear()));
+    this.wealth.set(w);
+    this.investmentInput.set(w.investmentOverride === null ? '' : String(w.investmentOverride));
+  }
+
+  protected async saveBirthday(value: string): Promise<void> {
+    this.birthdayMessage.set(null);
+    try {
+      await firstValueFrom(this.api.savePersonalSettings(value === '' ? null : value));
+      this.birthday.set(value);
+      this.birthdayMessage.set(this.translate.instant('settings.birthdaySaved'));
+    } catch (e) {
+      this.birthdayMessage.set(this.translate.instant('error.' + errorCode(e)));
+    }
+  }
+
+  protected async setWealthYear(year: number): Promise<void> {
+    if (Number.isFinite(year) && year >= 2000 && year <= 2200) {
+      this.wealthYear.set(year);
+      await this.loadWealth();
+    }
+  }
+
+  protected async saveInvestment(): Promise<void> {
+    const value = Number(this.investmentInput());
+    if (!Number.isFinite(value) || value < 0) { return; }
+    this.wealth.set(await firstValueFrom(this.api.setInvestment(this.wealthYear(), value)));
+  }
+
+  protected async removeInvestment(): Promise<void> {
+    this.wealth.set(await firstValueFrom(this.api.deleteInvestment(this.wealthYear())));
+    this.investmentInput.set('');
   }
 
   protected selectEmployer(value: string): void {

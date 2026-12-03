@@ -84,6 +84,23 @@ public final class BudgetCalculator {
         return amount.multiply(bd(item.interval().timesPerYear())).divide(TWELVE, Money.MC);
     }
 
+    /** One social deduction on the monthly gross, rounded to 5 Rappen. */
+    private static BigDecimal deduction(BigDecimal grossMonthly, BigDecimal rate) {
+        return Money.mround(grossMonthly.multiply(rate), RAPPEN_STEP);
+    }
+
+    /**
+     * Yearly net income for a yearly gross, with the same deductions as the budget (AHV, ALV, NBU, PK).
+     * Used to turn a gross tax-table step into the net income the ESTV calculator asks for.
+     */
+    public static BigDecimal netYearly(BigDecimal grossYearly, BigDecimal ahvRate, BigDecimal alvRate,
+                                       BigDecimal nbuRate, BigDecimal pkMonthly) {
+        BigDecimal gross = div(grossYearly, TWELVE);
+        BigDecimal netMonthly = gross.subtract(deduction(gross, ahvRate)).subtract(deduction(gross, alvRate))
+                .subtract(deduction(gross, nbuRate)).subtract(pkMonthly);
+        return netMonthly.multiply(TWELVE);
+    }
+
     public static BigDecimal grossYearly(Salary salary) {
         return salary.baseGrossMonthly().multiply(bd(salary.hasThirteenthSalary() ? 13 : 12));
     }
@@ -95,9 +112,9 @@ public final class BudgetCalculator {
         // 1. gross -> net
         BigDecimal grossYearly = grossYearly(salary);
         BigDecimal gross = div(grossYearly, TWELVE);
-        BigDecimal ahv = Money.mround(gross.multiply(salary.ahvRate()), RAPPEN_STEP);
-        BigDecimal alv = Money.mround(gross.multiply(salary.alvRate()), RAPPEN_STEP);
-        BigDecimal nbu = Money.mround(gross.multiply(salary.nbuRate()), RAPPEN_STEP);
+        BigDecimal ahv = deduction(gross, salary.ahvRate());
+        BigDecimal alv = deduction(gross, salary.alvRate());
+        BigDecimal nbu = deduction(gross, salary.nbuRate());
         BigDecimal net = gross.subtract(ahv).subtract(alv).subtract(nbu).subtract(salary.pkMonthly());
 
         // 2. tax (looked up on the yearly gross) and disposable income

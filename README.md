@@ -36,7 +36,7 @@ Never committed (see `.gitignore`): `.env`, the original spreadsheet, logs and b
 | Salary-change view (log with change in CHF and %, step chart, what-if calculation): database, API, UI | Done, 14 more backend tests, 4 more frontend tests |
 | Charts page "Diagramme" (cost breakdown, savings over time with booked history + projection, credit balance curve) and the savings ledger: database, API, UI | Done, 20 more backend tests, 6 more frontend tests |
 | Full-stack Docker Compose (db + backend + frontend/nginx, db unpublished, first user from `.env`) | Done, 5 more backend tests; image build and login through nginx checked by hand |
-| Automatic tax fetching | Not started (feasibility looks OK, see notes) |
+| Automatic tax fetching (ESTV, throttled background job, estimate while incomplete, birthday and wealth inputs) | Done, 44 more backend tests (fake ESTV + local fake HTTP server), 2 more frontend tests; checked once against the real ESTV with demo data |
 | Frontend (Angular, German UI, phone layout): login, budget, scenarios, tax dialog, comparison, settings | Done, 7 unit tests |
 
 ## Run the tests
@@ -135,11 +135,36 @@ header: read the `XSRF-TOKEN` cookie and send its value as `X-XSRF-TOKEN`.
 | `GET /api/credits/{id}/curve` | Balance per month: grows to the repayment start, then falls to 0 |
 | `GET/POST /api/municipalities` | Tax municipalities |
 | `GET/PUT /api/scenarios/{id}/tax-table` | Tax table of the scenario's municipality, year and tax profile (manual import) |
+| `GET /api/scenarios/{id}/tax-status`, `POST /api/scenarios/{id}/tax-status/retry` | State of the table (OK / ESTIMATE / MISSING), fetch progress, last error; "retry now" |
+| `GET/PUT /api/settings` | Birthday (age for the tax request) |
+| `GET /api/wealth/{taxYear}`, `PUT/DELETE /api/wealth/{taxYear}/investment` | Wealth on 31 Dec of the year before and the yearly override of the investment fund value |
 
 Items and savings targets carry an optional `accountId`. On `PUT /api/items/{id}` a missing `accountId` clears the account.
 
 The tax profile (civil status, denomination, children, ...) belongs to the scenario. A scenario with a different
 profile needs its own tax table.
+
+### Automatic tax tables
+
+The app fetches the tax tables from the ESTV calculator itself (rules: `REQUIREMENTS.md` section 5.8). It sends
+only tax inputs (municipality, year, civil status, denomination, children, age, net income, wealth), one request
+every 5 seconds, in the background. While a table is incomplete the latest complete table of the same municipality
+and household is used and marked as an estimate. Settings (`application.yml` / environment):
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `app.tax.fetch-enabled` | `true` | `false` switches the fetch off (tests do this) |
+| `app.tax.from` / `to` / `step` | 65000 / 140000 / 2500 | gross income steps of a table |
+| `app.tax.delay` | `PT5S` | pause between requests |
+| `app.tax.max-delay` | `PT5M` | longest pause after "too many requests" |
+| `app.tax.retry-after-failure` | `PT6H` | when a failed table is tried again |
+| `app.tax.retry-year-missing` | `P14D` | re-check while the ESTV has no rates for the year |
+| `app.tax.investment-fund` | `Anlage Fonds` | name of the savings fund whose value can be overridden |
+| `app.estv.base-url` | the ESTV URL | for tests with a fake server |
+
+The ESTV service is internal and undocumented: if it changes, the fetch fails with an error shown in the tax dialog
+and the manual import still works. A change of the birthday, wealth, salary rates or PK creates a new table
+profile, so a new table is fetched (the old one serves as estimate meanwhile).
 
 ## Data and privacy
 

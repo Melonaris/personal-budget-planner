@@ -70,6 +70,12 @@ public final class Rows {
     public record DrawRow(long id, long creditId, LocalDate drawDate, BigDecimal amount) {
     }
 
+    /** status OK = complete, FETCHING = rows are still being fetched (not used for the calculation). */
+    public record TaxTableRow(long id, long userId, long municipalityId, int year, String profileHash,
+                              String householdHash, String status, String origin, java.time.Instant fetchedAt,
+                              java.time.Instant lastAttemptAt, int failures, String lastError) {
+    }
+
     public record TaxRowEntry(BigDecimal income, BigDecimal tax) {
     }
 }

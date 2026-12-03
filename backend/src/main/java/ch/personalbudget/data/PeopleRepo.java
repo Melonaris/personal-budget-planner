@@ -3,6 +3,7 @@ package ch.personalbudget.data;
 import ch.personalbudget.data.Rows.EmployerRow;
 import ch.personalbudget.data.Rows.MunicipalityRow;
 import ch.personalbudget.data.Rows.TaxRowEntry;
+import ch.personalbudget.data.Rows.TaxTableRow;
 import ch.personalbudget.data.Rows.UserRow;
 import ch.personalbudget.data.Rows.YearSettingsRow;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -10,6 +11,10 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
@@ -32,6 +37,10 @@ public class PeopleRepo {
 
     public long countUsers() {
         return jdbc.sql("select count(*) from app_user").query(Long.class).single();
+    }
+
+    public List<Long> userIds() {
+        return jdbc.sql("select id from app_user order by id").query(Long.class).list();
     }
 
     public long insertUser(String username, String passwordHash) {
@@ -104,27 +113,127 @@ public class PeopleRepo {
 
     // ---- tax tables ----
 
+    private static final String TABLE_COLUMNS = "id, user_id, municipality_id, year, profile_hash, household_hash, "
+            + "status, origin, fetched_at, last_attempt_at, failures, last_error";
+
+    /** Rows of the complete table (status OK) for exactly this profile; empty if there is none. */
     public List<TaxRowEntry> taxRows(long userId, long municipalityId, int year, String profileHash) {
         return jdbc.sql("""
                 select r.income, r.tax from tax_row r join tax_table t on t.id = r.tax_table_id
-                where t.user_id=:u and t.municipality_id=:m and t.year=:y and t.profile_hash=:h
+                where t.user_id=:u and t.municipality_id=:m and t.year=:y and t.profile_hash=:h and t.status='OK'
                 order by r.income""")
                 .param("u", userId).param("m", municipalityId).param("y", year).param("h", profileHash)
                 .query(TaxRowEntry.class).list();
     }
 
-    /** Replaces the table for (municipality, year, profile). Used by manual import and by the later automatic fetch. */
+    public Optional<TaxTableRow> findTaxTable(long userId, long municipalityId, int year, String profileHash) {
+        return jdbc.sql("select " + TABLE_COLUMNS + " from tax_table where user_id=:u and municipality_id=:m "
+                        + "and year=:y and profile_hash=:h")
+                .param("u", userId).param("m", municipalityId).param("y", year).param("h", profileHash)
+                .query(TaxTableRow.class).optional();
+    }
+
+    public List<TaxRowEntry> taxRowsOf(long tableId) {
+        return jdbc.sql("select income, tax from tax_row where tax_table_id=:t order by income")
+                .param("t", tableId).query(TaxRowEntry.class).list();
+    }
+
+    /**
+     * Latest complete table of the same municipality and household from any other year or profile,
+     * used as an estimate while the exact table is missing.
+     */
+    public Optional<TaxTableRow> estimateTable(long userId, long municipalityId, String householdHash) {
+        return jdbc.sql("select " + TABLE_COLUMNS + " from tax_table where user_id=:u and municipality_id=:m "
+                        + "and household_hash=:hh and status='OK' order by year desc, fetched_at desc limit 1")
+                .param("u", userId).param("m", municipalityId).param("hh", householdHash)
+                .query(TaxTableRow.class).optional();
+    }
+
+    /** All tables of a user that are not complete yet (for status display and the retry rule). */
+    public List<TaxTableRow> incompleteTables(long userId) {
+        return jdbc.sql("select " + TABLE_COLUMNS + " from tax_table where user_id=:u and status<>'OK'")
+                .param("u", userId).query(TaxTableRow.class).list();
+    }
+
+    /** Creates the table in state FETCHING if it does not exist yet (an existing table is left alone). */
+    public long ensureFetchingTable(long userId, long municipalityId, int year, String profileHash,
+                                    String householdHash) {
+        jdbc.sql("""
+                insert into tax_table (user_id, municipality_id, year, profile_hash, household_hash, status, origin)
+                values (:u,:m,:y,:h,:hh,'FETCHING','AUTO') on conflict (municipality_id, year, profile_hash) do nothing""")
+                .param("u", userId).param("m", municipalityId).param("y", year).param("h", profileHash)
+                .param("hh", householdHash).update();
+        return findTaxTable(userId, municipalityId, year, profileHash).orElseThrow().id();
+    }
+
+    public void addTaxRow(long tableId, BigDecimal income, BigDecimal tax) {
+        jdbc.sql("""
+                insert into tax_row (tax_table_id, income, tax) values (:t,:i,:x)
+                on conflict (tax_table_id, income) do update set tax=:x""")
+                .param("t", tableId).param("i", income).param("x", tax).update();
+    }
+
+    /** The time comes from the application clock (not the database's), so the retry rule can be tested. */
+    public void markTableComplete(long tableId, Instant at) {
+        jdbc.sql("update tax_table set status='OK', fetched_at=:at, last_attempt_at=:at, failures=0, "
+                + "last_error=null where id=:t").param("t", tableId).param("at", utc(at)).update();
+    }
+
+    public void recordAttempt(long tableId, int failures, String error, Instant at) {
+        jdbc.sql("update tax_table set last_attempt_at=:at, failures=:f, last_error=:e where id=:t")
+                .param("t", tableId).param("f", failures).param("e", error).param("at", utc(at)).update();
+    }
+
+    private static OffsetDateTime utc(Instant at) {
+        return OffsetDateTime.ofInstant(at, ZoneOffset.UTC);
+    }
+
+    public void setMunicipalityEstvId(long municipalityId, String estvId) {
+        jdbc.sql("update municipality set estv_id=:e where id=:id").param("id", municipalityId).param("e", estvId)
+                .update();
+    }
+
+    // ---- birthday and wealth override ----
+
+    public LocalDate birthday(long userId) {
+        return jdbc.sql("select birthday from app_user where id=:u").param("u", userId)
+                .query(LocalDate.class).optional().orElse(null);
+    }
+
+    public void setBirthday(long userId, LocalDate birthday) {
+        jdbc.sql("update app_user set birthday=:b where id=:u").param("u", userId).param("b", birthday).update();
+    }
+
+    public Optional<BigDecimal> investmentOverride(long userId, int taxYear) {
+        return jdbc.sql("select value from investment_override where user_id=:u and year=:y")
+                .param("u", userId).param("y", taxYear).query(BigDecimal.class).optional();
+    }
+
+    public void setInvestmentOverride(long userId, int taxYear, BigDecimal value) {
+        jdbc.sql("""
+                insert into investment_override (user_id, year, value) values (:u,:y,:v)
+                on conflict (user_id, year) do update set value=:v""")
+                .param("u", userId).param("y", taxYear).param("v", value).update();
+    }
+
+    public boolean deleteInvestmentOverride(long userId, int taxYear) {
+        return jdbc.sql("delete from investment_override where user_id=:u and year=:y")
+                .param("u", userId).param("y", taxYear).update() > 0;
+    }
+
+    /** Replaces the table for (municipality, year, profile). Used by manual import. */
     @Transactional
-    public void replaceTaxTable(long userId, long municipalityId, int year, String profileHash, String origin,
-                                List<TaxRowEntry> rows) {
+    public void replaceTaxTable(long userId, long municipalityId, int year, String profileHash,
+                                String householdHash, String origin, List<TaxRowEntry> rows) {
         long id = jdbc.sql("""
-                insert into tax_table (user_id, municipality_id, year, profile_hash, status, origin, fetched_at)
-                values (:u,:m,:y,:h,'OK',:o, now())
+                insert into tax_table (user_id, municipality_id, year, profile_hash, household_hash, status, origin,
+                  fetched_at, failures, last_error)
+                values (:u,:m,:y,:h,:hh,'OK',:o, now(), 0, null)
                 on conflict (municipality_id, year, profile_hash)
-                  do update set status='OK', origin=:o, fetched_at=now()
+                  do update set status='OK', origin=:o, household_hash=:hh, fetched_at=now(), failures=0, last_error=null
                 returning id""")
                 .param("u", userId).param("m", municipalityId).param("y", year).param("h", profileHash)
-                .param("o", origin).query(Long.class).single();
+                .param("hh", householdHash).param("o", origin).query(Long.class).single();
         jdbc.sql("delete from tax_row where tax_table_id=:t").param("t", id).update();
         for (TaxRowEntry r : rows) {
             jdbc.sql("insert into tax_row (tax_table_id, income, tax) values (:t,:i,:x)")

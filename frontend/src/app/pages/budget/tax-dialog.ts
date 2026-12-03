@@ -1,9 +1,9 @@
-import { Component, OnInit, inject, input, output, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject, input, output, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService, errorCode } from '../../core/api.service';
-import { Municipality, Scenario, ScenarioBody, TaxRow } from '../../core/models';
+import { Municipality, Scenario, ScenarioBody, TaxRow, TaxStatus } from '../../core/models';
 import { Modal } from '../../ui/modal';
 
 export const CIVIL_STATUSES = ['LEDIG', 'VERHEIRATET', 'GESCHIEDEN', 'VERWITWET', 'EINGETRAGENE_PARTNERSCHAFT'];
@@ -94,7 +94,26 @@ export function parseTaxRows(text: string): TaxRow[] {
       @if (tableRows() === null) {
         <p class="muted small">{{ 'tax.chooseMunicipalityFirst' | translate }}</p>
       } @else if (tableRows()!.length === 0) {
-        <div class="banner warn">{{ 'tax.noTable' | translate }}</div>
+        @if (status(); as st) {
+          @if (st.state === 'ESTIMATE') {
+            <div class="banner warn">{{ 'tax.statusEstimate' | translate: { year: st.estimatedFrom } }}</div>
+          } @else {
+            <div class="banner warn">{{ 'tax.noTable' | translate }}</div>
+          }
+          @if (st.fetched > 0) {
+            <p class="small">{{ 'tax.statusFetching' | translate: { fetched: st.fetched, needed: st.needed } }}</p>
+          }
+          @if (st.error) { <div class="banner error small" role="alert">{{ 'tax.fetchError.' + st.error | translate }}</div> }
+          @if (st.age !== null && st.wealth !== null && st.wealthSource !== null) {
+            <p class="muted small">{{ 'tax.statusInputs' | translate: { age: st.age, wealth: st.wealth, source: ('tax.source.' + st.wealthSource | translate) } }}</p>
+          }
+          <div class="row">
+            <button type="button" class="secondary" (click)="retry()" [disabled]="busy()">{{ 'tax.retry' | translate }}</button>
+          </div>
+          @if (retryMessage()) { <div class="banner ok small" role="status">{{ retryMessage() }}</div> }
+        } @else {
+          <div class="banner warn">{{ 'tax.noTable' | translate }}</div>
+        }
       } @else {
         <p class="banner ok">{{ 'tax.tableOk' | translate: { count: tableRows()!.length, from: tableRows()![0].income, to: tableRows()![tableRows()!.length - 1].income } }}</p>
       }
@@ -112,12 +131,11 @@ export function parseTaxRows(text: string): TaxRow[] {
           </div>
         </details>
       }
-      <p class="muted small">{{ 'tax.autoLater' | translate }}</p>
     </app-modal>
   `,
   styles: `hr { border: none; border-top: 1px solid var(--line); margin: 1rem 0; } summary { cursor: pointer; font-weight: 600; min-height: 32px; }`,
 })
-export class TaxDialog implements OnInit {
+export class TaxDialog implements OnInit, OnDestroy {
   readonly scenario = input.required<Scenario>();
   readonly changed = output<void>();
   readonly closed = output<void>();
@@ -129,6 +147,9 @@ export class TaxDialog implements OnInit {
   protected readonly municipalities = signal<Municipality[]>([]);
   protected readonly newMunicipality = signal('');
   protected readonly tableRows = signal<TaxRow[] | null>(null);
+  protected readonly status = signal<TaxStatus | null>(null);
+  protected readonly retryMessage = signal<string | null>(null);
+  private timer: ReturnType<typeof setInterval> | null = null;
   protected readonly importText = signal('');
   protected readonly importMessage = signal<string | null>(null);
   protected readonly importOk = signal(false);
@@ -152,6 +173,17 @@ export class TaxDialog implements OnInit {
     });
     this.municipalities.set(await firstValueFrom(this.api.municipalities()));
     await this.loadTable();
+    // while the table is fetched in the background, show the progress
+    this.timer = setInterval(() => void this.loadTable(), 10_000);
+  }
+
+  ngOnDestroy(): void {
+    if (this.timer !== null) { clearInterval(this.timer); }
+  }
+
+  protected async retry(): Promise<void> {
+    await firstValueFrom(this.api.retryTaxFetch(this.scenario().id));
+    this.retryMessage.set(this.translate.instant('tax.retryAsked'));
   }
 
   private async loadTable(): Promise<void> {
@@ -162,6 +194,7 @@ export class TaxDialog implements OnInit {
     }
     try {
       this.tableRows.set((await firstValueFrom(this.api.taxTable(s.id))).rows);
+      this.status.set(await firstValueFrom(this.api.taxStatus(s.id)));
     } catch {
       this.tableRows.set(null);
     }
@@ -197,8 +230,7 @@ export class TaxDialog implements OnInit {
       const updated = await firstValueFrom(this.api.updateScenario(this.scenario().id, body));
       this.changed.emit();
       // the table depends on municipality, year and profile: look it up for the new values
-      const rows = await firstValueFrom(this.api.taxTable(updated.id));
-      this.tableRows.set(rows.rows);
+      await this.loadTable();
     } catch (e) {
       this.error.set(this.translate.instant('error.' + errorCode(e)));
     } finally {

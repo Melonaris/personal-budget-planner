@@ -166,9 +166,18 @@ Inputs: target disposable income `T`, PK, deduction rate `r = AHV + ALV + NBU`, 
 ### 5.7 13th salary
 The spreadsheet's switch is half broken (`#REF!`). Resolved with your answer: see the notation at the top of section 5. `Y = base × 13`, taxed as normal income, budget uses `Y / 12`.
 
-### 5.8 Tax fetching
-- Per municipality and year, the app checks whether the table for the current year (and last year) is available. If yes, it stores it and stops checking until the new year. If not, it retries about twice a month.
-- If fetching fails or the source changes: show an error, keep the last good table, offer manual import (paste/CSV).
+### 5.8 Tax fetching (decided in the tax-fetching increment)
+Source: the calculator of the Federal Tax Administration (ESTV), an internal service without a documented API. Only tax inputs are sent (no names), with a generic User-Agent.
+
+- **What is fetched:** per scenario profile one table with the **gross** income steps 65'000 to 140'000 in steps of 2'500 (31 steps). The table is keyed by gross income like before (rule: first step strictly above the income). For each gross step the **net** income is derived with the scenario's own deductions (AHV, ALV, NBU rounded as in 5.2, PK; 13th salary is already in the yearly gross) and the ESTV is asked for the tax on that net income. Stored value: `TotalNetTax`.
+- **Inputs sent:** municipality (ESTV location id, looked up once and saved), tax year = scenario year, civil status and denomination (mapped to the ESTV codes), children (age 8 is sent for each, unknown), partner net income, **age** (31 December of the tax year, from the birthday in "Einstellungen"; the partner gets the same age), **wealth**.
+- **Wealth:** balance on 31 December of the previous year of Notfallkonto + Anlage Fonds + Sparkonto in the savings ledger (Säule 3a excluded). The value of the investment fund can be overridden by hand once per tax year for the whole account. Without any ledger value the wealth field of the scenario is used. The wealth is rounded to CHF 1'000 (half up) for the request and the table profile.
+- **Table profile** (a new table is needed when it changes): civil status, denomination, children, partner income, rounded wealth, age, AHV/ALV/NBU rates, PK.
+- **When:** in the background after saving the tax inputs, the salary settings, the birthday or the investment override, once at startup and every night at 03:30. Only the scenario year is checked. A table that cannot be fetched is retried after 6 hours; if the ESTV has no rates for the year yet (it answers with zeros) about every 14 days (about twice a month) until they exist, then the check stops by itself.
+- **Politeness:** one request at a time, 5 seconds between requests. After "too many requests" (HTTP 429/503) the pause doubles (at least `Retry-After`, at most 5 minutes) and returns to 5 s after 10 good requests. After 3 failures in a row the job stops and retries later. Rows are saved one by one, so an interrupted job continues where it stopped.
+- **Complete only:** a table is used for the calculation only when all 31 steps exist. Until then the **latest complete table of the same municipality and household** (civil status, denomination, children, partner income) of any other year or profile is used as an **estimate**; the budget shows "Schätzung auf Basis der Steuertarife von <Jahr>". Without such a table the calculation says `NO_TAX_TABLE`.
+- **Failures** (year not published, birthday missing, municipality not found/ambiguous, too many requests, other errors) are shown in the tax dialog with a "retry now" button. Manual import stays available.
+- **Open assumptions (to confirm):** divorced and widowed people are sent as single; children are sent with age 8; the partner is sent with the same age and denomination; `TotalNetTax` (not `TotalTax`) is stored.
 
 ## 6. Non-functional needs
 

@@ -10,6 +10,7 @@ import { NameDialog } from '../../ui/name-dialog';
 import { ItemDialog } from './item-dialog';
 import { ScenarioDialog } from './scenario-dialog';
 import { TaxDialog, toBody } from './tax-dialog';
+import { warningParts } from '../../core/warnings';
 
 type NameAction = { kind: 'newScenario' } | { kind: 'newGroup' } | { kind: 'renameGroup'; group: Group };
 
@@ -26,6 +27,7 @@ export class BudgetPage {
   private readonly api = inject(ApiService);
   private readonly translate = inject(TranslateService);
 
+  protected readonly warningParts = warningParts;
   protected readonly loading = signal(true);
   protected readonly scenarios = signal<Scenario[]>([]);
   protected readonly selectedId = signal<number | null>(null);

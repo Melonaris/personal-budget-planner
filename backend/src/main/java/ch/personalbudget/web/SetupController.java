@@ -8,7 +8,9 @@ import ch.personalbudget.data.Rows.TaxRowEntry;
 import ch.personalbudget.data.Rows.YearSettingsRow;
 import ch.personalbudget.data.ScenarioRepo;
 import ch.personalbudget.security.AppUser;
-import ch.personalbudget.service.CalculationService;
+import ch.personalbudget.tax.TaxFetchService;
+import ch.personalbudget.tax.TaxProfile;
+import ch.personalbudget.tax.TaxProfileService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
@@ -70,10 +72,15 @@ public class SetupController {
 
     private final PeopleRepo people;
     private final ScenarioRepo scenarios;
+    private final TaxProfileService profiles;
+    private final TaxFetchService fetch;
 
-    public SetupController(PeopleRepo people, ScenarioRepo scenarios) {
+    public SetupController(PeopleRepo people, ScenarioRepo scenarios, TaxProfileService profiles,
+                           TaxFetchService fetch) {
         this.people = people;
         this.scenarios = scenarios;
+        this.profiles = profiles;
+        this.fetch = fetch;
     }
 
     // ---- employers ----
@@ -106,6 +113,7 @@ public class SetupController {
         }
         people.upsertYearSettings(id, year, b.baseGrossMonthly(), b.hasThirteenthSalary(), b.paymentsPerYear(),
                 b.ahvRate(), b.alvRate(), b.nbuRate(), b.pkMonthly(), b.notes());
+        fetch.requestCheck(me.id(), false); // rates are part of the tax table profile
         return people.findYearSettings(id, year).orElseThrow();
     }
 
@@ -121,6 +129,7 @@ public class SetupController {
     public MunicipalityRow addMunicipality(@AuthenticationPrincipal AppUser me,
                                            @Valid @RequestBody MunicipalityBody b) {
         long id = people.insertMunicipality(me.id(), b.name().trim(), b.canton());
+        fetch.requestCheck(me.id(), false);
         return people.findMunicipality(me.id(), id).orElseThrow();
     }
 
@@ -132,8 +141,8 @@ public class SetupController {
         if (s.municipalityId() == null) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "NO_MUNICIPALITY");
         }
-        List<TaxRowEntry> rows = people.taxRows(me.id(), s.municipalityId(), s.year(),
-                CalculationService.profileHash(s));
+        TaxProfile profile = profiles.profile(s).orElseThrow(() -> unprocessable("NO_SALARY_SETTINGS"));
+        List<TaxRowEntry> rows = people.taxRows(me.id(), s.municipalityId(), s.year(), profile.hash());
         return Map.of("year", s.year(), "municipalityId", s.municipalityId(), "rows", rows);
     }
 
@@ -153,8 +162,14 @@ public class SetupController {
         List<TaxRowEntry> rows = body.rows().stream()
                 .map(r -> new TaxRowEntry(r.income(), r.tax()))
                 .sorted((a, b) -> a.income().compareTo(b.income())).toList();
-        people.replaceTaxTable(me.id(), s.municipalityId(), s.year(), CalculationService.profileHash(s), "MANUAL", rows);
+        TaxProfile profile = profiles.profile(s).orElseThrow(() -> unprocessable("NO_SALARY_SETTINGS"));
+        people.replaceTaxTable(me.id(), s.municipalityId(), s.year(), profile.hash(), profile.householdHash(),
+                "MANUAL", rows);
         return Map.of("imported", rows.size());
+    }
+
+    private static ResponseStatusException unprocessable(String code) {
+        return new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, code);
     }
 
     private EmployerRow employer(AppUser me, long id) {

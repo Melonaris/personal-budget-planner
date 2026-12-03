@@ -171,6 +171,32 @@ export interface Municipality {
   canton: string | null;
 }
 
+/** Own table (OK), earlier table in use while the real one is fetched (ESTIMATE), or nothing to calculate with (MISSING). */
+export interface TaxStatus {
+  state: 'OK' | 'ESTIMATE' | 'MISSING';
+  estimatedFrom: number | null;
+  fetched: number;
+  needed: number;
+  error: string | null;
+  lastAttemptAt: string | null;
+  age: number | null;
+  wealth: number | null;
+  wealthSource: 'LEDGER' | 'OVERRIDE' | 'MANUAL' | null;
+}
+
+export interface PersonalSettings {
+  birthday: string | null;
+}
+
+export interface WealthView {
+  taxYear: number;
+  asOf: string;
+  exact: number;
+  rounded: number;
+  source: 'LEDGER' | 'OVERRIDE' | 'MANUAL';
+  investmentOverride: number | null;
+}
+
 export interface TaxRow {
   income: number;
   tax: number;

@@ -129,7 +129,8 @@
   },
   "warning": {
     "TAX_ABOVE_TABLE": "Das Einkommen liegt über der obersten Stufe der Steuertabelle. Es wird die letzte Stufe verwendet, die Steuern sind vermutlich zu tief.",
-    "SHORTFALL": "Der Überschuss reicht nicht für die Säule 3a. Es wird nichts auf die Konten verteilt."
+    "SHORTFALL": "Der Überschuss reicht nicht für die Säule 3a. Es wird nichts auf die Konten verteilt.",
+    "TAX_ESTIMATED": "Die Steuern sind eine Schätzung auf Basis der Steuertarife von {{value}}. Die genaue Steuertabelle wird im Hintergrund geladen."
   },
   "savings": {
     "title": "Sparen",
@@ -166,18 +167,35 @@
     "denomination": "Konfession",
     "children": "Kinder",
     "partnerIncome": "Einkommen Partner/in (CHF pro Jahr)",
-    "wealth": "Vermögen (CHF)",
-    "profileHint": "Für jede Kombination aus Gemeinde, Jahr und diesen Angaben wird eine eigene Steuertabelle benötigt.",
+    "wealth": "Vermögen (CHF), nur falls kein Sparbuch vorhanden",
+    "profileHint": "Für jede Kombination aus Gemeinde, Jahr und diesen Angaben (dazu Geburtstag, Vermögen und Abzugssätze) wird eine eigene Steuertabelle benötigt.",
     "tableTitle": "Steuertabelle",
     "chooseMunicipalityFirst": "Bitte zuerst eine Gemeinde wählen und speichern.",
-    "noTable": "Für diese Angaben gibt es noch keine Steuertabelle.",
+    "noTable": "Für diese Angaben gibt es noch keine Steuertabelle und keine Schätzung.",
     "tableOk": "Steuertabelle vorhanden: {{count}} Stufen von {{from}} bis {{to}}.",
     "import": "Steuertabelle von Hand importieren",
     "importHelp": "Pro Zeile eine Stufe: Jahreseinkommen und Steuer pro Jahr, getrennt durch Semikolon, Komma, Tab oder Leerzeichen.",
     "importButton": "Importieren",
     "importNothing": "Keine gültigen Zeilen gefunden.",
     "importDone": "{{count}} Stufen importiert.",
-    "autoLater": "Das automatische Laden der Steuertabellen folgt in einer späteren Version."
+    "statusEstimate": "Es wird eine Schätzung auf Basis der Steuertarife von {{year}} verwendet.",
+    "statusFetching": "Steuertabelle wird im Hintergrund geladen: {{fetched}} von {{needed}} Stufen.",
+    "retry": "Jetzt erneut versuchen",
+    "retryAsked": "Der Abruf wurde angestossen.",
+    "statusInputs": "Verwendet: Alter {{age}}, Vermögen CHF {{wealth}} ({{source}}).",
+    "source": {
+      "LEDGER": "Sparbuch",
+      "OVERRIDE": "von Hand",
+      "MANUAL": "Angabe im Szenario"
+    },
+    "fetchError": {
+      "YEAR_NOT_AVAILABLE": "Der Bund hat die Steuertarife für dieses Jahr noch nicht veröffentlicht. Es wird etwa zweimal pro Monat erneut geprüft.",
+      "NO_BIRTHDAY": "Der Geburtstag fehlt. Bitte unter «Einstellungen» erfassen.",
+      "LOCATION_NOT_FOUND": "Die Gemeinde wurde beim Bund nicht gefunden. Bitte Name und Kanton prüfen.",
+      "LOCATION_AMBIGUOUS": "Die Gemeinde ist nicht eindeutig. Bitte Kanton (und genauen Namen) unter «Einstellungen» ergänzen.",
+      "TOO_MANY_REQUESTS": "Der Bund hat zu viele Anfragen gemeldet. Der Abruf pausiert und wird später wiederholt.",
+      "ESTV_ERROR": "Der Abruf beim Bund ist fehlgeschlagen. Er wird später wiederholt."
+    }
   },
   "civil": {
     "LEDIG": "ledig",
@@ -214,7 +232,19 @@
     "confirmDeleteEmployer": "Arbeitgeber «{{name}}» mit allen Jahreswerten löschen?",
     "municipalities": "Steuergemeinden",
     "canton": "Kanton",
-    "municipalitiesHelp": "Die Steuertabelle wählst du pro Szenario unter «Steuern»."
+    "municipalitiesHelp": "Die Steuertabelle wählst du pro Szenario unter «Steuern».",
+    "personal": "Persönliche Angaben",
+    "birthday": "Geburtstag",
+    "birthdayHelp": "Für die Steuerberechnung wird das Alter am 31. Dezember des Steuerjahres verwendet.",
+    "wealthTitle": "Vermögen für die Steuern",
+    "wealthHelp": "Stand am 31. Dezember des Vorjahres: Notfallkonto, Anlage Fonds und Sparkonto aus dem Sparbuch (ohne Säule 3a). Der Wert des Anlagefonds schwankt und kann pro Jahr von Hand überschrieben werden.",
+    "wealthYear": "Steuerjahr",
+    "wealthAsOf": "Stand {{date}}",
+    "wealthTotal": "Vermögen: CHF {{amount}} (für die Steuer gerundet: CHF {{rounded}})",
+    "wealthSource": "Quelle: {{source}}",
+    "investmentOverride": "Wert Anlagefonds (CHF)",
+    "investmentOverrideRemove": "Überschreibung entfernen",
+    "birthdaySaved": "Geburtstag gespeichert."
   },
   "compare": {
     "title": "Szenarien vergleichen",
@@ -272,7 +302,8 @@
     "UNKNOWN_KIND": "Unbekannte Art der Buchung.",
     "NEGATIVE_BALANCE": "Der Stand dürfte dadurch nicht unter 0 fallen.",
     "ENTRY_NOT_DELETABLE": "Monatsbuchungen und Anfangsstände kann man nicht löschen.",
-    "NO_EMERGENCY_FUND": "Im Basisbudget ist kein Notfallkonto markiert."
+    "NO_EMERGENCY_FUND": "Im Basisbudget ist kein Notfallkonto markiert.",
+    "INVALID_BIRTHDAY": "Ungültiger Geburtstag."
   },
   "credit": {
     "title": "Darlehen",

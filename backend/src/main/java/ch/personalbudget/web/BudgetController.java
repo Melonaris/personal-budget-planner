@@ -10,6 +10,7 @@ import ch.personalbudget.data.Rows.TargetRow;
 import ch.personalbudget.data.ScenarioRepo;
 import ch.personalbudget.security.AppUser;
 import ch.personalbudget.service.CalculationService;
+import ch.personalbudget.tax.TaxFetchService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
@@ -102,9 +103,11 @@ public class BudgetController {
     private final PeopleRepo people;
     private final CalculationService calculation;
     private final AccountRepo accounts;
+    private final TaxFetchService fetch;
 
     public BudgetController(ScenarioRepo scenarios, PeopleRepo people, CalculationService calculation,
-                            AccountRepo accounts) {
+                            AccountRepo accounts, TaxFetchService fetch) {
+        this.fetch = fetch;
         this.scenarios = scenarios;
         this.people = people;
         this.calculation = calculation;
@@ -159,6 +162,7 @@ public class BudgetController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "UNKNOWN_MUNICIPALITY");
         }
         scenarios.update(me.id(), id, settings);
+        fetch.requestCheck(me.id(), false);
         return scenario(me, id);
     }
 

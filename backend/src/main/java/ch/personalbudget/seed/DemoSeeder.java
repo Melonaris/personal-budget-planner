@@ -4,7 +4,7 @@ import ch.personalbudget.data.PeopleRepo;
 import ch.personalbudget.data.Rows.ScenarioSettings;
 import ch.personalbudget.data.Rows.TaxRowEntry;
 import ch.personalbudget.data.ScenarioRepo;
-import ch.personalbudget.service.CalculationService;
+import ch.personalbudget.tax.TaxProfileService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
@@ -32,14 +32,17 @@ public class DemoSeeder implements ApplicationRunner {
     private final PeopleRepo people;
     private final ScenarioRepo scenarios;
     private final PasswordEncoder encoder;
+    private final TaxProfileService profiles;
     private final String username;
     private final String password;
 
     public DemoSeeder(PeopleRepo people, ScenarioRepo scenarios, PasswordEncoder encoder,
+                      TaxProfileService profiles,
                       @Value("${app.demo.username}") String username, @Value("${app.demo.password}") String password) {
         this.people = people;
         this.scenarios = scenarios;
         this.encoder = encoder;
+        this.profiles = profiles;
         this.username = username;
         this.password = password;
     }
@@ -62,7 +65,9 @@ public class DemoSeeder implements ApplicationRunner {
         long scenario = scenarios.insert(user, true, settings);
         var row = scenarios.find(user, scenario).orElseThrow();
 
-        people.replaceTaxTable(user, mels, 2026, CalculationService.profileHash(row), "MANUAL", demoTaxTable());
+        var profile = profiles.profile(row).orElseThrow();
+        people.replaceTaxTable(user, mels, 2026, profile.hash(), profile.householdHash(), "MANUAL",
+                demoTaxTable());
 
         scenarios.insertTarget(scenario, "Notfallkonto", bd("0.5"), true, 0, null);
         scenarios.insertTarget(scenario, "Anlage Fonds", bd("0.25"), false, 1, null);

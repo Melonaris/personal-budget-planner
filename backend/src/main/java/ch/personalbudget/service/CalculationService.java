@@ -23,16 +23,14 @@ import ch.personalbudget.data.Rows.ScenarioRow;
 import ch.personalbudget.data.Rows.TaxRowEntry;
 import ch.personalbudget.data.Rows.YearSettingsRow;
 import ch.personalbudget.data.ScenarioRepo;
+import ch.personalbudget.tax.TaxProfile;
+import ch.personalbudget.tax.TaxProfileService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -46,6 +44,9 @@ public class CalculationService {
 
     /** Fund key of the pillar 3a in the savings ledger. */
     public static final String PILLAR_3A = "PILLAR3A";
+
+    /** Warning: the tax comes from an earlier table of the same municipality and household. Followed by ":year". */
+    public static final String TAX_ESTIMATED = "TAX_ESTIMATED";
 
     /** Name of the automatic cost group that holds the credit payments. */
     public static final String CREDIT_GROUP = "Darlehen";
@@ -70,36 +71,24 @@ public class CalculationService {
     public record RequiredGross(BigDecimal targetDisposable, RequiredGrossCalculator.Result result) {
     }
 
-    private record Input(ScenarioRow scenario, YearSettingsRow salaryRow, TaxTable table, List<Group> groups,
-                         List<Group> plainGroups, List<CreditService.CreditView> credits) {
+    /** estimatedFrom is the year of the table that stands in for a missing one, else null. */
+    private record Input(ScenarioRow scenario, YearSettingsRow salaryRow, TaxTable table, Integer estimatedFrom,
+                         List<Group> groups, List<Group> plainGroups, List<CreditService.CreditView> credits) {
     }
 
     private final ScenarioRepo scenarios;
     private final PeopleRepo people;
     private final CreditService credits;
     private final LedgerRepo ledger;
+    private final TaxProfileService taxProfiles;
 
-    public CalculationService(ScenarioRepo scenarios, PeopleRepo people, CreditService credits, LedgerRepo ledger) {
+    public CalculationService(ScenarioRepo scenarios, PeopleRepo people, CreditService credits, LedgerRepo ledger,
+                              TaxProfileService taxProfiles) {
+        this.taxProfiles = taxProfiles;
         this.scenarios = scenarios;
         this.people = people;
         this.credits = credits;
         this.ledger = ledger;
-    }
-
-    /** Identifies the tax inputs a table was made for. A scenario with kids gets its own table. */
-    public static String profileHash(ScenarioRow s) {
-        String text = String.join("|", s.taxCivilStatus(), s.taxDenomination(), String.valueOf(s.taxChildren()),
-                plain(s.taxPartnerIncome()), plain(s.taxWealth()));
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
-    }
-
-    private static String plain(BigDecimal value) {
-        return value == null ? "" : value.stripTrailingZeros().toPlainString();
     }
 
     public Calculation calculate(long userId, long scenarioId) {
@@ -130,6 +119,9 @@ public class CalculationService {
         BudgetCalculator.Result r = BudgetCalculator.calculate(salary, in.table(), in.groups(), params, plan);
 
         List<String> warnings = new ArrayList<>();
+        if (in.estimatedFrom() != null) {
+            warnings.add(TAX_ESTIMATED + ":" + in.estimatedFrom()); // the frontend shows the year
+        }
         if (r.taxAboveTable()) {
             warnings.add("TAX_ABOVE_TABLE");
         }
@@ -235,16 +227,24 @@ public class CalculationService {
         if (s.municipalityId() == null) {
             throw unprocessable("NO_MUNICIPALITY");
         }
-        List<TaxRowEntry> rows = people.taxRows(userId, s.municipalityId(), s.year(), profileHash(s));
+        TaxProfile profile = taxProfiles.profile(s, y);
+        List<TaxRowEntry> rows = people.taxRows(userId, s.municipalityId(), s.year(), profile.hash());
+        Integer estimatedFrom = null;
         if (rows.isEmpty()) {
-            throw unprocessable("NO_TAX_TABLE");
+            // not fetched yet: use the latest complete table of this municipality and household, marked as estimate
+            var estimate = people.estimateTable(userId, s.municipalityId(), profile.householdHash());
+            if (estimate.isEmpty()) {
+                throw unprocessable("NO_TAX_TABLE");
+            }
+            rows = people.taxRowsOf(estimate.get().id());
+            estimatedFrom = estimate.get().year();
         }
         TaxTable table = new TaxTable(rows.stream().map(r -> new TaxRow(r.income(), r.tax())).toList());
 
         List<Group> groups = scenarios.groups(s.id()).stream().map(g -> new Group(g.name(), g.active(),
                 scenarios.items(g.id()).stream().map(CalculationService::toItem).toList())).toList();
         List<CreditService.CreditView> creditViews = credits.views(s.id());
-        return new Input(s, y, table, withCredits(groups, creditViews, CreditService.CreditView::countsNow), groups,
+        return new Input(s, y, table, estimatedFrom, withCredits(groups, creditViews, CreditService.CreditView::countsNow), groups,
                 creditViews);
     }
 
