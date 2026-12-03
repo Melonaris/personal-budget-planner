@@ -1,6 +1,5 @@
 package ch.personalbudget.tax;
 
-import ch.personalbudget.calc.BudgetCalculator;
 import ch.personalbudget.tax.EstvClient.EstvException;
 import ch.personalbudget.tax.EstvClient.TaxRequest;
 import ch.personalbudget.tax.EstvClient.TooManyRequests;
@@ -86,53 +85,35 @@ class TaxUnitTest {
         assertThatThrownBy(() -> TaxFetchService.steps(1, 50, 0)).isInstanceOf(IllegalArgumentException.class);
     }
 
-    // ---- net derivation ----
-
-    @Test
-    void netYearlyUsesTheSameDeductionsAsTheBudget() {
-        // demo: gross 6000/month, AHV 318.00, ALV 66.00, NBU 14.55, PK 250 -> net 5351.45 (see BudgetCalculatorTest)
-        BigDecimal net = BudgetCalculator.netYearly(bd(72000), bd("0.053"), bd("0.011"), bd("0.002425"), bd(250));
-        assertThat(net).isEqualByComparingTo("64217.40"); // 5351.45 x 12
-    }
-
-    @Test
-    void netYearlyRoundsEveryDeductionToFiveRappen() {
-        // 65000 / 12 = 5416.6667: AHV 287.0833 -> 287.10, ALV 59.5833 -> 59.60, NBU 13.1354 -> 13.15
-        BigDecimal net = BudgetCalculator.netYearly(bd(65000), bd("0.053"), bd("0.011"), bd("0.002425"), bd(250));
-        assertThat(net.setScale(2, java.math.RoundingMode.HALF_UP)).isEqualByComparingTo("57681.80");
-    }
-
     // ---- profile hash ----
 
-    private static TaxProfile profile(String civil, int children, String wealth, Integer age, String pk) {
-        return new TaxProfile(civil, "KONFESSIONSLOS", children, null, bd(wealth), age, bd("0.053"), bd("0.011"),
-                bd("0.002425"), bd(pk));
+    private static TaxProfile profile(String civil, int children, String wealth, Integer age) {
+        return new TaxProfile(civil, "KONFESSIONSLOS", children, null, bd(wealth), age);
     }
 
     @Test
     void theHashDependsOnEverythingTheTableDependsOn() {
-        TaxProfile base = profile("LEDIG", 0, "0", 27, "250");
-        assertThat(base.hash()).isEqualTo(profile("LEDIG", 0, "0", 27, "250").hash());
-        assertThat(base.hash()).isNotEqualTo(profile("VERHEIRATET", 0, "0", 27, "250").hash());
-        assertThat(base.hash()).isNotEqualTo(profile("LEDIG", 1, "0", 27, "250").hash());
-        assertThat(base.hash()).isNotEqualTo(profile("LEDIG", 0, "5000", 27, "250").hash());
-        assertThat(base.hash()).isNotEqualTo(profile("LEDIG", 0, "0", 28, "250").hash());
-        assertThat(base.hash()).isNotEqualTo(profile("LEDIG", 0, "0", null, "250").hash());
-        assertThat(base.hash()).isNotEqualTo(profile("LEDIG", 0, "0", 27, "300").hash());
+        TaxProfile base = profile("LEDIG", 0, "0", 27);
+        assertThat(base.hash()).isEqualTo(profile("LEDIG", 0, "0", 27).hash());
+        assertThat(base.hash()).isNotEqualTo(profile("VERHEIRATET", 0, "0", 27).hash());
+        assertThat(base.hash()).isNotEqualTo(profile("LEDIG", 1, "0", 27).hash());
+        assertThat(base.hash()).isNotEqualTo(profile("LEDIG", 0, "5000", 27).hash());
+        assertThat(base.hash()).isNotEqualTo(profile("LEDIG", 0, "0", 28).hash());
+        assertThat(base.hash()).isNotEqualTo(profile("LEDIG", 0, "0", null).hash());
     }
 
     @Test
-    void theHouseholdHashIgnoresWealthAgeAndDeductions() {
-        TaxProfile base = profile("LEDIG", 0, "0", 27, "250");
-        assertThat(base.householdHash()).isEqualTo(profile("LEDIG", 0, "9000", 40, "999").householdHash());
-        assertThat(base.householdHash()).isNotEqualTo(profile("LEDIG", 1, "0", 27, "250").householdHash());
-        assertThat(base.householdHash()).isNotEqualTo(profile("VERHEIRATET", 0, "0", 27, "250").householdHash());
+    void theHouseholdHashIgnoresWealthAndAge() {
+        TaxProfile base = profile("LEDIG", 0, "0", 27);
+        assertThat(base.householdHash()).isEqualTo(profile("LEDIG", 0, "9000", 40).householdHash());
+        assertThat(base.householdHash()).isNotEqualTo(profile("LEDIG", 1, "0", 27).householdHash());
+        assertThat(base.householdHash()).isNotEqualTo(profile("VERHEIRATET", 0, "0", 27).householdHash());
     }
 
     @Test
     void equalNumbersWithDifferentScaleGiveTheSameHash() {
-        assertThat(profile("LEDIG", 0, "1000", 27, "250.00").hash())
-                .isEqualTo(profile("LEDIG", 0, "1000.0", 27, "250").hash());
+        assertThat(profile("LEDIG", 0, "1000", 27).hash())
+                .isEqualTo(profile("LEDIG", 0, "1000.0", 27).hash());
     }
 
     // ---- age and wealth rounding ----

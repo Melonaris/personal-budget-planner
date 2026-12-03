@@ -89,18 +89,6 @@ public final class BudgetCalculator {
         return Money.mround(grossMonthly.multiply(rate), RAPPEN_STEP);
     }
 
-    /**
-     * Yearly net income for a yearly gross, with the same deductions as the budget (AHV, ALV, NBU, PK).
-     * Used to turn a gross tax-table step into the net income the ESTV calculator asks for.
-     */
-    public static BigDecimal netYearly(BigDecimal grossYearly, BigDecimal ahvRate, BigDecimal alvRate,
-                                       BigDecimal nbuRate, BigDecimal pkMonthly) {
-        BigDecimal gross = div(grossYearly, TWELVE);
-        BigDecimal netMonthly = gross.subtract(deduction(gross, ahvRate)).subtract(deduction(gross, alvRate))
-                .subtract(deduction(gross, nbuRate)).subtract(pkMonthly);
-        return netMonthly.multiply(TWELVE);
-    }
-
     public static BigDecimal grossYearly(Salary salary) {
         return salary.baseGrossMonthly().multiply(bd(salary.hasThirteenthSalary() ? 13 : 12));
     }
@@ -117,8 +105,8 @@ public final class BudgetCalculator {
         BigDecimal nbu = deduction(gross, salary.nbuRate());
         BigDecimal net = gross.subtract(ahv).subtract(alv).subtract(nbu).subtract(salary.pkMonthly());
 
-        // 2. tax (looked up on the yearly gross) and disposable income
-        TaxLookup lookup = taxTable.lookup(grossYearly);
+        // 2. tax (looked up on the yearly NET income: the tax tables are keyed by net) and disposable income
+        TaxLookup lookup = taxTable.lookup(net.multiply(TWELVE));
         BigDecimal taxMonthly = div(lookup.tax(), TWELVE);
         BigDecimal disposable = net.subtract(taxMonthly);
 

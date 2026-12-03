@@ -65,7 +65,7 @@ public class DemoSeeder implements ApplicationRunner {
         long scenario = scenarios.insert(user, true, settings);
         var row = scenarios.find(user, scenario).orElseThrow();
 
-        var profile = profiles.profile(row).orElseThrow();
+        var profile = profiles.profile(row);
         people.replaceTaxTable(user, mels, 2026, profile.hash(), profile.householdHash(), "MANUAL",
                 demoTaxTable());
 

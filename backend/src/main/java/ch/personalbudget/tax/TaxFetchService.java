@@ -1,6 +1,5 @@
 package ch.personalbudget.tax;
 
-import ch.personalbudget.calc.BudgetCalculator;
 import ch.personalbudget.data.PeopleRepo;
 import ch.personalbudget.data.Rows.MunicipalityRow;
 import ch.personalbudget.data.Rows.ScenarioRow;
@@ -34,9 +33,8 @@ import java.util.concurrent.Executors;
  * Fills missing tax tables from the ESTV calculator, politely: one request at a time, a pause between requests
  * (5 s, longer after "too many requests"), in the background, and it gives up after 3 failures in a row.
  *
- * <p>A table is keyed by the gross income (like the manual tables). For every gross step the net income is
- * derived with the deductions of the scenario (the same formulas as the budget), and the ESTV is asked for the tax
- * on that net income. Rows are saved one by one; the table is only complete (status OK, used for the calculation)
+ * <p>A table is keyed by the yearly net income: for every net step the ESTV is asked for the tax on exactly that
+ * net income. Rows are saved one by one; the table is only complete (status OK, used for the calculation)
  * when every step is there. An interrupted job simply continues with the missing steps.
  */
 @Service
@@ -115,7 +113,7 @@ public class TaxFetchService {
         this.retryYearMissing = retryYearMissing;
     }
 
-    /** The gross income steps of a table: from, from+step, ... up to and including to. */
+    /** The net income steps of a table: from, from+step, ... up to and including to. */
     public static List<BigDecimal> steps(int from, int to, int step) {
         if (step <= 0 || from > to) {
             throw new IllegalArgumentException("invalid tax table range");
@@ -146,13 +144,13 @@ public class TaxFetchService {
             if (s.municipalityId() == null) {
                 continue;
             }
-            Optional<TaxProfile> profile = profiles.profile(s);
+            TaxProfile profile = profiles.profile(s);
             Optional<MunicipalityRow> municipality = people.findMunicipality(userId, s.municipalityId());
-            if (profile.isEmpty() || municipality.isEmpty()) {
+            if (municipality.isEmpty()) {
                 continue;
             }
-            if (seen.add(s.municipalityId() + "/" + s.year() + "/" + profile.get().hash())) {
-                result.add(new Need(s, municipality.get(), profile.get()));
+            if (seen.add(s.municipalityId() + "/" + s.year() + "/" + profile.hash())) {
+                result.add(new Need(s, municipality.get(), profile));
             }
         }
         return result;
@@ -229,15 +227,15 @@ public class TaxFetchService {
             String locationId = located.id();
             Set<BigDecimal> have = new LinkedHashSet<>();
             people.taxRowsOf(tableId).forEach(r -> have.add(r.income().stripTrailingZeros()));
-            for (BigDecimal gross : steps) {
-                if (have.contains(gross.stripTrailingZeros())) {
+            for (BigDecimal net : steps) {
+                if (have.contains(net.stripTrailingZeros())) {
                     continue;
                 }
                 TaxResult result;
                 while (true) {
                     pause();
                     try {
-                        result = client.calculate(request(locationId, s.year(), p, gross));
+                        result = client.calculate(request(locationId, s.year(), p, net));
                         throttle.success();
                         break;
                     } catch (TooManyRequests e) {
@@ -259,7 +257,7 @@ public class TaxFetchService {
                     log.info("ESTV has no tax rates for {} yet", s.year());
                     return true;
                 }
-                people.addTaxRow(tableId, gross, result.total());
+                people.addTaxRow(tableId, net, result.total());
             }
             people.markTableComplete(tableId, clock.instant());
             return true;
@@ -318,10 +316,9 @@ public class TaxFetchService {
         firstRequestDone = true;
     }
 
-    /** The request for one gross step: the net income is derived with the profile's deductions. */
-    TaxRequest request(String locationId, int year, TaxProfile p, BigDecimal grossYearly) {
-        BigDecimal net = BudgetCalculator.netYearly(grossYearly, p.ahvRate(), p.alvRate(), p.nbuRate(),
-                p.pkMonthly()).setScale(0, RoundingMode.HALF_UP).max(BigDecimal.ZERO);
+    /** The request for one net income step. */
+    TaxRequest request(String locationId, int year, TaxProfile p, BigDecimal netYearly) {
+        BigDecimal net = netYearly.setScale(0, RoundingMode.HALF_UP);
         int confession = confession(p.denomination());
         boolean married = "VERHEIRATET".equals(p.civilStatus());
         List<Integer> children = java.util.Collections.nCopies(p.children(), CHILD_AGE);

@@ -26,7 +26,7 @@ final class DemoData {
         return new Salary(bd(6000), false, bd("0.053"), bd("0.011"), bd("0.002425"), bd(250));
     }
 
-    /** Demo tax table: income step -> tax per year (CHF 2500 steps, 40000 to 75000). */
+    /** Demo tax table: yearly NET income step -> tax per year (CHF 2500 steps, 40000 to 75000). */
     static TaxTable taxTable() {
         long[][] rows = {
                 {40000, 2621}, {42500, 2944}, {45000, 3341}, {47500, 3784}, {50000, 4208}, {52500, 4664},

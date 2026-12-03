@@ -54,11 +54,19 @@ class BudgetCalculatorTest {
         var r = BudgetCalculator.calculate(s, DemoData.taxTable(), List.of(), DemoData.params(), DemoData.plan("0"));
         assertThat(r.grossYearly()).isEqualByComparingTo("65000");
         assertThat(r.grossMonthly()).isCloseTo(bd("5416.6667"), within(bd("0.0001")));
-        // 65000 is exactly a step: that step's tax is used
-        assertThat(r.taxYearly()).isEqualByComparingTo("7020");
+        // the tax is looked up on the yearly NET income: 57681.80 -> first step above is 60000
+        assertThat(r.taxYearly()).isEqualByComparingTo("6074");
     }
 
     // ---- tax lookup ----
+
+    @Test
+    void taxIsLookedUpOnTheYearlyNetNotOnTheGross() {
+        // gross 72000 (a step of the demo table), but the net is 64217.40: the step above it (65000) counts
+        var r = run("0");
+        assertThat(r.grossYearly()).isEqualByComparingTo("72000");
+        assertThat(r.taxYearly()).isEqualByComparingTo("7020");
+    }
 
     @Test
     void taxUsesFirstStepStrictlyAboveIncome() {
@@ -116,15 +124,15 @@ class BudgetCalculatorTest {
     @Test
     void budgetTotalsAndTaxAreCorrect() {
         var r = run("0");
-        assertThat(r.taxYearly()).isEqualByComparingTo("8444");
-        assertThat(r.taxMonthly()).isCloseTo(bd("703.6667"), within(bd("0.0001")));
-        assertThat(r.disposable()).isCloseTo(bd("4647.7833"), within(bd("0.0001")));
+        assertThat(r.taxYearly()).isEqualByComparingTo("7020");
+        assertThat(r.taxMonthly()).isEqualByComparingTo("585");
+        assertThat(r.disposable()).isCloseTo(bd("4766.45"), within(bd("0.0001")));
         assertThat(r.groupTotals().get("Fixkosten")).isCloseTo(bd("1855"), CENT);
         assertThat(r.groupTotals().get("Leben")).isCloseTo(bd("603.3333"), within(bd("0.0001")));
         assertThat(r.groupTotals().get("Weiteres")).isCloseTo(bd("20"), CENT);
         assertThat(r.costsTotal()).isCloseTo(bd("2478.3333"), within(bd("0.0001")));
-        assertThat(r.surplus()).isCloseTo(bd("2169.45"), CENT);
-        assertThat(r.surplusPercent()).isEqualByComparingTo("47");
+        assertThat(r.surplus()).isCloseTo(bd("2288.1167"), within(bd("0.0001")));
+        assertThat(r.surplusPercent()).isEqualByComparingTo("48");
         assertThat(r.lowSavings()).isFalse();
     }
 
@@ -147,13 +155,13 @@ class BudgetCalculatorTest {
                 List.of(Item.fixed("Miete", "3500", Interval.MONTHLY, true))));
         var r = BudgetCalculator.calculate(DemoData.salary(), DemoData.taxTable(), groups,
                 DemoData.params(), DemoData.plan("0"));
-        // disposable 4647.78, surplus 1147.78 = 24.7 %  -> not low at 20 %
+        // disposable 4766.45, surplus 1266.45 = 26.6 %  -> not low at 20 %
         assertThat(r.lowSavings()).isFalse();
         List<Group> tooExpensive = List.of(new Group("Teuer", true,
                 List.of(Item.fixed("Miete", "3900", Interval.MONTHLY, true))));
         var r2 = BudgetCalculator.calculate(DemoData.salary(), DemoData.taxTable(), tooExpensive,
                 DemoData.params(), DemoData.plan("0"));
-        // surplus 747.78 = 16 % -> low
+        // surplus 866.45 = 18.2 % -> low
         assertThat(r2.lowSavings()).isTrue();
     }
 
@@ -163,10 +171,10 @@ class BudgetCalculatorTest {
     void savingsSplitAfterPillar3a() {
         var r = run("5000");
         assertThat(r.pillar3aMonthly()).isEqualByComparingTo("105");
-        assertThat(r.remainingToSplit()).isCloseTo(bd("2064.45"), CENT);
-        assertThat(r.allocations().get("Notfallkonto")).isCloseTo(bd("1032.225"), CENT);
-        assertThat(r.allocations().get("Anlage Fonds")).isCloseTo(bd("516.1125"), CENT);
-        assertThat(r.allocations().get("Sparkonto")).isCloseTo(bd("516.1125"), CENT);
+        assertThat(r.remainingToSplit()).isCloseTo(bd("2183.1167"), within(bd("0.0001")));
+        assertThat(r.allocations().get("Notfallkonto")).isCloseTo(bd("1091.5583"), within(bd("0.0001")));
+        assertThat(r.allocations().get("Anlage Fonds")).isCloseTo(bd("545.7792"), within(bd("0.0001")));
+        assertThat(r.allocations().get("Sparkonto")).isCloseTo(bd("545.7792"), within(bd("0.0001")));
         assertThat(r.unallocated()).isEqualByComparingTo("0");
     }
 
@@ -177,7 +185,7 @@ class BudgetCalculatorTest {
         assertThat(r.essentialMonthly()).isCloseTo(bd("2183.3333"), within(bd("0.0001")));
         assertThat(r.emergencyTarget()).isCloseTo(bd("13730"), CENT);
         assertThat(r.emergencyReached()).isFalse();
-        assertThat(r.monthsToEmergencyTarget()).isCloseTo(bd("8.4575"), within(bd("0.001")));
+        assertThat(r.monthsToEmergencyTarget()).isCloseTo(bd("7.9977"), within(bd("0.001")));
     }
 
     @Test
@@ -185,8 +193,8 @@ class BudgetCalculatorTest {
         var r = run("13730");
         assertThat(r.emergencyReached()).isTrue();
         assertThat(r.allocations().get("Notfallkonto")).isEqualByComparingTo("0");
-        assertThat(r.allocations().get("Anlage Fonds")).isCloseTo(bd("1032.225"), CENT);
-        assertThat(r.allocations().get("Sparkonto")).isCloseTo(bd("1032.225"), CENT);
+        assertThat(r.allocations().get("Anlage Fonds")).isCloseTo(bd("1091.5583"), within(bd("0.0001")));
+        assertThat(r.allocations().get("Sparkonto")).isCloseTo(bd("1091.5583"), within(bd("0.0001")));
         assertThat(r.monthsToEmergencyTarget()).isEqualByComparingTo("0");
     }
 
@@ -200,10 +208,10 @@ class BudgetCalculatorTest {
     @Test
     void shortfallClampsTheSplitToZeroAndIsFlagged() {
         List<Group> groups = List.of(new Group("Alles", true,
-                List.of(Item.fixed("Teuer", "4600", Interval.MONTHLY, true))));
+                List.of(Item.fixed("Teuer", "4700", Interval.MONTHLY, true))));
         var r = BudgetCalculator.calculate(DemoData.salary(), DemoData.taxTable(), groups,
                 DemoData.params(), DemoData.plan("0"));
-        assertThat(r.surplus()).isLessThan(bd(105)); // less than the monthly 3a
+        assertThat(r.surplus()).isLessThan(bd(105)); // 66.45: less than the monthly 3a
         assertThat(r.shortfall()).isTrue();
         assertThat(r.remainingToSplit()).isEqualByComparingTo("0");
         assertThat(r.allocations().values()).allMatch(v -> v.signum() == 0);

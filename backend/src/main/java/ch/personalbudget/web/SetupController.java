@@ -141,7 +141,7 @@ public class SetupController {
         if (s.municipalityId() == null) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "NO_MUNICIPALITY");
         }
-        TaxProfile profile = profiles.profile(s).orElseThrow(() -> unprocessable("NO_SALARY_SETTINGS"));
+        TaxProfile profile = profiles.profile(s);
         List<TaxRowEntry> rows = people.taxRows(me.id(), s.municipalityId(), s.year(), profile.hash());
         return Map.of("year", s.year(), "municipalityId", s.municipalityId(), "rows", rows);
     }
@@ -162,14 +162,10 @@ public class SetupController {
         List<TaxRowEntry> rows = body.rows().stream()
                 .map(r -> new TaxRowEntry(r.income(), r.tax()))
                 .sorted((a, b) -> a.income().compareTo(b.income())).toList();
-        TaxProfile profile = profiles.profile(s).orElseThrow(() -> unprocessable("NO_SALARY_SETTINGS"));
+        TaxProfile profile = profiles.profile(s);
         people.replaceTaxTable(me.id(), s.municipalityId(), s.year(), profile.hash(), profile.householdHash(),
                 "MANUAL", rows);
         return Map.of("imported", rows.size());
-    }
-
-    private static ResponseStatusException unprocessable(String code) {
-        return new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, code);
     }
 
     private EmployerRow employer(AppUser me, long id) {

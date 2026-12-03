@@ -154,7 +154,7 @@ and household is used and marked as an estimate. Settings (`application.yml` / e
 | Setting | Default | Meaning |
 |---|---|---|
 | `app.tax.fetch-enabled` | `true` | `false` switches the fetch off (tests do this) |
-| `app.tax.from` / `to` / `step` | 65000 / 140000 / 2500 | gross income steps of a table |
+| `app.tax.from` / `to` / `step` | 65000 / 140000 / 2500 | net income steps of a table |
 | `app.tax.delay` | `PT5S` | pause between requests |
 | `app.tax.max-delay` | `PT5M` | longest pause after "too many requests" |
 | `app.tax.retry-after-failure` | `PT6H` | when a failed table is tried again |
@@ -163,8 +163,9 @@ and household is used and marked as an estimate. Settings (`application.yml` / e
 | `app.estv.base-url` | the ESTV URL | for tests with a fake server |
 
 The ESTV service is internal and undocumented: if it changes, the fetch fails with an error shown in the tax dialog
-and the manual import still works. A change of the birthday, wealth, salary rates or PK creates a new table
-profile, so a new table is fetched (the old one serves as estimate meanwhile).
+and the manual import still works. A change of the birthday, wealth, household data or municipality creates a new table profile, so a new table is fetched
+(the old one serves as estimate meanwhile). Tables are keyed by **net** income; tables saved before that change
+(gross steps) are kept in the database but not used.
 
 ## Data and privacy
 

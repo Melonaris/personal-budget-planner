@@ -91,10 +91,10 @@ public final class Model {
          * The first step strictly above Y; an income exactly on a step uses that step.
          * Above the last step the last row is used and aboveTable is set.
          */
-        public TaxLookup lookup(BigDecimal yearlyGross) {
+        public TaxLookup lookup(BigDecimal yearlyNet) {
             int smaller = 0;
             for (TaxRow row : rows) {
-                if (row.income().compareTo(yearlyGross) < 0) {
+                if (row.income().compareTo(yearlyNet) < 0) {
                     smaller++;
                 }
             }

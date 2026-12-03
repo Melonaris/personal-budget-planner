@@ -146,8 +146,8 @@ class ApiIntegrationTest {
         long id = baseScenarioId(s);
         mvc.perform(get("/api/scenarios/" + id + "/calculation").session(s)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.result.net").value(5351.45))
-                .andExpect(jsonPath("$.result.taxYearly").value(8444))
-                .andExpect(jsonPath("$.result.surplusPercent").value(47))
+                .andExpect(jsonPath("$.result.taxYearly").value(7020))
+                .andExpect(jsonPath("$.result.surplusPercent").value(48))
                 .andExpect(jsonPath("$.result.emergencyTarget").value(near(13730.0, 0.01)))
                 .andExpect(jsonPath("$.warnings").isEmpty());
     }

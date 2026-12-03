@@ -124,11 +124,10 @@ public class TaxController {
     public TaxStatus status(@AuthenticationPrincipal AppUser me, @PathVariable long id) {
         ScenarioRow s = scenario(me, id);
         int needed = fetch.steps().size();
-        Optional<TaxProfile> profile = profiles.profile(s);
-        if (s.municipalityId() == null || profile.isEmpty()) {
+        if (s.municipalityId() == null) {
             return new TaxStatus("MISSING", null, 0, needed, null, null, null, null, null);
         }
-        TaxProfile p = profile.get();
+        TaxProfile p = profiles.profile(s);
         var w = wealth.wealth(me.id(), s.year(), s.taxWealth());
         Optional<TaxTableRow> table = people.findTaxTable(me.id(), s.municipalityId(), s.year(), p.hash());
         if (table.isPresent() && "OK".equals(table.get().status())) {

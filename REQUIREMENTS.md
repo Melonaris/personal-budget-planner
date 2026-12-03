@@ -117,10 +117,10 @@ Notation: `Y` = gross per **year** = `base_gross_monthly × 13` with a 13th sala
 - Spreadsheet equivalent: the deduction rate in the calculators is `AHV + ALV + NBU` = 6.6425 %.
 
 ### 5.2 Tax
-- Tax per year = tax row of the **first income step strictly above `Y`**:
-  `index = MIN(number_of_steps, COUNT(steps < Y) + 1)`; if `Y` equals a step, that step is used.
-  Spreadsheet formula: `INDEX(TABELLE_STEUER, MIN(ROWS(TABELLE_EINKOMMEN), COUNTIF(TABELLE_EINKOMMEN,"<"&12*G)+1), MATCH(domicile, TABELLE_ORTE, 0))`.
-- `Y` as defined above (the spreadsheet used `12 × G`; identical without a 13th salary).
+- **[CHANGE, decided in the tax-fetching increment]** The tax tables are keyed by the **yearly net income** `N = 12 × (monthly gross − AHV − ALV − NBU − PK)` (the spreadsheet looked up the gross). Tax per year = tax row of the **first income step strictly above `N`**:
+  `index = MIN(number_of_steps, COUNT(steps < N) + 1)`; if `N` equals a step, that step is used.
+  Spreadsheet formula (old, on gross): `INDEX(TABELLE_STEUER, MIN(ROWS(TABELLE_EINKOMMEN), COUNTIF(TABELLE_EINKOMMEN,"<"&12*G)+1), MATCH(domicile, TABELLE_ORTE, 0))`.
+- Tables imported by hand must now contain net income steps; tables saved before this change (gross steps) are kept but not used.
 - **[CHANGE]** Above the last step, the spreadsheet silently uses the last row (tax understated). The app will show a warning instead and still use the last row.
 - Monthly tax = `Y_tax / 12`.
 - The tax table used comes from the scenario's municipality **and** its tax profile. Because the profile differs per scenario, tables are fetched and stored per (municipality, year, profile).
@@ -148,7 +148,7 @@ Notation: `Y` = gross per **year** = `base_gross_monthly × 13` with a 13th sala
 Inputs: target disposable income `T`, PK, deduction rate `r = AHV + ALV + NBU`, safety margin `m` (3 %), municipality.
 - Note on signs: the spreadsheet stores PK as a **negative** number (`E8 = −276.3`), so its `(goal − PK)` really adds the pension contribution. In the app PK is a positive amount and the formulas read `T + PK`. Result is identical; verified against the spreadsheet's cached values.
 - Start: `G₀ = (T + PK) / (1 − r)`.
-- Repeat 10 times: `tax_k = tax(12 × G_k) × (1 + m)`, `G_{k+1} = (T + PK + tax_k/12) / (1 − r)`.
+- Repeat 10 times: `tax_k = tax(12 × (G_k × (1 − r) − PK)) × (1 + m)` (lookup on the yearly net, see 5.2), `G_{k+1} = (T + PK + tax_k/12) / (1 − r)`.
 - Result is the last `G` and its yearly tax.
 - Target `T` is either entered manually (Calculator: 5000) or derived from costs: `T = sum of group totals / 80 × 100` (MIN Budget, i.e. costs equal 80 % of disposable, which leaves the 20 % savings).
 - The spreadsheet always iterates exactly 10 times; the app keeps 10 (confirmed) and shows a note if the result has not settled.
@@ -169,10 +169,10 @@ The spreadsheet's switch is half broken (`#REF!`). Resolved with your answer: se
 ### 5.8 Tax fetching (decided in the tax-fetching increment)
 Source: the calculator of the Federal Tax Administration (ESTV), an internal service without a documented API. Only tax inputs are sent (no names), with a generic User-Agent.
 
-- **What is fetched:** per scenario profile one table with the **gross** income steps 65'000 to 140'000 in steps of 2'500 (31 steps). The table is keyed by gross income like before (rule: first step strictly above the income). For each gross step the **net** income is derived with the scenario's own deductions (AHV, ALV, NBU rounded as in 5.2, PK; 13th salary is already in the yearly gross) and the ESTV is asked for the tax on that net income. Stored value: `TotalNetTax`.
+- **What is fetched:** per scenario profile one table with the **net** income steps 65'000 to 140'000 in steps of 2'500 (31 steps). The ESTV is asked for the tax on exactly each net income step (as "net income", no deduction logic needed) and the answer is stored under that step; the lookup rule is in 5.2. Stored value: `TotalNetTax`.
 - **Inputs sent:** municipality (ESTV location id, looked up once and saved), tax year = scenario year, civil status and denomination (mapped to the ESTV codes), children (age 8 is sent for each, unknown), partner net income, **age** (31 December of the tax year, from the birthday in "Einstellungen"; the partner gets the same age), **wealth**.
 - **Wealth:** balance on 31 December of the previous year of Notfallkonto + Anlage Fonds + Sparkonto in the savings ledger (Säule 3a excluded). The value of the investment fund can be overridden by hand once per tax year for the whole account. Without any ledger value the wealth field of the scenario is used. The wealth is rounded to CHF 1'000 (half up) for the request and the table profile.
-- **Table profile** (a new table is needed when it changes): civil status, denomination, children, partner income, rounded wealth, age, AHV/ALV/NBU rates, PK.
+- **Table profile** (a new table is needed when it changes): civil status, denomination, children, partner income, rounded wealth, age. The salary and its deductions are not part of it.
 - **When:** in the background after saving the tax inputs, the salary settings, the birthday or the investment override, once at startup and every night at 03:30. Only the scenario year is checked. A table that cannot be fetched is retried after 6 hours; if the ESTV has no rates for the year yet (it answers with zeros) about every 14 days (about twice a month) until they exist, then the check stops by itself.
 - **Politeness:** one request at a time, 5 seconds between requests. After "too many requests" (HTTP 429/503) the pause doubles (at least `Retry-After`, at most 5 minutes) and returns to 5 s after 10 good requests. After 3 failures in a row the job stops and retries later. Rows are saved one by one, so an interrupted job continues where it stopped.
 - **Complete only:** a table is used for the calculation only when all 31 steps exist. Until then the **latest complete table of the same municipality and household** (civil status, denomination, children, partner income) of any other year or profile is used as an **estimate**; the budget shows "Schätzung auf Basis der Steuertarife von <Jahr>". Without such a table the calculation says `NO_TAX_TABLE`.
@@ -200,7 +200,7 @@ Source: the calculator of the Federal Tax Administration (ESTV), an internal ser
 
 ## 8. Open questions
 
-All questions from v1 and v2 are answered. Decisions taken: required-gross calculator keeps exactly 10 iterations; tax profile includes children, partner income and wealth, edited per scenario in a modal; tax lookup stays on gross salary (`12 × G` / `Y`); pillar 3a counts as essential.
+All questions from v1 and v2 are answered. Decisions taken: required-gross calculator keeps exactly 10 iterations; tax profile includes children, partner income and wealth, edited per scenario in a modal; tax lookup was on gross salary (`12 × G` / `Y`), changed to the yearly net income in the tax-fetching increment (5.2); pillar 3a counts as essential.
 
 Remaining item, to be checked in Stage 4 (not a decision for you yet):
 1. **Tax fetching feasibility:** whether the federal tax calculator can be queried automatically, and if not, how manual import works. I'll report what I find.

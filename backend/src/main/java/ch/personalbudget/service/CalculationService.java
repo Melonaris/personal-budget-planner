@@ -227,7 +227,7 @@ public class CalculationService {
         if (s.municipalityId() == null) {
             throw unprocessable("NO_MUNICIPALITY");
         }
-        TaxProfile profile = taxProfiles.profile(s, y);
+        TaxProfile profile = taxProfiles.profile(s);
         List<TaxRowEntry> rows = people.taxRows(userId, s.municipalityId(), s.year(), profile.hash());
         Integer estimatedFrom = null;
         if (rows.isEmpty()) {

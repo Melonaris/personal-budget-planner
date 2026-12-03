@@ -131,24 +131,25 @@ class TaxFetchServiceTest {
     }
 
     private TaxTableRow table() {
-        TaxProfile p = profiles.profile(scenarios.findBase(userId).orElseThrow()).orElseThrow();
+        TaxProfile p = profiles.profile(scenarios.findBase(userId).orElseThrow());
         return people.findTaxTable(userId, base.municipalityId(), base.year(), p.hash()).orElseThrow();
     }
 
     // ---- the fetch ----
 
     @Test
-    void fetchesTheNetIncomeDerivedFromEachGrossStepAndStoresItUnderTheGrossStep() {
+    void fetchesOneTaxPerNetIncomeStep() {
         people.setBirthday(userId, LocalDate.of(1999, 5, 5));
         service().checkUser(userId, false);
 
         assertThat(table().status()).isEqualTo("OK");
         var rows = people.taxRowsOf(table().id());
         assertThat(rows).extracting(r -> r.income().intValue()).containsExactly(65000, 67500, 70000);
-        // 65000 gross: monthly 5416.67 - AHV 287.10 - ALV 59.60 - NBU 13.15 - PK 250 = 4806.82; x12 = 57681.80
+        // the net income step is sent as it is and the answer is stored under the same step
         TaxRequest first = estv.requests.get(0);
-        assertThat(first.netIncome1()).isEqualByComparingTo("57682");
-        assertThat(rows.get(0).tax()).isEqualByComparingTo("5768"); // fake: net / 10
+        assertThat(first.netIncome1()).isEqualByComparingTo("65000");
+        assertThat(rows.get(0).tax()).isEqualByComparingTo("6500"); // fake: net / 10
+        assertThat(estv.requests).extracting(r -> r.netIncome1().intValue()).containsExactly(65000, 67500, 70000);
         assertThat(first.age1()).isEqualTo(27); // 2026 - 1999
         assertThat(first.relationship()).isEqualTo(1);
         assertThat(first.confession1()).isEqualTo(4); // konfessionslos
@@ -316,7 +317,7 @@ class TaxFetchServiceTest {
         people.setBirthday(userId, LocalDate.of(1999, 5, 5));
         var calc = calculation.calculate(userId, base.id());
         assertThat(calc.warnings()).contains("TAX_ESTIMATED:2026");
-        assertThat(calc.result().taxYearly()).isEqualByComparingTo("8444"); // the demo table's tax
+        assertThat(calc.result().taxYearly()).isEqualByComparingTo("7020"); // the demo table's tax on the net 64217.40
     }
 
     @Test
@@ -364,7 +365,7 @@ class TaxFetchServiceTest {
                     "db/migration/V8__backfill_household_hash.sql").getInputStream().readAllBytes(),
                     java.nio.charset.StandardCharsets.UTF_8);
             jdbc.sql(sql).update();
-            TaxProfile p = profiles.profile(base).orElseThrow();
+            TaxProfile p = profiles.profile(base);
             var row = jdbc.sql("select household_hash from tax_table where id=:i").param("i", id)
                     .query(String.class).single();
             assertThat(row).isEqualTo(p.householdHash());
@@ -373,18 +374,40 @@ class TaxFetchServiceTest {
         }
     }
 
+    @Test
+    void migrationV9RetiresTablesKeyedByGrossSoTheyAreNeverUsed() throws Exception {
+        long id = jdbc.sql("""
+                insert into tax_table (user_id, municipality_id, year, profile_hash, household_hash, status, origin)
+                values (:u,:m,2019,'old-gross','old-household','OK','MANUAL') returning id""")
+                .param("u", userId).param("m", base.municipalityId()).query(Long.class).single();
+        try {
+            String sql = new String(new org.springframework.core.io.ClassPathResource(
+                    "db/migration/V9__tax_tables_keyed_by_net.sql").getInputStream().readAllBytes(),
+                    java.nio.charset.StandardCharsets.UTF_8);
+            jdbc.sql(sql).update();
+            assertThat(jdbc.sql("select status from tax_table where id=:i").param("i", id).query(String.class).single())
+                    .isEqualTo("GROSS");
+            assertThat(people.estimateTable(userId, base.municipalityId(), "old-household")).isEmpty();
+        } finally {
+            jdbc.sql("delete from tax_table where id=:i").param("i", id).update();
+            // the demo table was retired by the script as well: make it a valid (net keyed) table again
+            jdbc.sql("update tax_table set status='OK' where user_id=:u and origin='MANUAL' and status='GROSS'")
+                    .param("u", userId).update();
+        }
+    }
+
     // ---- the request ----
 
     @Test
     void marriedPeopleSendThePartnerAndTheChildren() {
         TaxProfile p = new TaxProfile("VERHEIRATET", "REFORMIERT", 2, BigDecimal.valueOf(40000),
-                BigDecimal.valueOf(10000), 35, new BigDecimal("0.053"), new BigDecimal("0.011"),
-                new BigDecimal("0.002425"), BigDecimal.valueOf(250));
+                BigDecimal.valueOf(10000), 35);
         TaxRequest r = service().request("5", 2026, p, BigDecimal.valueOf(100000));
         assertThat(r.relationship()).isEqualTo(2);
         assertThat(r.confession1()).isEqualTo(1);
         assertThat(r.confession2()).isEqualTo(1);
         assertThat(r.childAges()).hasSize(2);
+        assertThat(r.netIncome1()).isEqualByComparingTo("100000");
         assertThat(r.netIncome2()).isEqualByComparingTo("40000");
         assertThat(r.wealth()).isEqualByComparingTo("10000");
     }

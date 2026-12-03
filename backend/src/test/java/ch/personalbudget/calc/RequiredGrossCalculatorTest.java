@@ -12,10 +12,10 @@ class RequiredGrossCalculatorTest {
     void solvesGrossForTargetWithTenRoundsAndSafetyMargin() {
         // target 4000 after deductions and tax, PK 250, AHV+ALV+NBU 6.6425 %, margin 3 %
         var r = RequiredGrossCalculator.solve(bd(4000), bd(250), bd("0.066425"), bd("0.03"), DemoData.taxTable());
-        // expected values computed independently (Python, same formulas as the spreadsheet)
-        assertThat(r.grossMonthly()).isCloseTo(bd("5153.4076"), within(bd("0.0001")));
-        assertThat(r.grossYearly()).isCloseTo(bd("61840.8912"), within(bd("0.001")));
-        assertThat(r.taxYearly()).isCloseTo(bd("6733.11"), within(bd("0.005")));
+        // expected values computed independently (Python); the tax is looked up on the yearly net
+        assertThat(r.grossMonthly()).isCloseTo(bd("5023.7715"), within(bd("0.0001")));
+        assertThat(r.grossYearly()).isCloseTo(bd("60285.2583"), within(bd("0.001")));
+        assertThat(r.taxYearly()).isCloseTo(bd("5280.81"), within(bd("0.005")));
         assertThat(r.settled()).isTrue();
     }
 

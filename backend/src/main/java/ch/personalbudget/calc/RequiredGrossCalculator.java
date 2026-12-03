@@ -11,7 +11,8 @@ import static ch.personalbudget.calc.Money.div;
 
 /**
  * "Which gross salary do I need?" (spreadsheet sheets MIN Budget and Budget Calculator).
- * Tax depends on gross and gross depends on tax, so it is solved by repeating a fixed number of rounds.
+ * Tax depends on the net income (tax tables are keyed by net) and the wanted result depends on tax, so it is
+ * solved by repeating a fixed number of rounds.
  */
 public final class RequiredGrossCalculator {
 
@@ -45,18 +46,20 @@ public final class RequiredGrossCalculator {
         BigDecimal gross = div(base, keep);
         BigDecimal previous = gross;
         for (int round = 0; round < ROUNDS; round++) {
-            BigDecimal tax = taxWithMargin(gross, safetyMargin, table);
+            BigDecimal tax = taxWithMargin(gross, keep, pk, safetyMargin, table);
             previous = gross;
             gross = div(base.add(div(tax, TWELVE)), keep);
         }
         BigDecimal yearly = gross.multiply(TWELVE);
-        BigDecimal tax = taxWithMargin(gross, safetyMargin, table);
+        BigDecimal tax = taxWithMargin(gross, keep, pk, safetyMargin, table);
         boolean settled = gross.subtract(previous).abs().compareTo(SETTLED) < 0;
         return new Result(gross, yearly, tax, settled);
     }
 
-    private static BigDecimal taxWithMargin(BigDecimal grossMonthly, BigDecimal margin, TaxTable table) {
-        BigDecimal tax = table.lookup(grossMonthly.multiply(TWELVE)).tax();
+    private static BigDecimal taxWithMargin(BigDecimal grossMonthly, BigDecimal keep, BigDecimal pk,
+                                            BigDecimal margin, TaxTable table) {
+        BigDecimal netYearly = grossMonthly.multiply(keep).subtract(pk).multiply(TWELVE);
+        BigDecimal tax = table.lookup(netYearly).tax();
         return tax.multiply(BigDecimal.ONE.add(margin));
     }
 }

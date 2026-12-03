@@ -11,21 +11,19 @@ import java.util.HexFormat;
  * <ul>
  *   <li>household: civil status, denomination, children, partner income (used to find an estimate)</li>
  *   <li>personal: wealth (rounded to CHF 1'000) and age</li>
- *   <li>deductions: AHV, ALV, NBU rate and PK, because the table maps gross to tax via the net income</li>
  * </ul>
+ * The table is keyed by net income, so the salary and its deductions do not matter.
  * age is null while no birthday is saved; wealth is already rounded.
  */
 public record TaxProfile(String civilStatus, String denomination, int children, BigDecimal partnerIncome,
-                         BigDecimal wealth, Integer age,
-                         BigDecimal ahvRate, BigDecimal alvRate, BigDecimal nbuRate, BigDecimal pkMonthly) {
+                         BigDecimal wealth, Integer age) {
 
     public String householdHash() {
         return sha256(String.join("|", civilStatus, denomination, String.valueOf(children), plain(partnerIncome)));
     }
 
     public String hash() {
-        return sha256(String.join("|", householdHash(), plain(wealth), age == null ? "" : age.toString(),
-                plain(ahvRate), plain(alvRate), plain(nbuRate), plain(pkMonthly)));
+        return sha256(String.join("|", householdHash(), plain(wealth), age == null ? "" : age.toString()));
     }
 
     private static String plain(BigDecimal value) {
