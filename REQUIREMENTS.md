@@ -211,3 +211,9 @@ Remaining item, to be checked in Stage 4 (not a decision for you yet):
 - New page "Diagramme": cost breakdown per group, savings over time (booked history solid, projection dashed, horizons: end of this year, end of next year, in 5 years), credit balance curve. Every chart also has a table view.
 - Savings history is a ledger of real balances. Opening balances are entered once (default 0, emergency fund prefilled). The app books the base budget's monthly amounts at each month-end with catch-up (flagged "nachgebucht"); withdrawals, extraordinary deposits and corrections are entered by hand. A withdrawal that would make a balance negative is rejected.
 - The ledger is the source of the emergency balance (see README).
+
+## 10. Tasks ("Aufgaben")
+- A tab with the things the app asks you to do. Open tasks show a badge with their number in the navigation. A task can be marked done and opened again; done tasks stay in a list below.
+- A task is created by a **rule** (one class per kind of task, see `TaskRule`) and exists once per user, kind and year. Rules run when the list is opened, at startup and every night, so a task also appears if the app was not running on its day. A done task never comes back.
+- **Year-end check** (first kind): from **31 December** of a year the task "Jahresabschluss <year>: Stände prüfen" appears. It asks you to check the ledger balances on 31.12. and to enter the value of the investment fund for the next tax year; those values are the wealth of that tax year (5.8). Links lead to the diagrams/ledger page and to the wealth settings. No task is created for years before the user existed.
+- More kinds of tasks are added later as new rules plus texts in the translation file.

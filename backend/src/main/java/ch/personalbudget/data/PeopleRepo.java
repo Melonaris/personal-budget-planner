@@ -39,6 +39,12 @@ public class PeopleRepo {
         return jdbc.sql("select count(*) from app_user").query(Long.class).single();
     }
 
+    /** The day the user was created, in the given zone. */
+    public LocalDate createdOn(long userId, java.time.ZoneId zone) {
+        return jdbc.sql("select created_at from app_user where id=:u").param("u", userId)
+                .query(OffsetDateTime.class).single().atZoneSameInstant(zone).toLocalDate();
+    }
+
     public List<Long> userIds() {
         return jdbc.sql("select id from app_user order by id").query(Long.class).list();
     }

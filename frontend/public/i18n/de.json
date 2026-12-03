@@ -13,7 +13,9 @@
     "salary": "Lohn",
     "settingsShort": "Optionen",
     "charts": "Diagramme",
-    "chartsShort": "Grafik"
+    "chartsShort": "Grafik",
+    "tasks": "Aufgaben",
+    "openTasks": "{{count}} offene Aufgaben"
   },
   "login": {
     "username": "Benutzername",
@@ -449,5 +451,20 @@
     "bookingError": "Die Monatsbuchung ist gerade nicht möglich",
     "confirmDelete": "Diese Buchung löschen?",
     "showAll": "Alle {{n}} Buchungen zeigen"
+  },
+  "tasks": {
+    "title": "Aufgaben",
+    "open": "Offen",
+    "done": "Erledigt",
+    "none": "Keine offenen Aufgaben.",
+    "dueOn": "Fällig ab {{date}}",
+    "markDone": "Erledigt",
+    "reopen": "Wieder öffnen",
+    "linkLedger": "Sparbuch (Diagramme)",
+    "linkWealth": "Vermögen und Anlagefonds",
+    "YEAR_END_CHECK": {
+      "title": "Jahresabschluss {{year}}: Stände prüfen",
+      "text": "Prüfe im Sparbuch die Kontostände per 31.12.{{year}} (Notfallkonto, Sparkonto, Säule 3a) und trage unter «Einstellungen» den Wert des Anlagefonds für das Steuerjahr {{next}} ein. Daraus berechnet die App das Vermögen für die Steuern {{next}}."
+    }
   }
 }

@@ -36,6 +36,7 @@ Never committed (see `.gitignore`): `.env`, the original spreadsheet, logs and b
 | Salary-change view (log with change in CHF and %, step chart, what-if calculation): database, API, UI | Done, 14 more backend tests, 4 more frontend tests |
 | Charts page "Diagramme" (cost breakdown, savings over time with booked history + projection, credit balance curve) and the savings ledger: database, API, UI | Done, 20 more backend tests, 6 more frontend tests |
 | Full-stack Docker Compose (db + backend + frontend/nginx, db unpublished, first user from `.env`) | Done, 5 more backend tests; image build and login through nginx checked by hand |
+| Task tab "Aufgaben" (task rules, year-end check from 31 December, badge in the navigation) | Done, 9 backend tests, 3 frontend tests |
 | Automatic tax fetching (ESTV, throttled background job, estimate while incomplete, birthday and wealth inputs) | Done, 44 more backend tests (fake ESTV + local fake HTTP server), 2 more frontend tests; checked once against the real ESTV with demo data |
 | Frontend (Angular, German UI, phone layout): login, budget, scenarios, tax dialog, comparison, settings | Done, 7 unit tests |
 
@@ -137,6 +138,7 @@ header: read the `XSRF-TOKEN` cookie and send its value as `X-XSRF-TOKEN`.
 | `GET/PUT /api/scenarios/{id}/tax-table` | Tax table of the scenario's municipality, year and tax profile (manual import) |
 | `GET /api/scenarios/{id}/tax-status`, `POST /api/scenarios/{id}/tax-status/retry` | State of the table (OK / ESTIMATE / MISSING), fetch progress, last error; "retry now" |
 | `GET/PUT /api/settings` | Birthday (age for the tax request) |
+| `GET /api/tasks`, `POST /api/tasks/{id}/done`, `POST /api/tasks/{id}/reopen` | Task list ("Aufgaben"): open and done tasks. Due tasks are created when the list is opened, at startup and every night |
 | `GET /api/wealth/{taxYear}`, `PUT/DELETE /api/wealth/{taxYear}/investment` | Wealth on 31 Dec of the year before and the yearly override of the investment fund value |
 
 Items and savings targets carry an optional `accountId`. On `PUT /api/items/{id}` a missing `accountId` clears the account.

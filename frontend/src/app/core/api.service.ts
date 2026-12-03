@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
   Account, AccountBody, AccountTransfer, Calculation, CreditBody, CreditCurve, CreditView, Horizon, LedgerEntry, LedgerEntryBody, LedgerView, SavingsChart, SalaryChange, SalaryChangeBody, SalaryChangeView, Employer, EmployerView, Group, Item, ItemBody, Me, Municipality, RequiredGross, Scenario,
-  ScenarioBody, ScenarioDetail, Target, TargetBody, TaxRow, TaxStatus, PersonalSettings, WealthView, YearSettings, YearSettingsBody,
+  ScenarioBody, ScenarioDetail, Target, TargetBody, TaxRow, TaxStatus, PersonalSettings, Task, TaskOverview, WealthView, YearSettings, YearSettingsBody,
 } from './models';
 
 /** One place for every backend call. */
@@ -115,6 +115,11 @@ export class ApiService {
   retryTaxFetch(scenarioId: number): Observable<void> {
     return this.http.post<void>(`/api/scenarios/${scenarioId}/tax-status/retry`, {});
   }
+
+  // tasks
+  tasks(): Observable<TaskOverview> { return this.http.get<TaskOverview>('/api/tasks'); }
+  completeTask(id: number): Observable<Task> { return this.http.post<Task>(`/api/tasks/${id}/done`, {}); }
+  reopenTask(id: number): Observable<Task> { return this.http.post<Task>(`/api/tasks/${id}/reopen`, {}); }
 
   // personal settings and wealth of a tax year
   personalSettings(): Observable<PersonalSettings> { return this.http.get<PersonalSettings>('/api/settings'); }

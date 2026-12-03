@@ -184,6 +184,20 @@ export interface TaxStatus {
   wealthSource: 'LEDGER' | 'OVERRIDE' | 'MANUAL' | null;
 }
 
+export interface Task {
+  id: number;
+  userId: number;
+  kind: string;
+  year: number;
+  dueOn: string;
+  doneAt: string | null;
+}
+
+export interface TaskOverview {
+  open: Task[];
+  done: Task[];
+}
+
 export interface PersonalSettings {
   birthday: string | null;
 }

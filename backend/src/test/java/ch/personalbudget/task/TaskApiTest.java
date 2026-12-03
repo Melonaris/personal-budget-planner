@@ -1,0 +1,215 @@
+package ch.personalbudget.task;
+
+import ch.personalbudget.data.PeopleRepo;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/** Task rules and the task list API. A fixed clock plays "today". */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Testcontainers
+@ActiveProfiles("dev")
+@Import(TaskApiTest.TestClock.class)
+class TaskApiTest {
+
+    static class MutableClock extends Clock {
+        private volatile Instant now = Instant.parse("2026-12-30T10:00:00Z");
+
+        void setDate(String date) {
+            now = LocalDate.parse(date).atTime(10, 0).toInstant(ZoneOffset.UTC);
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
+    }
+
+    @TestConfiguration
+    static class TestClock {
+        @Bean
+        @Primary
+        MutableClock taskTestClock() {
+            return new MutableClock();
+        }
+    }
+
+    @Container
+    @ServiceConnection
+    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
+
+    @Autowired
+    MockMvc mvc;
+    @Autowired
+    MutableClock clock;
+    @Autowired
+    TaskService tasks;
+    @Autowired
+    PeopleRepo people;
+    @Autowired
+    JdbcClient jdbc;
+    @Value("${app.demo.username}")
+    String demoUser;
+    @Value("${app.demo.password}")
+    String demoPassword;
+
+    @BeforeEach
+    void reset() {
+        jdbc.sql("delete from task").update();
+        // the demo user "was created" long ago, so no year is skipped
+        jdbc.sql("update app_user set created_at = timestamp with time zone '2020-01-01 00:00:00+00' where username=:u")
+                .param("u", demoUser).update();
+    }
+
+    private MockHttpSession login() throws Exception {
+        MvcResult result = mvc.perform(post("/api/auth/login").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"username\":\"%s\",\"password\":\"%s\"}".formatted(demoUser, demoPassword))).andReturn();
+        return (MockHttpSession) result.getRequest().getSession(false);
+    }
+
+    private long firstOpenId(MockHttpSession s) throws Exception {
+        String body = mvc.perform(get("/api/tasks").session(s)).andReturn().getResponse().getContentAsString();
+        Matcher m = Pattern.compile("\"open\":\\[\\{\"id\":(\\d+)").matcher(body);
+        assertThat(m.find()).as(body).isTrue();
+        return Long.parseLong(m.group(1));
+    }
+
+    // ---- the year-end rule (no database) ----
+
+    private static final YearEndCheckRule RULE = new YearEndCheckRule();
+    private static final LocalDate LONG_AGO = LocalDate.of(2020, 1, 1);
+
+    @Test
+    void ruleHasNoTaskBeforeThe31stOfDecember() {
+        assertThat(RULE.wanted(LocalDate.of(2026, 12, 30), LONG_AGO)).extracting(TaskRule.Wanted::year)
+                .containsExactly(2025);
+        assertThat(RULE.wanted(LocalDate.of(2026, 6, 1), LONG_AGO)).extracting(TaskRule.Wanted::year)
+                .containsExactly(2025);
+    }
+
+    @Test
+    void ruleHasTheTaskOnThe31stOfDecember() {
+        List<TaskRule.Wanted> w = RULE.wanted(LocalDate.of(2026, 12, 31), LONG_AGO);
+        assertThat(w).extracting(TaskRule.Wanted::year).containsExactly(2025, 2026);
+        assertThat(w.get(1).dueOn()).isEqualTo(LocalDate.of(2026, 12, 31));
+        assertThat(w.get(1).kind()).isEqualTo("YEAR_END_CHECK");
+    }
+
+    @Test
+    void ruleStillGivesLastYearsTaskAfterTheNewYearStarted() {
+        assertThat(RULE.wanted(LocalDate.of(2027, 1, 15), LONG_AGO)).extracting(TaskRule.Wanted::year)
+                .containsExactly(2026);
+    }
+
+    @Test
+    void ruleSkipsYearsBeforeTheUserExisted() {
+        assertThat(RULE.wanted(LocalDate.of(2027, 1, 15), LocalDate.of(2027, 1, 10))).isEmpty();
+        assertThat(RULE.wanted(LocalDate.of(2026, 12, 31), LocalDate.of(2026, 12, 31)))
+                .extracting(TaskRule.Wanted::year).containsExactly(2026);
+    }
+
+    // ---- the list ----
+
+    @Test
+    void theTaskShowsUpOnThe31stAndNotBefore() throws Exception {
+        MockHttpSession s = login();
+        clock.setDate("2026-12-30");
+        // 2025's task was missed too (the app is new in this test), so look at 2026 only
+        mvc.perform(get("/api/tasks").session(s)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.open[?(@.year == 2026)]").isEmpty());
+        clock.setDate("2026-12-31");
+        mvc.perform(get("/api/tasks").session(s)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.open[?(@.year == 2026 && @.kind == 'YEAR_END_CHECK')]").isNotEmpty())
+                .andExpect(jsonPath("$.open[?(@.year == 2026)].dueOn").value("2026-12-31"));
+    }
+
+    @Test
+    void listingAgainOrRunningTheSchedulerNeverCreatesDuplicates() throws Exception {
+        MockHttpSession s = login();
+        clock.setDate("2026-12-31");
+        mvc.perform(get("/api/tasks").session(s));
+        mvc.perform(get("/api/tasks").session(s));
+        tasks.ensureDueForAll();
+        mvc.perform(get("/api/tasks").session(s)).andExpect(jsonPath("$.open[?(@.year == 2026)]").value(
+                org.hamcrest.Matchers.hasSize(1)));
+    }
+
+    @Test
+    void doneMovesToTheDoneListStaysDoneAndCanBeReopened() throws Exception {
+        MockHttpSession s = login();
+        clock.setDate("2026-12-31");
+        long id = firstOpenId(s);
+        mvc.perform(post("/api/tasks/" + id + "/done").session(s).with(csrf())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.doneAt").isNotEmpty());
+        mvc.perform(get("/api/tasks").session(s))
+                .andExpect(jsonPath("$.done[?(@.id == " + id + ")]").isNotEmpty())
+                .andExpect(jsonPath("$.open[?(@.id == " + id + ")]").isEmpty());
+        // a new day does not bring a done task back
+        clock.setDate("2027-01-02");
+        mvc.perform(get("/api/tasks").session(s)).andExpect(jsonPath("$.open[?(@.id == " + id + ")]").isEmpty());
+        mvc.perform(post("/api/tasks/" + id + "/reopen").session(s).with(csrf())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.doneAt").doesNotExist());
+        mvc.perform(get("/api/tasks").session(s)).andExpect(jsonPath("$.open[?(@.id == " + id + ")]").isNotEmpty());
+    }
+
+    @Test
+    void aTaskOfAnotherUserIsNotFound() throws Exception {
+        MockHttpSession s = login();
+        clock.setDate("2026-12-31");
+        long other = people.insertUser("task-other-user", "x");
+        tasks.ensureDue(other);
+        long otherTask = jdbc.sql("select id from task where user_id=:u limit 1").param("u", other)
+                .query(Long.class).single();
+        mvc.perform(post("/api/tasks/" + otherTask + "/done").session(s).with(csrf()))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void theTaskListNeedsALogin() throws Exception {
+        mvc.perform(get("/api/tasks")).andExpect(status().isUnauthorized());
+    }
+}
