@@ -105,6 +105,7 @@ table.kv { width: 100%; border-collapse: collapse; }
 table.kv th, table.kv td { padding: .35rem 0; text-align: left; font-weight: 400; vertical-align: baseline; }
 table.kv td { text-align: right; font-variant-numeric: tabular-nums; }
 table.kv tr.total th, table.kv tr.total td { font-weight: 700; border-top: 1px solid var(--line); padding-top: .5rem; }
+table.kv tr.strong th, table.kv tr.strong td { font-weight: 700; }
 table.kv tr.sub th { color: var(--muted); padding-left: 1rem; font-size: .92rem; }
 table.kv tr.sub td { color: var(--muted); font-size: .92rem; }
 
