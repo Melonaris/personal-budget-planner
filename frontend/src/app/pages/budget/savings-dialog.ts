@@ -35,9 +35,10 @@ import { toBody } from './tax-dialog';
               </p>
               @for (e of inGroup(r); track e.p.name) {
                 <div class="pos">
-                  <button type="button" class="name" (click)="editIndex.set(e.i)">{{ e.p.name }}</button>
-                  @if (e.p.limitKind !== 'NONE') { <span class="pill">{{ 'position.limitedPill' | translate }}</span> }
-                  <span class="grow"></span>
+                  <button type="button" class="name" (click)="editIndex.set(e.i)">
+                    {{ e.p.name }}
+                    @if (e.p.limitKind !== 'NONE') { <span class="pill">{{ 'position.limitedPill' | translate }}</span> }
+                  </button>
                   @if (r === 'PERCENT') {
                     <span class="pct">
                       @if (check().count === 1) {
@@ -79,8 +80,8 @@ import { toBody } from './tax-dialog';
   `,
   styles: `
     .sec { display: flex; justify-content: space-between; align-items: center; margin: .6rem 0 .1rem; font-size: .75rem; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
-    .pos { display: flex; align-items: center; gap: .5rem; padding: .45rem .5rem; border-bottom: 1px solid var(--line); border-radius: 6px; }
-    .name { background: transparent; border: 0; padding: .25rem 0; min-height: 0; font: inherit; font-weight: 600; color: inherit; text-align: left; justify-content: flex-start; cursor: pointer; flex: 1 1 auto; align-self: stretch; }
+    .pos { display: flex; align-items: center; gap: .5rem; padding: .45rem .5rem .45rem 1rem; border-bottom: 1px solid var(--line); border-radius: 6px; }
+    .name { background: transparent; border: 0; padding: .25rem 0; min-height: 0; font: inherit; font-weight: 600; color: inherit; text-align: left; justify-content: flex-start; gap: .5rem; cursor: pointer; flex: 1 1 auto; align-self: stretch; }
     .name:hover:not(:disabled), .name:focus-visible { background: transparent; color: inherit; }
     /* hovering a row tints the whole row (including the percentage field); the field and the delete button
        light up on their own when the pointer is on them */
