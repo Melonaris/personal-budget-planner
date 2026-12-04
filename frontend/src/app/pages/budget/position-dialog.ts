@@ -21,11 +21,14 @@ import { Modal } from '../../ui/modal';
 
         <div class="seg" role="group" [attr.aria-label]="'savingsDialog.rule' | translate">
           @for (r of rules; track r) {
-            <button type="button" [class.on]="rule() === r" [attr.aria-pressed]="rule() === r" (click)="rule.set(r)">
+            <button type="button" [class.on]="rule() === r" [attr.aria-pressed]="rule() === r" (click)="rule.set(r)"
+                    [attr.title]="'savingsDialog.explain' + r | translate">
               {{ 'savingsDialog.rule' + r | translate }}
             </button>
           }
         </div>
+
+        <p class="muted small">{{ 'savingsDialog.explain' + rule() | translate }}</p>
 
         @if (rule() !== 'PERCENT') {
           <label>

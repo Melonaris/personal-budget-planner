@@ -522,7 +522,10 @@
     "emergencyTitle": "Notgroschen",
     "groupPRIMARY": "1. Fixbetrag",
     "groupFIXED": "2. Betragsziel",
-    "groupPERCENT": "3. Prozentanteil"
+    "groupPERCENT": "3. Prozentanteil",
+    "explainPRIMARY": "Fixbetrag: Jeden Monat genau dieser Betrag, nicht mehr und nicht weniger. Wird immer zuerst gespart, auch wenn das Einkommen knapp ist (z. B. Säule 3a).",
+    "explainFIXED": "Betragsziel: Es wird versucht, diesen Betrag pro Monat zu sparen. Ist nicht genug übrig, wird weniger gespart. Kommt vor den Prozentanteilen an die Reihe.",
+    "explainPERCENT": "Prozentanteil: Was nach Fixbeträgen und Betragszielen übrig bleibt, wird nach Prozent auf mehrere Positionen verteilt."
   },
   "position": {
     "addTitle": "Position hinzufügen",

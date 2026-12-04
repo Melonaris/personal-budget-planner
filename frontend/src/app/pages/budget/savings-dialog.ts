@@ -27,7 +27,7 @@ import { toBody } from './tax-dialog';
         @for (r of ruleOrder; track r) {
           @if (inGroup(r).length > 0) {
             <section class="group" [attr.aria-label]="'savingsDialog.group' + r | translate">
-              <p class="sec">
+              <p class="sec" [attr.title]="'savingsDialog.explain' + r | translate">
                 <span>{{ 'savingsDialog.group' + r | translate }}</span>
                 @if (r === 'PERCENT' && check().count >= 2) {
                   <span class="chip" [class.ok]="check().ok" [class.bad]="!check().ok">{{ check().sum }} %</span>
