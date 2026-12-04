@@ -41,7 +41,7 @@ import { TaskService } from '../core/tasks';
       <a routerLink="/kredite" routerLinkActive="active">{{ 'nav.credits' | translate }}</a>
       <a routerLink="/lohn" routerLinkActive="active">{{ 'nav.salary' | translate }}</a>
       <a routerLink="/aufgaben" routerLinkActive="active">{{ 'nav.tasks' | translate }}@if (tasks.openCount() > 0) { <span class="badge" [attr.aria-label]="'nav.openTasks' | translate: { count: tasks.openCount() }">{{ tasks.openCount() }}</span> }</a>
-      <a routerLink="/einstellungen" routerLinkActive="active">{{ 'nav.settingsShort' | translate }}</a>
+      <a routerLink="/einstellungen" routerLinkActive="active">{{ 'nav.settings' | translate }}</a>
       <div class="more">
         <button type="button" class="more-btn" [class.active]="moreActive()" aria-haspopup="menu" [attr.aria-expanded]="mobileMenuOpen()"
                 [attr.aria-label]="'nav.more' | translate" (click)="toggleMobileMenu($event)">⋯</button>
@@ -82,7 +82,9 @@ import { TaskService } from '../core/tasks';
     @media (max-width: 1050px) { .user { display: none; } }
     @media (max-width: 900px) {
       .desktop-nav, .user { display: none; }
-      .tabbar { display: grid; grid-template-columns: repeat(6, 1fr); position: fixed; bottom: 0; left: 0; right: 0; background: #fff; border-top: 1px solid var(--line); z-index: 5; }
+      .tabbar { display: flex; position: fixed; bottom: 0; left: 0; right: 0; background: #fff; border-top: 1px solid var(--line); z-index: 5; }
+      /* each tab is as wide as its label needs, so the long "Einstellungen" fits on a narrow phone too */
+      .tabbar > * { flex: 1 1 auto; }
       .tabbar a { display: flex; align-items: center; justify-content: center; min-height: 56px; text-decoration: none; color: var(--muted); font-weight: 600; font-size: .66rem; text-align: center; padding: 0 1px; }
       .tabbar a.active { color: var(--primary); border-top: 3px solid var(--primary); }
       .tabbar .more { display: flex; align-items: stretch; justify-content: center; }
