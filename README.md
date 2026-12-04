@@ -21,6 +21,8 @@ git flow hotfix start 1.0.1        # urgent fix of what is on main
 ```
 
 Run `./mvnw test` (backend) and `npx ng test --watch=false` (frontend) before finishing a feature.
+The app version is `APP_VERSION` in `.env` (see "Run the full stack"). `"version"` in `frontend/package.json` is only what
+the footer shows without it (`npm start`, demo).
 The git-flow settings live in `.git/config` (`gitflow.*`); on a fresh clone run `git flow init -d` after creating `develop`.
 Never committed (see `.gitignore`): `.env`, the original spreadsheet, logs and build output.
 
@@ -86,6 +88,9 @@ docker compose up -d --build
 - Time zone: `TZ` (default `Europe/Zurich`) decides when a month ends for the savings ledger.
 - Data lives in the Docker volume `db-data`. `docker compose down` keeps it, `docker compose down -v` deletes it.
 - Update after a code change: `docker compose up -d --build`. Logs: `docker compose logs -f backend`.
+- **Version:** `APP_VERSION` in `.env` tags both images (`budget-planner-frontend`, `budget-planner-backend`) and is
+  shown in the footer. For a new version raise it and run `docker compose up -d --build`. To go back, set the older
+  number and run `docker compose up -d` (without `--build`, which would rebuild that tag from today's files).
 
 ### Reaching it from a phone
 

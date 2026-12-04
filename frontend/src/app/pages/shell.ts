@@ -5,6 +5,7 @@ import { filter } from 'rxjs';
 import { TranslatePipe } from '@ngx-translate/core';
 import { AuthService } from '../core/auth.service';
 import { TaskService } from '../core/tasks';
+import { AppFooter } from '../ui/app-footer';
 
 /**
  * Frame around all pages: top bar on desktop, bottom tab bar on phones.
@@ -12,7 +13,7 @@ import { TaskService } from '../core/tasks';
  */
 @Component({
   selector: 'app-shell',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, TranslatePipe],
+  imports: [AppFooter, RouterOutlet, RouterLink, RouterLinkActive, TranslatePipe],
   template: `
     <header class="top">
       <a class="brand" routerLink="/budget">{{ 'app.title' | translate }}</a>
@@ -37,6 +38,7 @@ import { TaskService } from '../core/tasks';
       <button class="secondary" type="button" (click)="auth.logout()">{{ 'nav.logout' | translate }}</button>
     </header>
     <main><router-outlet /></main>
+    <app-footer />
     <nav class="tabbar" [attr.aria-label]="'nav.main' | translate">
       <a routerLink="/budget" routerLinkActive="active">{{ 'nav.budget' | translate }}</a>
       <a routerLink="/kredite" routerLinkActive="active">{{ 'nav.credits' | translate }}</a>
@@ -55,7 +57,7 @@ import { TaskService } from '../core/tasks';
     </nav>
   `,
   styles: `
-    :host { display: block; min-height: 100vh; }
+    :host { display: flex; flex-direction: column; min-height: 100vh; }
     .top { display: flex; align-items: center; gap: 1rem; padding: .5rem 1rem; background: var(--primary); color: #fff; position: sticky; top: 0; z-index: 5; }
     .brand { color: #fff; font-weight: 700; text-decoration: none; font-size: 1.1rem; }
     .desktop-nav { display: flex; gap: .1rem; min-width: 0; }
@@ -66,7 +68,7 @@ import { TaskService } from '../core/tasks';
     .top button:hover:not(:disabled) { background: rgba(255, 255, 255, .15); }
     .user { color: #dbe6f2; }
     .badge { display: inline-block; min-width: 1.3rem; margin-left: .35rem; padding: 0 .35rem; border-radius: 999px; background: #c0392b; color: #fff; font-size: .75rem; font-weight: 700; line-height: 1.3rem; text-align: center; }
-    main { max-width: 1120px; margin: 0 auto; padding: 1rem; padding-bottom: 5.5rem; }
+    main { flex: 1; width: 100%; max-width: 1120px; margin: 0 auto; padding: 1rem; }
     .tabbar { display: none; }
     .more { position: relative; display: inline-flex; }
     .more-btn { min-height: var(--tap); padding: .3rem .8rem; font-size: 1.3rem; line-height: 1; border-radius: 8px; border: none; }
@@ -81,6 +83,8 @@ import { TaskService } from '../core/tasks';
     @media (max-width: 1050px) { .user { display: none; } }
     @media (max-width: 900px) {
       .desktop-nav, .user { display: none; }
+      /* the footer stays readable above the fixed tab bar */
+      app-footer { padding-bottom: 60px; }
       .tabbar { display: flex; position: fixed; bottom: 0; left: 0; right: 0; background: #fff; border-top: 1px solid var(--line); z-index: 5; }
       /* each tab is as wide as its label needs, so long labels fit on a narrow phone too */
       .tabbar > * { flex: 1 1 auto; }

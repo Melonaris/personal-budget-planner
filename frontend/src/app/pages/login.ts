@@ -5,10 +5,11 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
+import { AppFooter } from '../ui/app-footer';
 
 @Component({
   selector: 'app-login',
-  imports: [ReactiveFormsModule, TranslatePipe],
+  imports: [AppFooter, ReactiveFormsModule, TranslatePipe],
   template: `
     <main class="wrap">
       <form class="card stack" [formGroup]="form" (ngSubmit)="submit()">
@@ -32,9 +33,11 @@ import { AuthService } from '../core/auth.service';
         }
       </form>
     </main>
+    <app-footer />
   `,
   styles: `
-    .wrap { min-height: 100vh; display: grid; place-items: center; padding: 1rem; }
+    :host { display: flex; flex-direction: column; min-height: 100vh; }
+    .wrap { flex: 1; display: grid; place-items: center; padding: 1rem; }
     form { width: min(380px, 100%); }
     .demo { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
   `,
