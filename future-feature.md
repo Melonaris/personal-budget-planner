@@ -1,6 +1,6 @@
 # Future features
 
-Ideas that were decided or sketched but are **not built**. Nothing here is in the code.
+Ideas that were decided or sketched but are **not built**, or only partly (then the section says what exists).
 
 ## Several jobs at once in one scenario
 
@@ -67,6 +67,23 @@ Open points before building it:
   employer dialog, text on the Lohn page).
 - In which months the 14th is paid, and whether it is chosen separately from the 13th.
 - Yearly gross, deductions and the tax lookup then use 14 salaries.
+
+## Properly implement "Diagramme" and "Vergleich"
+
+Both are already partly implemented, but hidden from the "⋯" menu for now.
+
+What exists:
+
+- "Diagramme" (`/diagramme`, `pages/charts`): cost breakdown per group, savings over time (booked history and
+  projection), credit balance curve, each also as a table, and the savings ledger with opening balances and entries.
+- "Vergleich" (`/vergleich`, `pages/compare.ts`): scenarios side by side, with a difference column when two are chosen.
+
+Both pages can still be opened by their address. The task "year-end check" links to the savings ledger on "Diagramme".
+
+To do:
+
+- Decide what each page has to show and finish it.
+- Put both back into the "⋯" menu (`pages/shell.ts`, desktop and phone menu, and the highlight of the "⋯" button).
 
 ## Other ideas
 

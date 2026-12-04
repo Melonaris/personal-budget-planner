@@ -6,7 +6,10 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { AuthService } from '../core/auth.service';
 import { TaskService } from '../core/tasks';
 
-/** Frame around all pages: top bar on desktop, bottom tab bar on phones. */
+/**
+ * Frame around all pages: top bar on desktop, bottom tab bar on phones.
+ * "Diagramme" and "Vergleich" are not in the menu for now (see future-feature.md); their routes still work.
+ */
 @Component({
   selector: 'app-shell',
   imports: [RouterOutlet, RouterLink, RouterLinkActive, TranslatePipe],
@@ -18,15 +21,13 @@ import { TaskService } from '../core/tasks';
         <a routerLink="/kredite" routerLinkActive="active">{{ 'nav.credits' | translate }}</a>
         <a routerLink="/lohn" routerLinkActive="active">{{ 'nav.salary' | translate }}</a>
         <a routerLink="/aufgaben" routerLinkActive="active">{{ 'nav.tasks' | translate }}@if (tasks.openCount() > 0) { <span class="badge" [attr.aria-label]="'nav.openTasks' | translate: { count: tasks.openCount() }">{{ tasks.openCount() }}</span> }</a>
-        <a routerLink="/einstellungen" routerLinkActive="active">{{ 'nav.settings' | translate }}</a>
         <div class="more">
           <button type="button" class="more-btn" [class.active]="moreActive()" aria-haspopup="menu" [attr.aria-expanded]="menuOpen()"
                   [attr.aria-label]="'nav.more' | translate" (click)="toggleMenu($event)">⋯</button>
           @if (menuOpen()) {
             <div class="menu" role="menu">
               <a role="menuitem" routerLink="/konten" routerLinkActive="active">{{ 'nav.accounts' | translate }}</a>
-              <a role="menuitem" routerLink="/diagramme" routerLinkActive="active">{{ 'nav.charts' | translate }}</a>
-              <a role="menuitem" routerLink="/vergleich" routerLinkActive="active">{{ 'nav.compare' | translate }}</a>
+              <a role="menuitem" routerLink="/einstellungen" routerLinkActive="active">{{ 'nav.settings' | translate }}</a>
             </div>
           }
         </div>
@@ -41,15 +42,13 @@ import { TaskService } from '../core/tasks';
       <a routerLink="/kredite" routerLinkActive="active">{{ 'nav.credits' | translate }}</a>
       <a routerLink="/lohn" routerLinkActive="active">{{ 'nav.salary' | translate }}</a>
       <a routerLink="/aufgaben" routerLinkActive="active">{{ 'nav.tasks' | translate }}@if (tasks.openCount() > 0) { <span class="badge" [attr.aria-label]="'nav.openTasks' | translate: { count: tasks.openCount() }">{{ tasks.openCount() }}</span> }</a>
-      <a routerLink="/einstellungen" routerLinkActive="active">{{ 'nav.settings' | translate }}</a>
       <div class="more">
         <button type="button" class="more-btn" [class.active]="moreActive()" aria-haspopup="menu" [attr.aria-expanded]="mobileMenuOpen()"
                 [attr.aria-label]="'nav.more' | translate" (click)="toggleMobileMenu($event)">⋯</button>
         @if (mobileMenuOpen()) {
           <div class="menu up" role="menu">
             <a role="menuitem" routerLink="/konten" routerLinkActive="active">{{ 'nav.accounts' | translate }}</a>
-            <a role="menuitem" routerLink="/diagramme" routerLinkActive="active">{{ 'nav.charts' | translate }}</a>
-            <a role="menuitem" routerLink="/vergleich" routerLinkActive="active">{{ 'nav.compare' | translate }}</a>
+            <a role="menuitem" routerLink="/einstellungen" routerLinkActive="active">{{ 'nav.settings' | translate }}</a>
           </div>
         }
       </div>
@@ -83,7 +82,7 @@ import { TaskService } from '../core/tasks';
     @media (max-width: 900px) {
       .desktop-nav, .user { display: none; }
       .tabbar { display: flex; position: fixed; bottom: 0; left: 0; right: 0; background: #fff; border-top: 1px solid var(--line); z-index: 5; }
-      /* each tab is as wide as its label needs, so the long "Einstellungen" fits on a narrow phone too */
+      /* each tab is as wide as its label needs, so long labels fit on a narrow phone too */
       .tabbar > * { flex: 1 1 auto; }
       .tabbar a { display: flex; align-items: center; justify-content: center; min-height: 56px; text-decoration: none; color: var(--muted); font-weight: 600; font-size: .66rem; text-align: center; padding: 0 1px; }
       .tabbar a.active { color: var(--primary); border-top: 3px solid var(--primary); }
@@ -105,7 +104,7 @@ export class Shell {
 
   /** The "more" button is highlighted while one of its pages is open. */
   protected moreActive(): boolean {
-    return ['/konten', '/diagramme', '/vergleich'].some((p) => this.router.url.startsWith(p));
+    return ['/konten', '/einstellungen'].some((p) => this.router.url.startsWith(p));
   }
 
   protected toggleMenu(e: Event): void {
