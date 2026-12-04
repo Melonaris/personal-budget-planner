@@ -59,9 +59,9 @@ Edited in the **Sparen** group on the budget page with the button "Konfigurieren
 The plan is a list of **positions** (Säule 3a is one of them, added by the user like any other). Each position has a **rule**:
 | Rule | Meaning |
 |---|---|
-| PRIMARY ("Grundsparen") | Must-save amount per month, paid first and in full, whatever the income (shortfall is warned about). |
-| FIXED | Up to an amount per month, from what is left after the primary positions. Served first, in list order. |
-| PERCENT | Share of what is left after the fixed positions. With two or more percent positions the shares must add up to 100 % (the dialog shows the rest in red otherwise); a single one is automatically 100 %. |
+| PRIMARY ("Fixbetrag") | Must-save amount per month, paid first and in full, whatever the income (shortfall is warned about). |
+| FIXED ("Betragsziel") | Up to an amount per month, from what is left after the primary positions. Served first, in list order. |
+| PERCENT ("Prozentanteil") | Share of what is left after the fixed positions. With two or more percent positions the shares must add up to 100 % (the dialog shows the rest in red otherwise); a single one is automatically 100 %. |
 
 Every position can also have:
 - a **limit**: a CHF amount, or N months of (essential costs + primary savings). From the month after its balance has reached the limit it gets nothing (in the month it crosses the limit it may go past it). Freed money goes only to the other PERCENT positions, in proportion to their shares. FIXED positions never get more than their amount.
