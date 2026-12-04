@@ -197,6 +197,26 @@ class TaskApiTest {
     }
 
     @Test
+    void aScenarioThatFollowsTheCurrentYearMovesOnWithTheNewYear() throws Exception {
+        MockHttpSession s = login();
+        clock.setDate("2026-12-31");
+        String body = """
+                {"name":"Laufend","settings":{"name":"Laufend","year":2020,"yearFollowsCurrent":true,
+                 "taxCivilStatus":"LEDIG","taxDenomination":"KONFESSIONSLOS","taxChildren":0,"safetyMargin":0.03,
+                 "homeofficeDays":0,"holidayWeeks":5,"savingsThreshold":0.2,"pillar3aYearly":0,"emergencyMonths":6,
+                 "emergencyBalance":0}}""";
+        String created = mvc.perform(post("/api/scenarios").session(s).with(csrf())
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        Matcher m = Pattern.compile("\\d+").matcher(created);
+        m.find();
+        String url = "/api/scenarios/" + m.group();
+        mvc.perform(get(url).session(s)).andExpect(jsonPath("$.scenario.year").value(2026));
+        clock.setDate("2027-01-02");
+        mvc.perform(get(url).session(s)).andExpect(jsonPath("$.scenario.year").value(2027));
+    }
+
+    @Test
     void aTaskOfAnotherUserIsNotFound() throws Exception {
         MockHttpSession s = login();
         clock.setDate("2026-12-31");

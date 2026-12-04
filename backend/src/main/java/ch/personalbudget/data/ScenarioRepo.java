@@ -12,6 +12,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -21,40 +22,42 @@ import java.util.Optional;
 public class ScenarioRepo {
 
     private static final String INSERT_SCENARIO = """
-            insert into scenario (user_id, name, is_base, employer_id, year, municipality_id, tax_civil_status,
+            insert into scenario (user_id, name, is_base, employer_id, year, year_follows_current, municipality_id, tax_civil_status,
               tax_denomination, tax_children, tax_partner_income, tax_wealth, safety_margin, homeoffice_days,
               holiday_weeks, savings_threshold, pillar3a_yearly, emergency_months, emergency_balance)
-            values (:userId, :name, :isBase, :employerId, :year, :municipalityId, :taxCivilStatus,
+            values (:userId, :name, :isBase, :employerId, :year, :yearFollowsCurrent, :municipalityId, :taxCivilStatus,
               :taxDenomination, :taxChildren, :taxPartnerIncome, :taxWealth, :safetyMargin, :homeofficeDays,
               :holidayWeeks, :savingsThreshold, :pillar3aYearly, :emergencyMonths, :emergencyBalance)
             returning id""";
 
     private final JdbcClient jdbc;
+    private final Clock clock;
 
-    public ScenarioRepo(JdbcClient jdbc) {
+    public ScenarioRepo(JdbcClient jdbc, Clock clock) {
         this.jdbc = jdbc;
+        this.clock = clock;
     }
 
     // ---- scenarios ----
 
     public List<ScenarioRow> list(long userId) {
         return jdbc.sql("select * from scenario where user_id = :u order by is_base desc, name")
-                .param("u", userId).query(ScenarioRow.class).list();
+                .param("u", userId).query(ScenarioRow.class).list().stream().map(this::resolveYear).toList();
     }
 
     public Optional<ScenarioRow> find(long userId, long id) {
         return jdbc.sql("select * from scenario where id = :id and user_id = :u")
-                .param("id", id).param("u", userId).query(ScenarioRow.class).optional();
+                .param("id", id).param("u", userId).query(ScenarioRow.class).optional().map(this::resolveYear);
     }
 
     public long insert(long userId, boolean base, ScenarioSettings s) {
-        record Params(long userId, boolean isBase, String name, Long employerId, int year, Long municipalityId,
+        record Params(long userId, boolean isBase, String name, Long employerId, int year, boolean yearFollowsCurrent, Long municipalityId,
                       String taxCivilStatus, String taxDenomination, int taxChildren, BigDecimal taxPartnerIncome,
                       BigDecimal taxWealth, BigDecimal safetyMargin, BigDecimal homeofficeDays,
                       BigDecimal holidayWeeks, BigDecimal savingsThreshold, BigDecimal pillar3aYearly,
                       int emergencyMonths, BigDecimal emergencyBalance) {
         }
-        var p = new Params(userId, base, s.name(), s.employerId(), s.year(), s.municipalityId(),
+        var p = new Params(userId, base, s.name(), s.employerId(), s.year(), s.yearFollowsCurrent(), s.municipalityId(),
                 s.taxCivilStatus(), s.taxDenomination(), s.taxChildren(), s.taxPartnerIncome(), s.taxWealth(),
                 s.safetyMargin(), s.homeofficeDays(), s.holidayWeeks(), s.savingsThreshold(), s.pillar3aYearly(),
                 s.emergencyMonths(), s.emergencyBalance());
@@ -62,18 +65,18 @@ public class ScenarioRepo {
     }
 
     public boolean update(long userId, long id, ScenarioSettings s) {
-        record Params(long id, long userId, String name, Long employerId, int year, Long municipalityId,
+        record Params(long id, long userId, String name, Long employerId, int year, boolean yearFollowsCurrent, Long municipalityId,
                       String taxCivilStatus, String taxDenomination, int taxChildren, BigDecimal taxPartnerIncome,
                       BigDecimal taxWealth, BigDecimal safetyMargin, BigDecimal homeofficeDays,
                       BigDecimal holidayWeeks, BigDecimal savingsThreshold, BigDecimal pillar3aYearly,
                       int emergencyMonths, BigDecimal emergencyBalance) {
         }
-        var p = new Params(id, userId, s.name(), s.employerId(), s.year(), s.municipalityId(),
+        var p = new Params(id, userId, s.name(), s.employerId(), s.year(), s.yearFollowsCurrent(), s.municipalityId(),
                 s.taxCivilStatus(), s.taxDenomination(), s.taxChildren(), s.taxPartnerIncome(), s.taxWealth(),
                 s.safetyMargin(), s.homeofficeDays(), s.holidayWeeks(), s.savingsThreshold(), s.pillar3aYearly(),
                 s.emergencyMonths(), s.emergencyBalance());
         return jdbc.sql("""
-                update scenario set name=:name, employer_id=:employerId, year=:year, municipality_id=:municipalityId,
+                update scenario set name=:name, employer_id=:employerId, year=:year, year_follows_current=:yearFollowsCurrent, municipality_id=:municipalityId,
                   tax_civil_status=:taxCivilStatus, tax_denomination=:taxDenomination, tax_children=:taxChildren,
                   tax_partner_income=:taxPartnerIncome, tax_wealth=:taxWealth, safety_margin=:safetyMargin,
                   homeoffice_days=:homeofficeDays, holiday_weeks=:holidayWeeks, savings_threshold=:savingsThreshold,
@@ -95,14 +98,19 @@ public class ScenarioRepo {
 
     public Optional<ScenarioRow> findBase(long userId) {
         return jdbc.sql("select * from scenario where user_id=:u and is_base").param("u", userId)
-                .query(ScenarioRow.class).optional();
+                .query(ScenarioRow.class).optional().map(this::resolveYear);
+    }
+
+    /** Every scenario that is read carries the year it is calculated with. */
+    private ScenarioRow resolveYear(ScenarioRow s) {
+        return s.yearFollowsCurrent() ? s.withYear(LocalDate.now(clock).getYear()) : s;
     }
 
     /** Deep copy: settings, savings targets, groups and items. */
     @Transactional
     public long copy(long userId, ScenarioRow source, String newName) {
         long newId = insert(userId, false, new ScenarioSettings(newName, source.employerId(), source.year(),
-                source.municipalityId(), source.taxCivilStatus(), source.taxDenomination(), source.taxChildren(),
+                source.yearFollowsCurrent(), source.municipalityId(), source.taxCivilStatus(), source.taxDenomination(), source.taxChildren(),
                 source.taxPartnerIncome(), source.taxWealth(), source.safetyMargin(), source.homeofficeDays(),
                 source.holidayWeeks(), source.savingsThreshold(), source.pillar3aYearly(),
                 source.emergencyMonths(), source.emergencyBalance()));

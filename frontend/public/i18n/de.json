@@ -36,6 +36,11 @@
     "loading": "Wird geladen …"
   },
   "scenario": {
+    "yearCurrent": "Aktuelles Jahr ({{year}})",
+    "yearFixed": "Festes Jahr",
+    "yearNumber": "Jahreszahl",
+    "yearShown": "Jahr {{year}}",
+    "yearShownCurrent": "Jahr {{year}} (aktuell)",
     "select": "Szenario wählen",
     "new": "Neues Szenario",
     "settings": "Szenario-Einstellungen",
@@ -177,6 +182,7 @@
     "children": "Kinder",
     "partnerIncome": "Einkommen Partner/in (CHF pro Jahr)",
     "wealth": "Vermögen (CHF)",
+    "wealthFromLedger": "Aus dem Sparverlauf, Stand {{date}} (ohne Säule 3a und andere Fixbeträge).",
     "tableTitle": "Steuertabelle",
     "chooseMunicipalityFirst": "Steuergemeinde muss zuerst ausgewählt werden.",
     "showTable": "Steuertabelle anzeigen",
@@ -209,7 +215,7 @@
       "YEAR_NOT_AVAILABLE": "Der Bund hat die Steuertarife für dieses Jahr noch nicht veröffentlicht. Es wird etwa zweimal pro Monat erneut geprüft.",
       "NO_BIRTHDAY": "Der Geburtstag fehlt. Bitte unter «Einstellungen» erfassen.",
       "LOCATION_NOT_FOUND": "Die Gemeinde wurde beim Bund nicht gefunden. Bitte Name und Kanton prüfen.",
-      "LOCATION_AMBIGUOUS": "Die Gemeinde ist nicht eindeutig. Bitte Kanton (und genauen Namen) unter «Einstellungen» ergänzen.",
+      "LOCATION_AMBIGUOUS": "Die Gemeinde ist nicht eindeutig. Bitte die Gemeinde in den Szenario-Einstellungen über die Suche neu hinzufügen und auswählen.",
       "TOO_MANY_REQUESTS": "Der Bund hat zu viele Anfragen gemeldet. Der Abruf pausiert und wird später wiederholt.",
       "ESTV_ERROR": "Der Abruf beim Bund ist fehlgeschlagen. Er wird später wiederholt."
     }
@@ -229,18 +235,9 @@
     "ANDERE": "andere"
   },
   "settings": {
-    "municipalities": "Steuergemeinden",
-    "canton": "Kanton",
-    "municipalitiesHelp": "Die Steuergemeinde wählst du pro Szenario in den Szenario-Einstellungen.",
     "personal": "Persönliche Angaben",
     "birthday": "Geburtstag",
     "birthdayHelp": "Für die Steuerberechnung wird das Alter am 31. Dezember des Steuerjahres verwendet.",
-    "wealthTitle": "Vermögen für die Steuern",
-    "wealthHelp": "Stand am 31. Dezember des Vorjahres, aus dem Sparverlauf: Notfallkonto, Anlagen und Sparkonto (ohne Säule 3a und andere Fixbeträge). Den aktuellen Stand einer Position setzt du im Budget unter «Sparen».",
-    "wealthYear": "Steuerjahr",
-    "wealthAsOf": "Stand {{date}}",
-    "wealthTotal": "Vermögen: CHF {{amount}} (für die Steuer gerundet: CHF {{rounded}})",
-    "wealthSource": "Quelle: {{source}}",
     "birthdaySaved": "Geburtstag gespeichert."
   },
   "compare": {
@@ -487,7 +484,6 @@
     "markDone": "Erledigt",
     "reopen": "Wieder öffnen",
     "linkLedger": "Sparbuch (Diagramme)",
-    "linkWealth": "Vermögen",
     "YEAR_END_CHECK": {
       "title": "Jahresabschluss {{year}}: Stände prüfen",
       "text": "Prüfe die Stände deiner Sparen-Positionen per 31.12.{{year}} (Notfallkonto, Anlagen, Sparkonto) und setze sie im Budget unter «Sparen» auf den richtigen Wert (Neuer Stand). Daraus berechnet die App das Vermögen für die Steuern {{next}}."
@@ -499,6 +495,7 @@
     }
   },
   "municipalitySearch": {
+    "canton": "Kanton",
     "placeholder": "PLZ oder Ort suchen, z. B. 8887 Mels",
     "search": "Suchen",
     "none": "Nichts gefunden. Bitte PLZ oder Ortsnamen prüfen.",

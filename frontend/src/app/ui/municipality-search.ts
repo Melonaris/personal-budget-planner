@@ -4,7 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import { ApiService, errorCode } from '../core/api.service';
 import { EstvLocation, Municipality } from '../core/models';
 
-/** Looks a place up at the Federal Tax Administration (postcode or name) and adds the chosen one. */
+/** Looks a place up at the Federal Tax Administration (postcode or name) and adds the chosen one, or takes it by hand. */
 @Component({
   selector: 'app-municipality-search',
   imports: [TranslatePipe],
@@ -25,8 +25,23 @@ import { EstvLocation, Municipality } from '../core/models';
         }
       </ul>
     }
+    <!-- fallback while the search of the Federal Tax Administration is not available -->
+    <details>
+      <summary>{{ 'municipalitySearch.manual' | translate }}</summary>
+      <form class="row" (submit)="$event.preventDefault(); addByHand()">
+        <input class="grow" maxlength="200" [value]="name()" (input)="name.set($any($event.target).value)"
+               [placeholder]="'tax.newMunicipalityPlaceholder' | translate" [attr.aria-label]="'tax.newMunicipalityPlaceholder' | translate" />
+        <input class="canton" maxlength="2" placeholder="SG" [value]="canton()" (input)="canton.set($any($event.target).value)"
+               [attr.aria-label]="'municipalitySearch.canton' | translate" />
+        <button type="submit" class="secondary" [disabled]="name().trim() === '' || busy()">{{ 'tax.addMunicipality' | translate }}</button>
+      </form>
+    </details>
   `,
-  styles: `.plain { list-style: none; padding: 0; margin: 0; } .plain li { padding: .35rem 0; border-bottom: 1px solid var(--line); }`,
+  styles: `
+    .plain { list-style: none; padding: 0; margin: 0; }
+    .plain li { padding: .35rem 0; border-bottom: 1px solid var(--line); }
+    .canton { width: 4.5rem; flex: none; text-transform: uppercase; }
+  `,
 })
 export class MunicipalitySearch {
   /** The year the ESTV should search for (the tax year of the scenario). Default: current year. */
@@ -40,6 +55,8 @@ export class MunicipalitySearch {
   protected readonly message = signal<string | null>(null);
   protected readonly isError = signal(false);
   protected readonly busy = signal(false);
+  protected readonly name = signal('');
+  protected readonly canton = signal('');
 
   protected async search(): Promise<void> {
     const q = this.query().trim();
@@ -60,12 +77,24 @@ export class MunicipalitySearch {
     }
   }
 
-  protected async add(l: EstvLocation): Promise<void> {
+  protected add(l: EstvLocation): Promise<void> {
+    return this.save(l.city, l.canton, l.locationId);
+  }
+
+  protected async addByHand(): Promise<void> {
+    const name = this.name().trim();
+    if (name === '') { return; }
+    await this.save(name, this.canton().trim().toUpperCase() || null, null);
+  }
+
+  private async save(city: string, canton: string | null, estvId: string | null): Promise<void> {
     this.busy.set(true);
     try {
-      const m = await firstValueFrom(this.api.addMunicipality(l.city, l.canton, l.locationId));
+      const m = await firstValueFrom(this.api.addMunicipality(city, canton, estvId));
       this.results.set([]);
       this.query.set('');
+      this.name.set('');
+      this.canton.set('');
       this.message.set(null);
       this.added.emit(m);
     } catch (e) {

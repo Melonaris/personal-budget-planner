@@ -11,7 +11,10 @@ export interface Scenario {
   isBase: boolean;
   name: string;
   employerId: number | null;
+  /** The year the scenario is calculated with. */
   year: number;
+  /** true: always the current year */
+  yearFollowsCurrent: boolean;
   municipalityId: number | null;
   taxCivilStatus: string;
   taxDenomination: string;

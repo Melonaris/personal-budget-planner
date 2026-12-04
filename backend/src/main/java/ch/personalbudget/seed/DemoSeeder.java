@@ -71,7 +71,7 @@ public class DemoSeeder implements ApplicationRunner {
         long mels = people.insertMunicipality(user, "Mels", "SG");
         people.insertMunicipality(user, "Hasle b. B.", "BE");
 
-        ScenarioSettings settings = new ScenarioSettings("Monatsbudget", employer, 2026, mels, "LEDIG",
+        ScenarioSettings settings = new ScenarioSettings("Monatsbudget", employer, 2026, false, mels, "LEDIG",
                 "KONFESSIONSLOS", 0, null, null, bd("0.03"), bd(2), bd(5), bd("0.2"), bd(0), 6, bd(5000));
         long scenario = scenarios.insert(user, true, settings);
         scenarios.insertGroup(scenario, "Sparen", true, 1000, "SAVINGS");
@@ -109,7 +109,7 @@ public class DemoSeeder implements ApplicationRunner {
     /** The second demo user: an empty budget like a real first start (only the Sparen group). */
     private void createEmptyUser() {
         long user = people.insertUser(emptyUsername, encoder.encode(emptyPassword));
-        long base = scenarios.insert(user, true, new ScenarioSettings("Monatsbudget", null, Year.now().getValue(),
+        long base = scenarios.insert(user, true, new ScenarioSettings("Monatsbudget", null, Year.now().getValue(), true,
                 null, "LEDIG",
                 "KONFESSIONSLOS", 0, null, null, bd("0.03"), bd(0), bd(5), bd("0.2"), bd(0), 6, bd(0)));
         scenarios.insertGroup(base, "Sparen", true, 1000, "SAVINGS");

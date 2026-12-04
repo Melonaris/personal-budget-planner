@@ -10,8 +10,8 @@ describe('tasks', () => {
     expect(taskLinks('DEDUCTION_CHECK').map((l) => l.path)).toEqual(['/lohn']);
   });
 
-  it('links the year-end check to the ledger and to the wealth settings', () => {
-    expect(taskLinks('YEAR_END_CHECK').map((l) => l.path)).toEqual(['/diagramme', '/einstellungen']);
+  it('links the year-end check to the ledger', () => {
+    expect(taskLinks('YEAR_END_CHECK').map((l) => l.path)).toEqual(['/diagramme']);
   });
 
   it('has no links for an unknown kind of task', () => {

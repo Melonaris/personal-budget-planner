@@ -10,6 +10,7 @@
         @for (s of scenarios(); track s.id) { <option [value]="s.id" [selected]="s.id === selectedId()">{{ s.name }}{{ s.isBase ? ' ★' : '' }}</option> }
       </select>
     </label>
+    <span class="muted small">{{ (scenario()!.yearFollowsCurrent ? 'scenario.yearShownCurrent' : 'scenario.yearShown') | translate: { year: scenario()!.year } }}</span>
     <div class="toolbar-actions">
       <button type="button" class="secondary faded" (click)="newScenario()">{{ 'scenario.new' | translate }}</button>
       <button type="button" class="secondary" (click)="openScenario()">{{ 'scenario.settings' | translate }}</button>

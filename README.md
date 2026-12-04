@@ -81,7 +81,7 @@ docker compose up -d --build
 - **First login:** while there is no user yet, the backend creates one from `APP_ADMIN_USERNAME` and `APP_ADMIN_PASSWORD`
   (at least 12 characters; stored as a bcrypt hash). It does nothing once any user exists, so you can empty
   these two lines in `.env` afterwards. There is no sign-up page. The new user gets an empty base budget "Monatsbudget":
-  add your employer, municipality and tax table under "Einstellungen" and in the scenario settings, then your costs.
+  add your birthday under "Einstellungen", your employer on the "Lohn" page and the municipality and tax data in the scenario settings, then your costs.
 - No demo data and no demo login in this mode (the `dev` profile is not used).
 - Time zone: `TZ` (default `Europe/Zurich`) decides when a month ends for the savings ledger.
 - Data lives in the Docker volume `db-data`. `docker compose down` keeps it, `docker compose down -v` deletes it.

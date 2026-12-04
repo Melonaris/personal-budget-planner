@@ -50,6 +50,8 @@ public class BudgetController {
             @NotBlank @Size(max = 200) String name,
             Long employerId,
             @Min(2000) @Max(2200) int year,
+            /** true: always the current year; null keeps the stored value. */
+            Boolean yearFollowsCurrent,
             Long municipalityId,
             @NotBlank @Pattern(regexp = "[A-Z_]{3,30}") String taxCivilStatus,
             @NotBlank @Pattern(regexp = "[A-Z_]{3,30}") String taxDenomination,
@@ -64,8 +66,10 @@ public class BudgetController {
             @Min(0) @Max(120) int emergencyMonths,
             @NotNull @DecimalMin("0") BigDecimal emergencyBalance) {
 
-        ScenarioSettings toSettings() {
-            return new ScenarioSettings(name.trim(), employerId, year, municipalityId, taxCivilStatus,
+        ScenarioSettings toSettings(boolean storedFollowsCurrent) {
+            return new ScenarioSettings(name.trim(), employerId, year,
+                    yearFollowsCurrent == null ? storedFollowsCurrent : yearFollowsCurrent, municipalityId,
+                    taxCivilStatus,
                     taxDenomination, taxChildren, taxPartnerIncome, taxWealth, safetyMargin, homeofficeDays,
                     holidayWeeks, savingsThreshold, pillar3aYearly, emergencyMonths, emergencyBalance);
         }
@@ -166,7 +170,7 @@ public class BudgetController {
         // check everything before copying, so a refused request leaves no half-made scenario behind
         ScenarioSettings settings = null;
         if (body.settings() != null) {
-            settings = body.settings().toSettings().withName(name);
+            settings = body.settings().toSettings(source.yearFollowsCurrent()).withName(name);
             checkReferences(me, settings);
         }
         if (Boolean.TRUE.equals(body.savingsHidden()) && scenarios.groups(source.id()).stream()
@@ -191,7 +195,7 @@ public class BudgetController {
     public ScenarioRow update(@AuthenticationPrincipal AppUser me, @PathVariable long id,
                               @Valid @RequestBody ScenarioBody body) {
         ScenarioRow current = scenario(me, id);
-        ScenarioSettings settings = body.toSettings();
+        ScenarioSettings settings = body.toSettings(current.yearFollowsCurrent());
         if (current.isBase() && !settings.name().equals(current.name())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "BASE_SCENARIO_NAME_FIXED");
         }

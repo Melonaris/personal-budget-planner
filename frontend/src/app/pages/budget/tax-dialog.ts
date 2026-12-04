@@ -4,7 +4,8 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService } from '../../core/api.service';
-import { Municipality, Scenario, ScenarioBody, TaxPreviewBody, TaxRow, TaxStatus } from '../../core/models';
+import { ChfPipe } from '../../core/chf.pipe';
+import { Municipality, Scenario, ScenarioBody, TaxPreviewBody, TaxRow, TaxStatus, WealthView } from '../../core/models';
 import { MunicipalitySearch } from '../../ui/municipality-search';
 import { TaxTableDialog } from './tax-table-dialog';
 
@@ -39,7 +40,7 @@ export function parseTaxRows(text: string): TaxRow[] {
  */
 @Component({
   selector: 'app-tax-section',
-  imports: [ReactiveFormsModule, TranslatePipe, MunicipalitySearch, TaxTableDialog],
+  imports: [ReactiveFormsModule, TranslatePipe, MunicipalitySearch, TaxTableDialog, ChfPipe],
   template: `
       <div class="stack" [formGroup]="form">
         <div class="municipality">
@@ -93,15 +94,26 @@ export function parseTaxRows(text: string): TaxRow[] {
             <input type="number" min="0" max="30" formControlName="taxChildren" />
           </label>
         </div>
-        <div class="form-grid">
+        <div class="form-grid money">
           <label>
             {{ 'tax.partnerIncome' | translate }}
             <input type="number" min="0" step="100" placeholder="0" formControlName="taxPartnerIncome" />
           </label>
-          <label>
-            {{ 'tax.wealth' | translate }}
-            <input type="number" min="0" step="1000" placeholder="0" formControlName="taxWealth" />
-          </label>
+          <!-- the savings ledger wins; the field only counts while it has no values -->
+          @if (wealth(); as w) {
+            @if (w.source === 'LEDGER') {
+              <div>
+                {{ 'tax.wealth' | translate }}
+                <p class="wealth">{{ w.exact | chf }}</p>
+                <p class="muted small">{{ 'tax.wealthFromLedger' | translate: { date: swissDate(w.asOf) } }}</p>
+              </div>
+            } @else {
+              <label>
+                {{ 'tax.wealth' | translate }}
+                <input type="number" min="0" step="1000" placeholder="0" formControlName="taxWealth" />
+              </label>
+            }
+          }
         </div>
       </div>
 
@@ -111,6 +123,9 @@ export function parseTaxRows(text: string): TaxRow[] {
       }
   `,
   styles: `
+    /* the ledger text below the wealth must not push the partner income down */
+    .money { align-items: start; }
+    .wealth { margin: .35rem 0 0; font-weight: 600; }
     .fetch { display: flex; flex-direction: column; gap: .25rem; }
     progress { width: 100%; height: .6rem; accent-color: var(--primary); }
     .municipality { display: flex; align-items: flex-end; gap: .5rem; }
@@ -137,6 +152,9 @@ export class TaxSection implements OnInit, OnChanges {
   protected readonly civilStatuses = CIVIL_STATUSES;
   protected readonly denominations = DENOMINATIONS;
   protected readonly municipalities = signal<Municipality[]>([]);
+  protected readonly wealth = signal<WealthView | null>(null);
+  /** the tax year the wealth was last asked for */
+  private wealthYear: number | null = null;
   protected readonly table = signal<{ name: string; query: TaxPreviewBody; saved: boolean } | null>(null);
 
   readonly form = inject(FormBuilder).group({
@@ -159,12 +177,29 @@ export class TaxSection implements OnInit, OnChanges {
     const timer = setInterval(() => void this.loadStatus(), 3000);
     this.destroyRef.onDestroy(() => clearInterval(timer));
     void this.loadStatus();
+    void this.loadWealth();
     this.municipalities.set(await firstValueFrom(this.api.municipalities()));
   }
 
   ngOnChanges(): void {
     // the year is typed in the surrounding dialog; before ngOnInit the form does not hold the scenario yet
-    if (this.statusKey !== '') { void this.loadStatus(); }
+    if (this.statusKey !== '') {
+      void this.loadStatus();
+      void this.loadWealth();
+    }
+  }
+
+  private async loadWealth(): Promise<void> {
+    const year = this.year();
+    if (year === this.wealthYear || year < 2000 || year > 2200) { return; }
+    this.wealthYear = year;
+    const wealth = await firstValueFrom(this.api.wealth(year));
+    // an answer for a year that was changed meanwhile is dropped
+    if (year === this.wealthYear) { this.wealth.set(wealth); }
+  }
+
+  protected swissDate(iso: string): string {
+    return iso.split('-').reverse().join('.');
   }
 
   /** The tax inputs as entered; null without municipality or with a year that is still being typed. */
