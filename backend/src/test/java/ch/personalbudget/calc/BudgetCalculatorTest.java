@@ -312,4 +312,19 @@ class BudgetCalculatorTest {
         assertThat(r.shortfall()).isTrue();
         assertThat(r.allocations().get("A")).isEqualByComparingTo("0");
     }
+
+    @Test
+    void aYearlyFixbetragIsSpreadOverTwelveMonths() {
+        var yearly = new SavingsTarget("Säule 3a", bd(0), false, Rule.PRIMARY, bd("1250"), 1, null, null, bd(0));
+        var r = withoutLegacy3a(yearly, new SavingsTarget("A", bd("1"), false));
+        assertThat(r.primaryAmounts().get("Säule 3a")).isCloseTo(bd("104.1667"), within(bd("0.0001")));
+        assertThat(r.pillar3aMonthly()).isCloseTo(bd("104.1667"), within(bd("0.0001")));
+    }
+
+    @Test
+    void aQuarterlyBetragszielAimsForAQuarterOfTheAmountPerMonthTimesFour() {
+        var quarterly = new SavingsTarget("Steuern", bd(0), false, Rule.FIXED, bd("600"), 4, null, null, bd(0));
+        var r = withoutLegacy3a(quarterly, new SavingsTarget("A", bd("1"), false));
+        assertThat(r.allocations().get("Steuern")).isEqualByComparingTo("200");
+    }
 }

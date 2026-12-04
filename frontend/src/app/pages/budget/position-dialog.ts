@@ -31,10 +31,20 @@ import { Modal } from '../../ui/modal';
         <p class="muted small">{{ 'savingsDialog.explain' + rule() | translate }}</p>
 
         @if (rule() !== 'PERCENT') {
-          <label>
-            {{ (rule() === 'PRIMARY' ? 'savingsDialog.amountPrimary' : 'savingsDialog.amountFixed') | translate }}
-            <input type="number" min="0" step="any" [value]="amount()" (input)="amount.set(+$any($event.target).value)" />
-          </label>
+          <div class="form-grid">
+            <label>
+              {{ 'position.amount' | translate }}
+              <input type="number" min="0" step="any" [value]="amount()" (input)="amount.set(+$any($event.target).value)" />
+            </label>
+            <label>
+              {{ 'position.interval' | translate }}
+              <select (change)="timesPerYear.set(+$any($event.target).value)">
+                @for (t of intervals; track t) {
+                  <option [value]="t" [selected]="timesPerYear() === t">{{ 'position.interval' + t | translate }}</option>
+                }
+              </select>
+            </label>
+          </div>
         } @else {
           <p class="muted small">{{ 'position.percentHelp' | translate }}</p>
         }
@@ -99,6 +109,8 @@ export class PositionDialog {
   protected readonly name = signal('');
   protected readonly rule = signal<SavingsRule>('FIXED');
   protected readonly amount = signal(0);
+  protected readonly timesPerYear = signal(12);
+  protected readonly intervals = [12, 4, 2, 1];
   protected readonly limited = signal(false);
   protected readonly limitKind = signal<Exclude<LimitKind, 'NONE'>>('CHF');
   protected readonly limitValue = signal(0);
@@ -125,6 +137,7 @@ export class PositionDialog {
     this.name.set(p.name);
     this.rule.set(p.rule);
     this.amount.set(p.amount);
+    this.timesPerYear.set(p.timesPerYear);
     this.limited.set(p.limitKind !== 'NONE');
     this.limitKind.set(p.limitKind === 'MONTHS' ? 'MONTHS' : 'CHF');
     this.limitValue.set(p.limitValue);
@@ -140,6 +153,7 @@ export class PositionDialog {
       name: this.name().trim(),
       rule: this.rule(),
       amount: this.rule() === 'PERCENT' ? 0 : Number(this.amount()) || 0,
+      timesPerYear: this.timesPerYear(),
       sharePercent: old?.rule === 'PERCENT' && this.rule() === 'PERCENT' ? old.sharePercent : 0,
       limitKind: this.limited() ? this.limitKind() : 'NONE',
       limitValue: this.limited() ? Number(this.limitValue()) || 0 : 0,

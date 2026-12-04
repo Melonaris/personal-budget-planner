@@ -534,10 +534,20 @@
     "limited": "Limitiert",
     "limitedPill": "Limitiert",
     "percentHelp": "Den Anteil legst du danach in der Liste fest, sobald es mindestens zwei Prozentanteile gibt.",
-    "upTo": "bis zu {{amount}}",
+    "upTo": "Ziel {{amount}}",
     "perMonth": "{{amount}} / Mt.",
     "nameMissing": "Bitte einen Namen eingeben.",
     "nameTaken": "Diesen Namen gibt es schon.",
-    "limitMissing": "Bitte eine Limite grösser als 0 eingeben."
+    "limitMissing": "Bitte eine Limite grösser als 0 eingeben.",
+    "amount": "Betrag (CHF)",
+    "interval": "Wie oft",
+    "interval12": "monatlich",
+    "interval4": "vierteljährlich",
+    "interval2": "halbjährlich",
+    "interval1": "jährlich",
+    "every12": "{{amount}} / Mt.",
+    "every4": "{{amount}} / Quartal",
+    "every2": "{{amount}} / Halbjahr",
+    "every1": "{{amount}} / Jahr"
   }
 }

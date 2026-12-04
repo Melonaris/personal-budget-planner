@@ -126,15 +126,26 @@ public final class Model {
     }
 
     /**
-     * One savings position. rule FIXED: up to monthlyAmount per month, served first. PERCENT: share of the rest.
+     * One savings position. rule FIXED: up to the amount per month (amount per payment x times per year / 12), served first. PERCENT: share of the rest.
      * Limit: limitAmount (CHF) or limitMonths x (essential costs + pillar 3a); balance = what is saved so far.
      * Once balance has reached the limit the entry is full and gets nothing (it may pass the limit in the month it crosses it).
      */
     public record SavingsTarget(String name, BigDecimal share, boolean emergencyFund, Rule rule,
-                                BigDecimal monthlyAmount, BigDecimal limitAmount, Integer limitMonths,
+                                BigDecimal amount, int timesPerYear, BigDecimal limitAmount, Integer limitMonths,
                                 BigDecimal balance) {
         public SavingsTarget(String name, BigDecimal share, boolean emergencyFund) {
-            this(name, share, emergencyFund, Rule.PERCENT, BigDecimal.ZERO, null, null, BigDecimal.ZERO);
+            this(name, share, emergencyFund, Rule.PERCENT, BigDecimal.ZERO, 12, null, null, BigDecimal.ZERO);
+        }
+
+        /** Amount per month as a monthly payment: amount x times per year / 12. */
+        public SavingsTarget(String name, BigDecimal share, boolean emergencyFund, Rule rule, BigDecimal monthlyAmount,
+                             BigDecimal limitAmount, Integer limitMonths, BigDecimal balance) {
+            this(name, share, emergencyFund, rule, monthlyAmount, 12, limitAmount, limitMonths, balance);
+        }
+
+        /** What the position takes per month: amount x times per year / 12. */
+        public BigDecimal monthly() {
+            return amount.multiply(BigDecimal.valueOf(timesPerYear)).divide(BigDecimal.valueOf(12), 12, java.math.RoundingMode.HALF_EVEN);
         }
     }
 

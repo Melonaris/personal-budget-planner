@@ -21,8 +21,10 @@ export type LimitKind = 'NONE' | 'CHF' | 'MONTHS';
 export interface PositionState {
   name: string;
   rule: SavingsRule;
-  /** CHF per month (primary and fixed positions) */
+  /** CHF per payment (Fixbetrag and Betragsziel) */
   amount: number;
+  /** payments per year: 12 monthly, 4 quarterly, 2 half-yearly, 1 yearly */
+  timesPerYear: number;
   /** share in percent (percent positions); filled in the list, not in the add window */
   sharePercent: number;
   limitKind: LimitKind;

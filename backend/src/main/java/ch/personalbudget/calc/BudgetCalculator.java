@@ -156,7 +156,7 @@ public final class BudgetCalculator {
         BigDecimal primaryPaid = pillar3aLegacy;
         for (SavingsTarget t : plan.targets()) {
             if (t.rule() == Rule.PRIMARY) {
-                pillar3a = pillar3a.add(t.monthlyAmount());
+                pillar3a = pillar3a.add(t.monthly());
             }
         }
         Map<String, BigDecimal> primaryAmounts = new LinkedHashMap<>();
@@ -164,7 +164,7 @@ public final class BudgetCalculator {
             if (t.rule() == Rule.PRIMARY) {
                 BigDecimal limit = limitOf(t, essential, pillar3a);
                 boolean full = limit != null && t.balance().compareTo(limit) >= 0;
-                BigDecimal paid = full ? BigDecimal.ZERO : t.monthlyAmount();
+                BigDecimal paid = full ? BigDecimal.ZERO : t.monthly();
                 primaryAmounts.put(t.name(), paid);
                 primaryPaid = primaryPaid.add(paid);
             }
@@ -187,7 +187,7 @@ public final class BudgetCalculator {
             BigDecimal limit = limitOf(t, essential, pillar3a);
             boolean full = t.emergencyFund() ? reached : limit != null && t.balance().compareTo(limit) >= 0;
             BigDecimal room = full ? BigDecimal.ZERO : null;
-            entries.add(t.rule() == Rule.FIXED ? SavingsAllocator.Entry.fixed(t.name(), t.monthlyAmount(), room)
+            entries.add(t.rule() == Rule.FIXED ? SavingsAllocator.Entry.fixed(t.name(), t.monthly(), room)
                     : SavingsAllocator.Entry.percent(t.name(), t.share(), room));
         }
         SavingsAllocator.Allocation split = SavingsAllocator.allocate(remaining, entries);

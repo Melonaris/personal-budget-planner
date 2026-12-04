@@ -50,7 +50,7 @@ import { toBody } from './tax-dialog';
                       <span>%</span>
                     </span>
                   } @else {
-                    <span class="num amt">{{ (r === 'FIXED' ? 'position.upTo' : 'position.perMonth') | translate: { amount: e.p.amount } }}</span>
+                    <span class="num amt">{{ 'position.every' + e.p.timesPerYear | translate: { amount: e.p.amount } }}</span>
                   }
                   <button type="button" class="icon" (click)="remove(e.i)" [attr.aria-label]="'common.delete' | translate">×</button>
                 </div>
@@ -174,7 +174,8 @@ export class SavingsDialog implements OnInit {
       name: p.name.trim(),
       kind: p.rule,
       share: p.rule === 'PERCENT' ? (single ? 1 : round6((Number(p.sharePercent) || 0) / 100)) : 0,
-      monthlyAmount: p.rule === 'PERCENT' ? 0 : Number(p.amount) || 0,
+      amount: p.rule === 'PERCENT' ? 0 : Number(p.amount) || 0,
+      timesPerYear: p.timesPerYear,
       limitAmount: p.limitKind === 'CHF' ? Number(p.limitValue) || 0 : null,
       limitMonths: p.limitKind === 'MONTHS' ? Math.round(Number(p.limitValue) || 0) : null,
       startBalance: p.startBalance,
@@ -199,7 +200,8 @@ function toState(t: Target): PositionState {
   return {
     name: t.name,
     rule: t.kind,
-    amount: t.monthlyAmount,
+    amount: t.amount,
+    timesPerYear: t.timesPerYear,
     sharePercent: Math.round(t.share * 10000) / 100,
     limitKind: t.limitAmount !== null ? 'CHF' : t.limitMonths !== null ? 'MONTHS' : 'NONE',
     limitValue: t.limitAmount ?? t.limitMonths ?? 0,

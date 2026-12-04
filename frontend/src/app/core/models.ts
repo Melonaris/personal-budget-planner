@@ -84,7 +84,9 @@ export interface Target {
   sortOrder: number;
   accountId: number | null;
   kind: 'PRIMARY' | 'FIXED' | 'PERCENT';
-  monthlyAmount: number;
+  amount: number;
+  /** how often the amount is paid: 12 monthly, 4 quarterly, 2 half-yearly, 1 yearly */
+  timesPerYear: number;
   limitAmount: number | null;
   limitMonths: number | null;
   startBalance: number | null;
@@ -96,7 +98,8 @@ export interface TargetBody {
   emergencyFund: boolean;
   accountId: number | null;
   kind: 'PRIMARY' | 'FIXED' | 'PERCENT';
-  monthlyAmount: number;
+  amount: number;
+  timesPerYear: number;
   limitAmount: number | null;
   limitMonths: number | null;
   startBalance: number | null;
