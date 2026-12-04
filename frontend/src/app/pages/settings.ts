@@ -229,7 +229,11 @@ export class SettingsPage {
     if (!cur) { return; }
     const exact = cur.years.find((y) => y.year === this.year());
     const base: YearSettings | undefined = exact ?? [...cur.years].sort((a, b) => b.year - a.year)[0];
-    if (!base) { return; }
+    if (!base) {
+      // a new employer has no settings yet: show the defaults, never the values of the employer shown before
+      this.form.reset();
+      return;
+    }
     this.form.setValue({
       baseGrossMonthly: base.baseGrossMonthly, hasThirteenthSalary: base.hasThirteenthSalary,
       paymentsPerYear: base.paymentsPerYear, ahvPercent: round4(base.ahvRate * 100),
