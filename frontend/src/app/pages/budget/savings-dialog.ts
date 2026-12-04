@@ -1,5 +1,5 @@
 import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { ReactiveFormsModule } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService, errorCode } from '../../core/api.service';
@@ -34,7 +34,7 @@ interface PositionState {
   imports: [Modal, ReactiveFormsModule, TranslatePipe],
   template: `
     <app-modal [title]="'savingsDialog.title' | translate" (closed)="closed.emit()">
-      <form class="stack" [formGroup]="form" (ngSubmit)="save()">
+      <form class="stack" (ngSubmit)="save()">
         @if (removedName()) {
           <div class="banner warn" role="status">{{ 'savingsDialog.removed' | translate: { name: removedName() } }}</div>
         }
@@ -96,10 +96,6 @@ interface PositionState {
                 </select>
               </label>
             </div>
-            @if (p.rule !== 'PRIMARY') {
-              <label class="switch"><input type="checkbox" [checked]="p.emergencyFund"
-                     (change)="set($index, 'emergencyFund', $any($event.target).checked)" />{{ 'scenario.emergencyFund' | translate }}</label>
-            }
           </fieldset>
         }
 
@@ -112,24 +108,9 @@ interface PositionState {
         </div>
         @if (!check().ok) { <div class="banner error" role="alert">{{ 'savingsDialog.notHundred' | translate }}</div> }
 
-        @if (hasEmergency()) {
-          <h3>{{ 'savingsDialog.emergencyTitle' | translate }}</h3>
-          <div class="form-grid">
-            <label>
-              {{ 'scenario.emergencyMonths' | translate }}
-              <input type="number" min="0" max="120" formControlName="emergencyMonths" />
-            </label>
-            <label>
-              {{ 'scenario.emergencyBalance' | translate }}
-              <input type="number" min="0" step="10" formControlName="emergencyBalance" />
-              @if (emergencyFromLedger()) { <span class="muted small">{{ 'scenario.balanceFromLedger' | translate }}</span> }
-            </label>
-          </div>
-        }
-
         @if (error()) { <div class="banner error" role="alert">{{ error() }}</div> }
         <div class="row">
-          <button type="submit" [disabled]="form.invalid || busy() || !check().ok || !namesOk()">{{ 'common.save' | translate }}</button>
+          <button type="submit" [disabled]="busy() || !check().ok || !namesOk()">{{ 'common.save' | translate }}</button>
         </div>
       </form>
     </app-modal>
@@ -158,36 +139,35 @@ export class SavingsDialog implements OnInit {
   protected readonly error = signal<string | null>(null);
 
   protected readonly check = computed(() => percentCheck(this.positions()));
-  protected readonly hasEmergency = computed(() => this.positions().some((p) => p.emergencyFund));
+  /** The emergency fund is the first non-primary position whose limit is given in months of costs. */
+  private readonly emergencyIndex = computed(() =>
+    this.positions().findIndex((p) => p.rule !== 'PRIMARY' && p.limitKind === 'MONTHS'));
   protected readonly namesOk = computed(() => {
     const names = this.positions().map((p) => p.name.trim().toLowerCase());
     return names.every((n) => n !== '') && new Set(names).size === names.length;
   });
 
-  protected readonly form = inject(FormBuilder).group({
-    emergencyMonths: [6, [Validators.required, Validators.min(0), Validators.max(120)]],
-    emergencyBalance: [0, [Validators.required, Validators.min(0)]],
-  });
 
   async ngOnInit(): Promise<void> {
     const s = this.scenario();
-    this.form.patchValue({ emergencyMonths: s.emergencyMonths, emergencyBalance: s.emergencyBalance });
-    if (this.emergencyFromLedger()) {
-      this.form.controls.emergencyBalance.disable();
-    }
     const removed = this.removeName();
     this.removedName.set(removed);
-    this.positions.set(this.savedTargets().filter((t) => t.name !== removed).map(toState));
+    this.positions.set(this.savedTargets().filter((t) => t.name !== removed).map((t) => {
+      const state = toState(t);
+      // the emergency fund: its limit is the scenario's months of costs, its start balance the tracked balance
+      if (t.emergencyFund) {
+        state.limitKind = 'MONTHS';
+        state.limitValue = s.emergencyMonths;
+        state.startBalance = this.emergencyFromLedger() ? state.startBalance : s.emergencyBalance;
+      }
+      return state;
+    }));
     this.accounts.set(await firstValueFrom(this.api.accounts()));
   }
 
   protected set<K extends keyof PositionState>(index: number, key: K, value: PositionState[K]): void {
     this.positions.update((list) => list.map((p, i) => {
-      if (i !== index) {
-        // only one emergency fund
-        return key === 'emergencyFund' && value === true ? { ...p, emergencyFund: false } : p;
-      }
-      return { ...p, [key]: value };
+      return i === index ? { ...p, [key]: value } : p;
     }));
   }
 
@@ -203,16 +183,16 @@ export class SavingsDialog implements OnInit {
   }
 
   async save(): Promise<void> {
-    const v = this.form.getRawValue();
     const s = this.scenario();
-    const hasEmergency = this.hasEmergency();
+    const emergency = this.emergencyIndex();
     const single = this.check().count === 1;
     const body: ScenarioBody = {
       ...toBody(s),
-      emergencyMonths: hasEmergency ? (v.emergencyMonths ?? 6) : s.emergencyMonths,
-      emergencyBalance: hasEmergency ? (v.emergencyBalance ?? s.emergencyBalance) : s.emergencyBalance,
+      emergencyMonths: emergency >= 0 ? Math.round(Number(this.positions()[emergency].limitValue) || 0) : s.emergencyMonths,
+      emergencyBalance: emergency >= 0 && !this.emergencyFromLedger()
+        ? this.positions()[emergency].startBalance ?? s.emergencyBalance : s.emergencyBalance,
     };
-    const targets: TargetBody[] = this.positions().map((p) => ({
+    const targets: TargetBody[] = this.positions().map((p, i) => ({
       name: p.name.trim(),
       kind: p.rule,
       share: p.rule === 'PERCENT' ? (single ? 1 : round6((Number(p.sharePercent) || 0) / 100)) : 0,
@@ -220,7 +200,7 @@ export class SavingsDialog implements OnInit {
       limitAmount: p.limitKind === 'CHF' ? Number(p.limitValue) || 0 : null,
       limitMonths: p.limitKind === 'MONTHS' ? Math.round(Number(p.limitValue) || 0) : null,
       startBalance: p.startBalance,
-      emergencyFund: p.rule !== 'PRIMARY' && p.emergencyFund,
+      emergencyFund: i === emergency,
       accountId: p.accountId,
     }));
     this.busy.set(true);
