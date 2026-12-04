@@ -389,14 +389,14 @@ class LedgerApiTest {
     void theProjectionStopsFillingTheEmergencyFundOnceItIsFull() throws Exception {
         MockHttpSession s = login();
         long base = baseId(s);
-        // opening just below the target: it fills in the first month and stays flat afterwards
+        // opening just below the target: the limit caps the first month at the target, then it stays flat
         double target = ((Number) JsonPath.read(json(s, "/api/scenarios/" + base + "/calculation"),
                 "$.result.emergencyTarget")).doubleValue();
         open(s, "{\"Notfallkonto\":" + (target - 10) + "}");
         clock.setDate("2026-03-10");
         List<Number> emergency = JsonPath.read(json(s, "/api/scenarios/" + base + "/savings-chart?horizon=THIS_YEAR"),
                 "$.projection[*].balances.Notfallkonto");
-        assertThat(emergency.get(0).doubleValue()).isGreaterThan(target);
+        assertThat(emergency.get(0).doubleValue()).isCloseTo(target, within(0.02));
         assertThat(emergency.get(5).doubleValue()).isEqualTo(emergency.get(0).doubleValue());
     }
 

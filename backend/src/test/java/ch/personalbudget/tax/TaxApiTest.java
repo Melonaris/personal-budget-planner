@@ -71,9 +71,9 @@ class TaxApiTest {
     @Test
     void theBirthdayIsSavedAndCanBeCleared() throws Exception {
         MockHttpSession s = login();
-        saveBirthday(s, "{\"birthday\":\"1999-05-05\"}");
+        saveBirthday(s, "{\"birthday\":\"1999-05-05\",\"splitItems\":false}");
         mvc.perform(get("/api/settings").session(s)).andExpect(jsonPath("$.birthday").value("1999-05-05"));
-        saveBirthday(s, "{\"birthday\":null}");
+        saveBirthday(s, "{\"birthday\":null,\"splitItems\":false}");
         mvc.perform(get("/api/settings").session(s)).andExpect(jsonPath("$.birthday").doesNotExist());
     }
 
@@ -111,11 +111,11 @@ class TaxApiTest {
     void theStatusShowsOkOrAnEstimateWhenTheProfileChanges() throws Exception {
         MockHttpSession s = login();
         long id = baseId(s);
-        saveBirthday(s, "{\"birthday\":null}");
+        saveBirthday(s, "{\"birthday\":null,\"splitItems\":false}");
         mvc.perform(get("/api/scenarios/" + id + "/tax-status").session(s)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.state").value("OK"));
         // a birthday changes the profile: the demo table of 2026 now serves as an estimate
-        saveBirthday(s, "{\"birthday\":\"1999-05-05\"}");
+        saveBirthday(s, "{\"birthday\":\"1999-05-05\",\"splitItems\":false}");
         try {
             mvc.perform(get("/api/scenarios/" + id + "/tax-status").session(s))
                     .andExpect(jsonPath("$.state").value("ESTIMATE"))
@@ -127,7 +127,7 @@ class TaxApiTest {
             mvc.perform(post("/api/scenarios/" + id + "/tax-status/retry").session(s).with(csrf()))
                     .andExpect(status().isAccepted());
         } finally {
-            saveBirthday(s, "{\"birthday\":null}");
+            saveBirthday(s, "{\"birthday\":null,\"splitItems\":false}");
         }
     }
 

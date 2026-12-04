@@ -11,6 +11,7 @@ import ch.personalbudget.calc.Model.TaxLookup;
 import ch.personalbudget.calc.Model.TaxTable;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -152,27 +153,20 @@ public final class BudgetCalculator {
         BigDecimal emergencyTarget = bd(plan.emergencyMonths()).multiply(essential.add(pillar3a));
         boolean reached = plan.emergencyBalance().compareTo(emergencyTarget) >= 0;
 
-        Map<String, BigDecimal> allocations = new LinkedHashMap<>();
-        BigDecimal activeShare = BigDecimal.ZERO;
+        // the emergency fund is limited by its target: once the balance reaches it, it gets nothing and the
+        // rest goes to the other entries (see SavingsAllocator)
+        List<SavingsAllocator.Entry> entries = new ArrayList<>();
         for (SavingsTarget t : plan.targets()) {
-            if (!(reached && t.emergencyFund())) {
-                activeShare = activeShare.add(t.share());
-            }
+            BigDecimal room = t.emergencyFund() ? emergencyTarget.subtract(plan.emergencyBalance()).max(BigDecimal.ZERO) : null;
+            entries.add(SavingsAllocator.Entry.percent(t.name(), t.share(), room));
         }
-        BigDecimal allocated = BigDecimal.ZERO;
+        SavingsAllocator.Allocation split = SavingsAllocator.allocate(remaining, entries);
+        Map<String, BigDecimal> allocations = split.amounts();
+        BigDecimal allocated = remaining.subtract(split.unallocated());
         BigDecimal emergencyContribution = BigDecimal.ZERO;
         for (SavingsTarget t : plan.targets()) {
-            BigDecimal amount;
-            if (reached && t.emergencyFund() || activeShare.signum() == 0) {
-                amount = BigDecimal.ZERO;
-            } else {
-                // when the emergency fund is full, its share is spread over the others in proportion
-                amount = remaining.multiply(div(t.share(), activeShare));
-            }
-            allocations.put(t.name(), amount);
-            allocated = allocated.add(amount);
             if (t.emergencyFund()) {
-                emergencyContribution = emergencyContribution.add(amount);
+                emergencyContribution = emergencyContribution.add(allocations.get(t.name()));
             }
         }
 
