@@ -126,17 +126,23 @@ public final class Model {
     }
 
     /**
-     * One secondary savings entry. kind FIXED: up to monthlyAmount per month, served first. PERCENT: share of the rest.
+     * One savings position. rule FIXED: up to monthlyAmount per month, served first. PERCENT: share of the rest.
      * Limit: limitAmount (CHF) or limitMonths x (essential costs + pillar 3a); balance = what is saved so far.
      * Once balance has reached the limit the entry is full and gets nothing (it may pass the limit in the month it crosses it).
      */
-    public record SavingsTarget(String name, BigDecimal share, boolean emergencyFund, boolean fixed,
+    public record SavingsTarget(String name, BigDecimal share, boolean emergencyFund, Rule rule,
                                 BigDecimal monthlyAmount, BigDecimal limitAmount, Integer limitMonths,
                                 BigDecimal balance) {
         public SavingsTarget(String name, BigDecimal share, boolean emergencyFund) {
-            this(name, share, emergencyFund, false, BigDecimal.ZERO, null, null, BigDecimal.ZERO);
+            this(name, share, emergencyFund, Rule.PERCENT, BigDecimal.ZERO, null, null, BigDecimal.ZERO);
         }
     }
+
+    /**
+     * PRIMARY: must-save positions (e.g. Säule 3a), paid in full before anything else, whatever the income.
+     * FIXED / PERCENT: secondary positions that share what is left (fixed amounts first, then percentages).
+     */
+    public enum Rule { PRIMARY, FIXED, PERCENT }
 
     /** Shares of all targets must add up to 1 (100 %). */
     public record SavingsPlan(BigDecimal pillar3aYearly, int emergencyMonths, BigDecimal emergencyBalance,

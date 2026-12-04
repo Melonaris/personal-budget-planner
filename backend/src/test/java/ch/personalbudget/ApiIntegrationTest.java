@@ -170,7 +170,7 @@ class ApiIntegrationTest {
         long copy = copyScenario(s, "Mit Umzug");
         String detail = mvc.perform(get("/api/scenarios/" + copy).session(s)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.groups.length()").value(4))
-                .andExpect(jsonPath("$.savingsTargets.length()").value(3))
+                .andExpect(jsonPath("$.savingsTargets.length()").value(4))
                 .andReturn().getResponse().getContentAsString();
         Matcher rent = Pattern.compile("\"id\":(\\d+),\"groupId\":\\d+,\"name\":\"Miete\"").matcher(detail);
         rent.find();

@@ -210,9 +210,10 @@ public class LedgerService {
             }
             boolean caughtUp = today.isAfter(end);
             for (TargetRow t : targets) {
-                repo.insertMonthly(userId, t.name(), end, money(calc.result().allocations().get(t.name())), caughtUp);
+                BigDecimal amount = calc.result().allocations().containsKey(t.name())
+                        ? calc.result().allocations().get(t.name()) : calc.result().primaryAmounts().get(t.name());
+                repo.insertMonthly(userId, t.name(), end, money(amount), caughtUp);
             }
-            repo.insertMonthly(userId, PILLAR_3A, end, money(calc.result().pillar3aMonthly()), caughtUp);
         }
         return Optional.empty();
     }
@@ -291,11 +292,9 @@ public class LedgerService {
         return scenarios.findBase(userId).map(b -> scenarios.targets(b.id())).orElse(List.of());
     }
 
-    /** Funds of the base budget: its savings targets, then the pillar 3a. */
+    /** Funds of the base budget: its savings positions (primary ones first). */
     private static List<String> currentFunds(List<TargetRow> baseTargets) {
-        List<String> names = new ArrayList<>(baseTargets.stream().map(TargetRow::name).toList());
-        names.add(PILLAR_3A);
-        return names;
+        return new ArrayList<>(baseTargets.stream().map(TargetRow::name).toList());
     }
 
     private LocalDate today() {

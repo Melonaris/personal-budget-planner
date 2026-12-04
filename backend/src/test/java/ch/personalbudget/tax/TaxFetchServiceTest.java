@@ -417,11 +417,17 @@ class TaxFetchServiceTest {
     @Test
     void wealthIsTheLedgerOnThe31stOfDecemberWithoutThePillar3a() {
         long u = people.insertUser("wealth-user", "x");
+        // Säule 3a is a primary position of the base budget: primary money never counts as wealth
+        long sc = scenarios.insert(u, true, new ch.personalbudget.data.Rows.ScenarioSettings("Monatsbudget", null, 2026,
+                null, "LEDIG", "KONFESSIONSLOS", 0, null, null, new BigDecimal("0.03"), BigDecimal.TWO,
+                BigDecimal.valueOf(5), new BigDecimal("0.2"), BigDecimal.ZERO, 6, BigDecimal.ZERO));
+        scenarios.insertTarget(sc, new ch.personalbudget.data.Rows.TargetRow(0, sc, "Säule 3a", BigDecimal.ZERO, false, -1,
+                null, "PRIMARY", BigDecimal.valueOf(105), null, null, null), -1);
         var ledger = new ch.personalbudget.data.LedgerRepo(jdbc);
         ledger.insert(u, "Notfallkonto", "OPENING", LocalDate.of(2025, 12, 31), BigDecimal.valueOf(10000), null, false);
         ledger.insert(u, "Anlage Fonds", "OPENING", LocalDate.of(2025, 12, 31), BigDecimal.valueOf(20000), null, false);
         ledger.insert(u, "Sparkonto", "OPENING", LocalDate.of(2025, 12, 31), BigDecimal.valueOf(3000), null, false);
-        ledger.insert(u, CalculationService.PILLAR_3A, "OPENING", LocalDate.of(2025, 12, 31), BigDecimal.valueOf(5000), null, false);
+        ledger.insert(u, "Säule 3a", "OPENING", LocalDate.of(2025, 12, 31), BigDecimal.valueOf(5000), null, false);
         ledger.insert(u, "Sparkonto", "MONTHLY", LocalDate.of(2026, 1, 31), BigDecimal.valueOf(999), null, false);
 
         var w = wealth.wealth(u, 2026, BigDecimal.valueOf(777));

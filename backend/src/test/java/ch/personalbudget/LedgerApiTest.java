@@ -163,7 +163,7 @@ class LedgerApiTest {
         String ledger = json(s, "/api/ledger");
         assertThat((Boolean) JsonPath.read(ledger, "$.state.started")).isFalse();
         List<String> names = JsonPath.read(ledger, "$.state.funds[*].name");
-        assertThat(names).containsExactly("Notfallkonto", "Anlage Fonds", "Sparkonto", "PILLAR3A");
+        assertThat(names).containsExactly("Säule 3a", "Notfallkonto", "Anlage Fonds", "Sparkonto");
         mvc.perform(post("/api/ledger/entries").session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content(entry("Sparkonto", "DEPOSIT", "2026-01-10", "10")))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.detail").value("LEDGER_NOT_STARTED"));
@@ -206,7 +206,7 @@ class LedgerApiTest {
         clock.setDate("2026-01-31");
         assertThat(count(s, "@.kind=='MONTHLY'")).isEqualTo(4);  // 3 targets + 3a
         assertThat(balance(s, "Sparkonto")).isCloseTo(allocation(s, base, "Sparkonto"), within(0.01));
-        assertThat(balance(s, "PILLAR3A")).isCloseTo(105.0, within(0.01));
+        assertThat(balance(s, "Säule 3a")).isCloseTo(105.0, within(0.01));
         // booked on the day itself: not a catch-up
         assertThat(count(s, "@.kind=='MONTHLY' && @.caughtUp==true")).isZero();
     }

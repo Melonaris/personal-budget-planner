@@ -8,6 +8,7 @@ import ch.personalbudget.calc.Model.Interval;
 import ch.personalbudget.calc.Model.Item;
 import ch.personalbudget.calc.Model.Params;
 import ch.personalbudget.calc.Model.Salary;
+import ch.personalbudget.calc.Model.Rule;
 import ch.personalbudget.calc.Model.SavingsPlan;
 import ch.personalbudget.calc.Model.SavingsTarget;
 import ch.personalbudget.calc.Model.TaxRow;
@@ -114,7 +115,7 @@ public class CalculationService {
         List<SavingsTarget> targets = targetRows.stream()
                 .map(t -> toTarget(t, ledger.balance(s.userId(), t.name()).orElse(orZero(t.startBalance())))).toList();
         EmergencyBalance emergency = emergencyBalance(s, targetRows);
-        SavingsPlan plan = new SavingsPlan(s.pillar3aYearly(), s.emergencyMonths(), emergency.amount(), targets);
+        SavingsPlan plan = new SavingsPlan(BigDecimal.ZERO, s.emergencyMonths(), emergency.amount(), targets);
 
         BudgetCalculator.Result r = BudgetCalculator.calculate(salary, in.table(), in.groups(), params, plan);
 
@@ -147,7 +148,7 @@ public class CalculationService {
     }
 
     private static SavingsTarget toTarget(TargetRow t, BigDecimal balance) {
-        return new SavingsTarget(t.name(), t.share(), t.emergencyFund(), "FIXED".equals(t.kind()),
+        return new SavingsTarget(t.name(), t.share(), t.emergencyFund(), Rule.valueOf(t.kind()),
                 orZero(t.monthlyAmount()), t.limitAmount(), t.limitMonths(), balance);
     }
 
@@ -181,7 +182,6 @@ public class CalculationService {
         if (emergencyName != null && ledger.balance(userId, emergencyName).isEmpty()) {
             balance.put(emergencyName, s.emergencyBalance());
         }
-        balance.put(PILLAR_3A, ledger.balance(userId, PILLAR_3A).orElse(BigDecimal.ZERO));
         Map<String, BigDecimal> start = new LinkedHashMap<>();
         balance.forEach((k, v) -> start.put(k, Money.round(v, 2)));
 
@@ -196,10 +196,10 @@ public class CalculationService {
             final Map<String, BigDecimal> now = balance;
             List<SavingsTarget> targets = targetRows.stream().map(t -> toTarget(t, now.get(t.name()))).toList();
             BudgetCalculator.Result r = BudgetCalculator.calculate(salary, in.table(), groups, params,
-                    new SavingsPlan(s.pillar3aYearly(), s.emergencyMonths(), emergency, targets));
+                    new SavingsPlan(BigDecimal.ZERO, s.emergencyMonths(), emergency, targets));
             target = r.emergencyTarget();
             r.allocations().forEach((name, amount) -> balance.merge(name, amount, BigDecimal::add));
-            balance.merge(PILLAR_3A, r.pillar3aMonthly(), BigDecimal::add);
+            r.primaryAmounts().forEach((name, amount) -> balance.merge(name, amount, BigDecimal::add));
             Map<String, BigDecimal> step = new LinkedHashMap<>();
             balance.forEach((k, v) -> step.put(k, Money.round(v, 2)));
             steps.add(step);
