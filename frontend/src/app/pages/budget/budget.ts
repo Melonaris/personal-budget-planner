@@ -218,11 +218,6 @@ export class BudgetPage {
     this.detailName.set(name);
   }
 
-  protected removeSavings(name: string): void {
-    this.removeName.set(name);
-    this.savingsOpen.set(true);
-  }
-
   // ---- required gross ----
 
   protected async computeRequired(): Promise<void> {
