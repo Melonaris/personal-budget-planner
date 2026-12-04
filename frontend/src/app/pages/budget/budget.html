@@ -87,7 +87,7 @@
               <tr class="total"><th scope="row">{{ 'calc.disposable' | translate }}</th><td>@if (full) { {{ r.disposable | chf }} } @else { <ng-container *ngTemplateOutlet="pending" /> }</td></tr>
               @for (gv of detail()!.groups; track gv.group.id) {
                 @if (gv.group.active && !gv.group.hidden) {
-                  <tr class="sub"><th scope="row">@if (gv.group.name === 'Darlehen') { <a routerLink="/kredite">{{ gv.group.name }}</a> } @else { {{ gv.group.name }} }</th><td>
+                  <tr class="sub"><th scope="row">@if (gv.group.name === 'Kredite') { <a routerLink="/kredite">{{ gv.group.name }}</a> } @else { {{ gv.group.name }} }</th><td>
                     @if (gv.group.kind !== 'SAVINGS') { −{{ r.groupTotals[gv.group.name] | chf }} }
                     @else if (full) { −{{ savingsTotal() | chf }} }
                     @else { <ng-container *ngTemplateOutlet="pending" /> }

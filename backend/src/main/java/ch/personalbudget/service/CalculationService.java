@@ -53,7 +53,7 @@ public class CalculationService {
     public static final String TAX_ESTIMATED = "TAX_ESTIMATED";
 
     /** Name of the automatic cost group that holds the credit payments. */
-    public static final String CREDIT_GROUP = "Darlehen";
+    public static final String CREDIT_GROUP = "Kredite";
 
     /**
      * emergencyBalance is the balance the calculation used: the ledger balance of the emergency fund if the
@@ -263,7 +263,7 @@ public class CalculationService {
         if (items.isEmpty()) {
             return groups;
         }
-        String name = groups.stream().anyMatch(g -> g.name().equals(CREDIT_GROUP)) ? CREDIT_GROUP + " (Kredite)" : CREDIT_GROUP;
+        String name = groups.stream().anyMatch(g -> g.name().equals(CREDIT_GROUP)) ? CREDIT_GROUP + " (automatisch)" : CREDIT_GROUP;
         List<Group> all = new ArrayList<>(groups);
         all.add(new Group(name, true, items));
         return all;

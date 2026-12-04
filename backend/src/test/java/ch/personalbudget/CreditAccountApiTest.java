@@ -115,7 +115,7 @@ class CreditAccountApiTest {
         long credit = createCredit(s, sc, "Darlehen B", true, null);
         assertThat(costs(s, sc)).isCloseTo(before + 1000, within(0.01));
         mvc.perform(get("/api/scenarios/" + sc + "/calculation").session(s))
-                .andExpect(jsonPath("$.result.groupTotals.Darlehen").value(1000.00));
+                .andExpect(jsonPath("$.result.groupTotals.Kredite").value(1000.00));
 
         mvc.perform(put("/api/credits/" + credit).session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content(CREDIT.formatted("Darlehen B", false, null)))

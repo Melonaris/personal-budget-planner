@@ -8,7 +8,7 @@
     "compare": "Vergleich",
     "settings": "Einstellungen",
     "logout": "Abmelden",
-    "credits": "Darlehen",
+    "credits": "Kredite",
     "accounts": "Konten",
     "salary": "Lohn",
     "charts": "Diagramme",
@@ -143,7 +143,7 @@
     "surplus": "Überschuss",
     "ofDisposable": "vom Netto nach Steuern",
     "lowSavings": "Unter dem Ziel von {{threshold}}.",
-    "ofWhichCredits": "davon Darlehen"
+    "ofWhichCredits": "davon Kredite"
   },
   "warning": {
     "TAX_ABOVE_TABLE": "Das Einkommen liegt über der obersten Stufe der Steuertabelle. Es wird die letzte Stufe verwendet, die Steuern sind vermutlich zu tief.",
@@ -312,9 +312,9 @@
     "LAST_DEDUCTION": "Die letzten Abzüge lassen sich nicht löschen."
   },
   "credit": {
-    "title": "Darlehen",
-    "help": "Ein Darlehen zählt als eigene Kostenzeile «Darlehen» im Budget, solange es aktiv ist oder (bei automatischer Aktivierung) ab dem Monat des Rückzahlungsbeginns. Die Rate wird am letzten Tag des Monats bezahlt.",
-    "new": "Neues Darlehen",
+    "title": "Kredite",
+    "help": "Ein Kredit zählt in der eigenen Kostenzeile «Kredite» im Budget, solange er aktiv ist oder (bei automatischer Aktivierung) ab dem Monat des Rückzahlungsbeginns. Die Rate wird am letzten Tag des Monats bezahlt.",
+    "new": "Neuer Kredit",
     "edit": "Bearbeiten",
     "name": "Name",
     "rate": "Zins pro Jahr (%)",
@@ -324,7 +324,7 @@
     "runtimeUnit": "Einheit",
     "years": "Jahre",
     "months": "Monate",
-    "startHelp": "Zinsen laufen ab jedem Bezug (monatlich verzinst). Ab dem Rückzahlungsbeginn zahlst du jeden Monat die gleiche Rate, bis das Darlehen nach der Laufzeit abbezahlt ist.",
+    "startHelp": "Zinsen laufen ab jedem Bezug (monatlich verzinst). Ab dem Rückzahlungsbeginn zahlst du jeden Monat die gleiche Rate, bis der Kredit nach der Laufzeit abbezahlt ist.",
     "draws": "Bezüge",
     "drawsHelp": "Wann wurde wie viel ausbezahlt? Kein Bezug darf nach dem Rückzahlungsbeginn liegen.",
     "drawDate": "Datum des Bezugs",
@@ -340,14 +340,14 @@
     "balanceAtStart": "Schuld bei Rückzahlungsbeginn (mit Zinsen)",
     "totalInterest": "Zinsen insgesamt",
     "inBudget": "Im Budget",
-    "none": "In diesem Szenario gibt es noch kein Darlehen.",
+    "none": "In diesem Szenario gibt es noch keinen Kredit.",
     "status": {
       "counts": "Im Budget",
       "autoLater": "Startet automatisch ab {{start}}",
       "off": "Nicht im Budget"
     },
-    "confirmOff": "Darlehen «{{name}}» wirklich ausschalten? Die Rate zählt dann nicht mehr im Budget, und die automatische Aktivierung wird ebenfalls ausgeschaltet.",
-    "confirmDelete": "Darlehen «{{name}}» mit allen Bezügen löschen?"
+    "confirmOff": "Kredit «{{name}}» wirklich ausschalten? Die Rate zählt dann nicht mehr im Budget, und die automatische Aktivierung wird ebenfalls ausgeschaltet.",
+    "confirmDelete": "Kredit «{{name}}» mit allen Bezügen löschen?"
   },
   "account": {
     "title": "Konten",
@@ -356,9 +356,9 @@
     "edit": "Konto bearbeiten",
     "name": "Name",
     "bank": "Bank (optional)",
-    "none": "Noch kein Konto. Lege Konten an und ordne ihnen Positionen, Darlehen und Sparziele zu.",
+    "none": "Noch kein Konto. Lege Konten an und ordne ihnen Positionen, Kredite und Sparziele zu.",
     "transfers": "Überweisungen pro Monat",
-    "transfersHelp": "Das muss jeden Monat auf jedes Konto fliessen: zugeordnete Positionen, Darlehensraten und Sparanteile.",
+    "transfersHelp": "Das muss jeden Monat auf jedes Konto fliessen: zugeordnete Positionen, Kreditraten und Sparanteile.",
     "unassigned": "Ohne Konto",
     "pillar3a": "Säule 3a",
     "confirmDelete": "Konto «{{name}}» löschen? Zuordnungen werden nur aufgehoben."
@@ -415,9 +415,9 @@
       "NEXT_YEAR": "Ende nächstes Jahr",
       "FIVE_YEARS": "in 5 Jahren"
     },
-    "credit": "Darlehen",
+    "credit": "Kredit",
     "costs": "Kosten pro Gruppe (monatlich)",
-    "costsHelp": "Aus dem gewählten Szenario, pro Monat. Darlehen erscheinen als eigene Gruppe.",
+    "costsHelp": "Aus dem gewählten Szenario, pro Monat. Kredite erscheinen als eigene Gruppe.",
     "noCosts": "Keine Kosten im Szenario.",
     "group": "Gruppe",
     "savings": "Sparen im Zeitverlauf",
@@ -431,8 +431,8 @@
     "emergencyTarget": "Notgroschen-Ziel",
     "showTable": "Als Tabelle",
     "showChart": "Als Diagramm",
-    "creditCurve": "Darlehen: Restschuld",
-    "noCredits": "In diesem Szenario gibt es kein Darlehen.",
+    "creditCurve": "Kredit: Restschuld",
+    "noCredits": "In diesem Szenario gibt es keinen Kredit.",
     "balance": "Restschuld",
     "repaymentStart": "Rückzahlung",
     "creditHelp": "Die Schuld wächst bis zum Rückzahlungsbeginn mit den Zinsen und sinkt dann um die monatliche Rate ({{payment}}) auf 0."
