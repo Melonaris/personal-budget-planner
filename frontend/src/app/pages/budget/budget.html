@@ -84,7 +84,9 @@
           <h2 id="sav-h" class="row sav-title"><span class="grow">{{ 'savings.title' | translate }}</span><span class="num">{{ r.surplus | chf }}</span></h2>
           <table class="kv">
             <tbody>
-              <tr class="sub"><th scope="row">{{ 'savings.pillar3a' | translate }}</th><td>−{{ r.pillar3aMonthly | chf }}</td></tr>
+              @for (a of primaryRows(); track a[0]) {
+                <tr class="sub"><th scope="row">{{ a[0] }}</th><td>−{{ a[1] | chf }}</td></tr>
+              }
               <tr class="total"><th scope="row">{{ 'savings.toSplit' | translate }}</th><td>{{ r.remainingToSplit | chf }}</td></tr>
               @for (a of allocations(); track a[0]) {
                 <tr class="sub"><th scope="row">{{ a[0] }}</th><td>{{ a[1] | chf }}</td></tr>
@@ -155,8 +157,8 @@
           @if (gv.group.kind === 'SAVINGS') {
             <!-- primary: Säule 3a first, then own positions -->
             <ul class="items">
-              @if (result(); as r) {
-                <ng-container *ngTemplateOutlet="settingsRow; context: { name: ('savings.pillar3a' | translate), amount: r.pillar3aMonthly }" />
+              @for (a of primaryRows(); track a[0]) {
+                <ng-container *ngTemplateOutlet="settingsRow; context: { name: a[0], amount: a[1] }" />
               }
               @for (i of slotItems(gv, 'PRIMARY'); track i.id) {
                 <ng-container *ngTemplateOutlet="itemRow; context: { $implicit: i, gv: gv }" />
@@ -211,11 +213,12 @@
 <ng-template #settingsRow let-name="name" let-amount="amount">
   <li>
     <span class="count-spacer"></span>
-    <button type="button" class="item-main" (click)="scenarioOpen.set(true)">
+    <button type="button" class="item-main" (click)="savingsOpen.set(true)">
       <span class="name">{{ name }}</span>
       <span class="meta muted small">{{ 'savings.fromSettings' | translate }}</span>
     </button>
     <span class="num amount">{{ amount | chf }}</span>
+    <button type="button" class="icon" (click)="removeSavings(name)" [attr.aria-label]="'common.delete' | translate">×</button>
   </li>
 </ng-template>
 
@@ -265,8 +268,8 @@
 }
 @if (savingsOpen() && scenario()) {
   <app-savings-dialog [scenario]="scenario()!" [savedTargets]="detail()!.savingsTargets"
-                      [emergencyFromLedger]="calc()?.emergencyFromLedger ?? false"
-                      (saved)="refreshAfterChange()" (closed)="savingsOpen.set(false)" />
+                      [emergencyFromLedger]="calc()?.emergencyFromLedger ?? false" [removeName]="removeName()"
+                      (saved)="removeName.set(null); refreshAfterChange()" (closed)="savingsOpen.set(false); removeName.set(null)" />
 }
 @if (nameAction()) {
   <app-name-dialog [title]="nameDialogTitle() | translate" [label]="nameDialogLabel() | translate"
