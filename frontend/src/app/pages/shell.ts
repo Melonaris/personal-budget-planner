@@ -45,6 +45,7 @@ import { TaskService } from '../core/tasks';
     .brand { color: #fff; font-weight: 700; text-decoration: none; font-size: 1.1rem; }
     .desktop-nav { display: flex; gap: .1rem; min-width: 0; }
     .desktop-nav a { color: #fff; text-decoration: none; padding: .55rem .6rem; border-radius: 8px; white-space: nowrap; font-size: .95rem; min-height: var(--tap); display: inline-flex; align-items: center; }
+    .desktop-nav a:hover { background: rgba(255, 255, 255, .12); }
     .desktop-nav a.active { background: rgba(255, 255, 255, .2); font-weight: 600; }
     .top button { background: transparent; color: #fff; border-color: rgba(255, 255, 255, .7); }
     .top button:hover:not(:disabled) { background: rgba(255, 255, 255, .15); }
