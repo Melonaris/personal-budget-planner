@@ -49,6 +49,11 @@ public class PeopleRepo {
         return jdbc.sql("select id from app_user order by id").query(Long.class).list();
     }
 
+    /** Deletes a user with everything that belongs to the user (all tables cascade). */
+    public void deleteUser(String username) {
+        jdbc.sql("delete from app_user where username=:n").param("n", username).update();
+    }
+
     public long insertUser(String username, String passwordHash) {
         return jdbc.sql("insert into app_user (username, password_hash) values (:u,:p) returning id")
                 .param("u", username).param("p", passwordHash).query(Long.class).single();

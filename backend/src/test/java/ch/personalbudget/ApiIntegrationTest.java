@@ -117,6 +117,13 @@ class ApiIntegrationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.username").value("demo-leer")).andReturn();
         MockHttpSession empty = (MockHttpSession) emptyResult.getRequest().getSession(false);
         mvc.perform(get("/api/employers").session(empty)).andExpect(jsonPath("$.length()").value(0));
+        // whatever was entered there is gone at the next empty demo login
+        mvc.perform(post("/api/employers").session(empty).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"Test AG\"}")).andExpect(status().isCreated());
+        MvcResult again = mvc.perform(post("/api/auth/demo-login").with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"empty\":true}")).andExpect(status().isOk()).andReturn();
+        mvc.perform(get("/api/employers").session((MockHttpSession) again.getRequest().getSession(false)))
+                .andExpect(jsonPath("$.length()").value(0));
     }
 
     @Test

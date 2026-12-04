@@ -40,6 +40,8 @@ export class BudgetPage {
   protected readonly actionError = signal<string | null>(null);
 
   protected readonly itemDialog = signal<{ item: Item | null; groupId: number; savings: boolean } | null>(null);
+  /** Groups that are folded to their title and sum (all groups start expanded). */
+  protected readonly collapsedGroups = signal<ReadonlySet<number>>(new Set());
   protected readonly scenarioSection = signal<'work' | 'tax' | 'savings'>('work');
   protected readonly scenarioOpen = signal(false);
   protected readonly savingsOpen = signal(false);
@@ -213,6 +215,18 @@ export class BudgetPage {
   }
 
   // ---- savings positions ----
+
+  protected isCollapsed(groupId: number): boolean {
+    return this.collapsedGroups().has(groupId);
+  }
+
+  protected toggleCollapsed(groupId: number): void {
+    this.collapsedGroups.update((s) => {
+      const next = new Set(s);
+      if (!next.delete(groupId)) { next.add(groupId); }
+      return next;
+    });
+  }
 
   protected openScenario(): void {
     this.scenarioSection.set('work');

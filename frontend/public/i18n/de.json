@@ -75,7 +75,9 @@
     "menu": "Weitere Optionen",
     "countOn": "Wird im Budget gezählt – klicken, um die Gruppe nicht zu zählen",
     "countOff": "Wird nicht gezählt – klicken, um die Gruppe wieder zu zählen",
-    "confirmDelete": "Gruppe «{{name}}» mit allen Positionen löschen?"
+    "confirmDelete": "Gruppe «{{name}}» mit allen Positionen löschen?",
+    "collapse": "Einklappen",
+    "expand": "Ausklappen"
   },
   "item": {
     "new": "Neue Position",

@@ -97,6 +97,13 @@ public class DemoSeeder implements ApplicationRunner {
         item(other, "Abo", "60", 4, "FIXED", 1, false, 0);
     }
 
+    /** The empty demo user always starts empty: whatever was entered before is deleted and the user is created anew. */
+    @Transactional
+    public void resetEmptyUser() {
+        people.deleteUser(emptyUsername);
+        createEmptyUser();
+    }
+
     /** The second demo user: an empty budget like a real first start (only the Sparen group). */
     private void createEmptyUser() {
         long user = people.insertUser(emptyUsername, encoder.encode(emptyPassword));

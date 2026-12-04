@@ -6,6 +6,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import ch.personalbudget.seed.DemoSeeder;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -50,6 +52,7 @@ public class AuthController {
     private final String demoPassword;
     private final String emptyUsername;
     private final String emptyPassword;
+    private final ObjectProvider<DemoSeeder> demoSeeder;
 
     public AuthController(AuthenticationManager authenticationManager,
                           SecurityContextRepository securityContextRepository,
@@ -57,7 +60,8 @@ public class AuthController {
                           @Value("${app.demo.username:}") String demoUsername,
                           @Value("${app.demo.password:}") String demoPassword,
                           @Value("${app.demo.empty-username:}") String emptyUsername,
-                          @Value("${app.demo.empty-password:}") String emptyPassword) {
+                          @Value("${app.demo.empty-password:}") String emptyPassword,
+                          ObjectProvider<DemoSeeder> demoSeeder) {
         this.authenticationManager = authenticationManager;
         this.securityContextRepository = securityContextRepository;
         this.demoMode = demoMode;
@@ -65,6 +69,7 @@ public class AuthController {
         this.demoPassword = demoPassword;
         this.emptyUsername = emptyUsername;
         this.emptyPassword = emptyPassword;
+        this.demoSeeder = demoSeeder;
     }
 
     @GetMapping("/mode")
@@ -83,6 +88,9 @@ public class AuthController {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
         boolean empty = body != null && body.empty();
+        if (empty) {
+            demoSeeder.ifAvailable(DemoSeeder::resetEmptyUser); // the empty demo always starts empty
+        }
         return authenticate(empty ? emptyUsername : demoUsername, empty ? emptyPassword : demoPassword, request, response);
     }
 

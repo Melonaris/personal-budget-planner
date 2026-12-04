@@ -132,9 +132,16 @@
                     [attr.aria-label]="(gv.group.active ? 'group.countOn' : 'group.countOff') | translate">
               @if (gv.group.active) { <ng-container *ngTemplateOutlet="eyeIcon" /> } @else { <ng-container *ngTemplateOutlet="eyeOffIcon" /> }
             </button>
-            <h2 class="grow">{{ gv.group.name }}</h2>
+            <h2 class="grow">
+              <button type="button" class="group-title" [attr.aria-expanded]="!isCollapsed(gv.group.id)"
+                      [attr.title]="(isCollapsed(gv.group.id) ? 'group.expand' : 'group.collapse') | translate"
+                      (click)="toggleCollapsed(gv.group.id)">
+                <span class="chev" aria-hidden="true">{{ isCollapsed(gv.group.id) ? '▸' : '▾' }}</span>{{ gv.group.name }}
+              </button>
+            </h2>
             <span class="total num">{{ (gv.group.kind === 'SAVINGS' ? savingsTotal() : result()?.groupTotals?.[gv.group.name]) | chf }}</span>
           </header>
+          @if (!isCollapsed(gv.group.id)) {
           @if (gv.group.kind === 'SAVINGS') {
             <!-- primary: Säule 3a first, then own positions -->
             <ul class="items">
@@ -182,6 +189,7 @@
               }
             </div>
           </div>
+          }
         </article>
         }
       }
