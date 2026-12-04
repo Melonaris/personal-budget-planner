@@ -4,11 +4,9 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService, errorCode } from '../../core/api.service';
 import { ChfPipe } from '../../core/chf.pipe';
-import { Account, AccountKind, AccountTransfer, Scenario } from '../../core/models';
+import { Account, AccountTransfer, Scenario } from '../../core/models';
 import { pickScenario, rememberScenario } from '../../core/selected-scenario';
 import { Modal } from '../../ui/modal';
-
-const KINDS: AccountKind[] = ['SALARY', 'EXPENSES', 'SAVINGS', 'EMERGENCY', 'INVESTMENT'];
 
 /** Bank accounts, and what has to be transferred to each of them every month. */
 @Component({
@@ -26,7 +24,7 @@ const KINDS: AccountKind[] = ['SALARY', 'EXPENSES', 'SAVINGS', 'EMERGENCY', 'INV
         <div class="row account">
           <div class="grow">
             <strong>{{ a.name }}</strong>
-            <div class="muted small">{{ 'accountKind.' + a.kind | translate }}@if (a.bank) { · {{ a.bank }} }</div>
+            <div class="muted small">@if (a.bank) { {{ a.bank }} }</div>
           </div>
           <button type="button" class="secondary" (click)="open(a)">{{ 'account.edit' | translate }}</button>
         </div>
@@ -73,12 +71,6 @@ const KINDS: AccountKind[] = ['SALARY', 'EXPENSES', 'SAVINGS', 'EMERGENCY', 'INV
             {{ 'account.bank' | translate }}
             <input formControlName="bank" maxlength="200" />
           </label>
-          <label>
-            {{ 'account.kind' | translate }}
-            <select formControlName="kind">
-              @for (k of kinds; track k) { <option [value]="k">{{ 'accountKind.' + k | translate }}</option> }
-            </select>
-          </label>
           @if (error()) { <div class="banner error" role="alert">{{ error() }}</div> }
           <div class="row">
             <button type="submit" [disabled]="form.invalid || busy()">{{ 'common.save' | translate }}</button>
@@ -101,7 +93,6 @@ export class AccountsPage {
   private readonly api = inject(ApiService);
   private readonly translate = inject(TranslateService);
 
-  protected readonly kinds = KINDS;
   protected readonly accounts = signal<Account[]>([]);
   protected readonly scenarios = signal<Scenario[]>([]);
   protected readonly selectedId = signal<number | null>(null);
@@ -114,7 +105,6 @@ export class AccountsPage {
   protected readonly form = inject(FormBuilder).nonNullable.group({
     name: ['', [Validators.required, Validators.maxLength(200)]],
     bank: [''],
-    kind: ['EXPENSES' as AccountKind],
   });
 
   constructor() {
@@ -157,13 +147,13 @@ export class AccountsPage {
 
   protected open(account: Account | null): void {
     this.error.set(null);
-    this.form.setValue({ name: account?.name ?? '', bank: account?.bank ?? '', kind: account?.kind ?? 'EXPENSES' });
+    this.form.setValue({ name: account?.name ?? '', bank: account?.bank ?? '' });
     this.dialog.set({ account });
   }
 
   protected async save(): Promise<void> {
     const v = this.form.getRawValue();
-    const body = { name: v.name.trim(), bank: v.bank.trim() === '' ? null : v.bank.trim(), kind: v.kind };
+    const body = { name: v.name.trim(), bank: v.bank.trim() === '' ? null : v.bank.trim() };
     const existing = this.dialog()?.account;
     await this.run(() => existing
       ? firstValueFrom(this.api.updateAccount(existing.id, body))

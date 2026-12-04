@@ -250,20 +250,16 @@ export interface TaxRow {
   tax: number;
 }
 
-export type AccountKind = 'SALARY' | 'EXPENSES' | 'SAVINGS' | 'EMERGENCY' | 'INVESTMENT';
-
 export interface Account {
   id: number;
   userId: number;
   name: string;
   bank: string | null;
-  kind: AccountKind;
 }
 
 export interface AccountBody {
   name: string;
   bank: string | null;
-  kind: AccountKind;
 }
 
 export interface Credit {
@@ -328,7 +324,6 @@ export interface AccountTransfer {
   accountId: number | null;
   name: string | null;
   bank: string | null;
-  kind: AccountKind | null;
   total: number;
   lines: TransferLine[];
 }

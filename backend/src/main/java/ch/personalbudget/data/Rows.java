@@ -64,7 +64,7 @@ public final class Rows {
                                   BigDecimal amount, String note, boolean caughtUp) {
     }
 
-    public record AccountRow(long id, long userId, String name, String bank, String kind) {
+    public record AccountRow(long id, long userId, String name, String bank) {
     }
 
     public record CreditRow(long id, long scenarioId, String name, BigDecimal yearlyRate, LocalDate repaymentStart,

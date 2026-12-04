@@ -27,7 +27,7 @@ public class TransferService {
     }
 
     /** accountId is null for the entry that collects everything without an account. */
-    public record AccountTransfer(Long accountId, String name, String bank, String kind, BigDecimal total,
+    public record AccountTransfer(Long accountId, String name, String bank, BigDecimal total,
                                   List<Line> lines) {
     }
 
@@ -76,10 +76,10 @@ public class TransferService {
         List<AccountTransfer> result = new ArrayList<>();
         for (AccountRow a : accounts.list(userId)) {
             List<Line> lines = byAccount.getOrDefault(a.id(), List.of());
-            result.add(new AccountTransfer(a.id(), a.name(), a.bank(), a.kind(), sum(lines), lines));
+            result.add(new AccountTransfer(a.id(), a.name(), a.bank(), sum(lines), lines));
         }
         if (!unassigned.isEmpty()) {
-            result.add(new AccountTransfer(null, null, null, null, sum(unassigned), unassigned));
+            result.add(new AccountTransfer(null, null, null, sum(unassigned), unassigned));
         }
         return result;
     }

@@ -373,20 +373,12 @@
     "edit": "Konto bearbeiten",
     "name": "Name",
     "bank": "Bank (optional)",
-    "kind": "Art",
     "none": "Noch kein Konto. Lege Konten an und ordne ihnen Positionen, Darlehen und Sparziele zu.",
     "transfers": "Überweisungen pro Monat",
     "transfersHelp": "Das muss jeden Monat auf jedes Konto fliessen: zugeordnete Positionen, Darlehensraten und Sparanteile.",
     "unassigned": "Ohne Konto",
     "pillar3a": "Säule 3a",
     "confirmDelete": "Konto «{{name}}» löschen? Zuordnungen werden nur aufgehoben."
-  },
-  "accountKind": {
-    "SALARY": "Lohnkonto",
-    "EXPENSES": "Ausgabenkonto",
-    "SAVINGS": "Sparkonto",
-    "EMERGENCY": "Notfallkonto",
-    "INVESTMENT": "Anlagekonto"
   },
   "salary": {
     "title": "Lohnänderungen",

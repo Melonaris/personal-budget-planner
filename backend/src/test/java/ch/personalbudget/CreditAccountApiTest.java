@@ -71,9 +71,9 @@ class CreditAccountApiTest {
                 .getContentAsString();
     }
 
-    private long createAccount(MockHttpSession s, String name, String kind) throws Exception {
+    private long createAccount(MockHttpSession s, String name) throws Exception {
         String body = mvc.perform(post("/api/accounts").session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"name\":\"%s\",\"bank\":\"Testbank\",\"kind\":\"%s\"}".formatted(name, kind)))
+                .content("{\"name\":\"%s\",\"bank\":\"Testbank\"}".formatted(name)))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         return ((Number) JsonPath.read(body, "$.id")).longValue();
     }
@@ -165,16 +165,16 @@ class CreditAccountApiTest {
     @Test
     void accountsCanBeCreatedRenamedAndDeleted() throws Exception {
         MockHttpSession s = login();
-        long id = createAccount(s, "Konto Eins", "EXPENSES");
+        long id = createAccount(s, "Konto Eins");
         mvc.perform(post("/api/accounts").session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"Konto Eins\",\"kind\":\"SAVINGS\"}"))
+                        .content("{\"name\":\"Konto Eins\"}"))
                 .andExpect(status().isConflict());
         mvc.perform(put("/api/accounts/" + id).session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"Konto Zwei\",\"bank\":\"\",\"kind\":\"SAVINGS\"}"))
+                        .content("{\"name\":\"Konto Zwei\",\"bank\":\"\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.name").value("Konto Zwei"))
                 .andExpect(jsonPath("$.bank").doesNotExist());
         mvc.perform(post("/api/accounts").session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"X\",\"kind\":\"BOGUS\"}")).andExpect(status().isBadRequest());
+                        .content("{\"name\":\" \"}")).andExpect(status().isBadRequest());
         mvc.perform(delete("/api/accounts/" + id).session(s).with(csrf())).andExpect(status().isNoContent());
         mvc.perform(delete("/api/accounts/" + id).session(s).with(csrf())).andExpect(status().isNotFound());
     }
@@ -192,7 +192,7 @@ class CreditAccountApiTest {
     void transferSummaryGroupsItemsCreditsAndSavingsByAccount() throws Exception {
         MockHttpSession s = login();
         long sc = copyScenario(s, "Konto Transfer");
-        long account = createAccount(s, "Ausgabenkonto", "EXPENSES");
+        long account = createAccount(s, "Ausgabenkonto");
 
         // rent (1400 per month in the demo data) goes to the account, and so does an active credit
         String detail = json(s, "/api/scenarios/" + sc);
@@ -218,7 +218,7 @@ class CreditAccountApiTest {
     void deletingAnAccountOnlyClearsTheLinks() throws Exception {
         MockHttpSession s = login();
         long sc = copyScenario(s, "Konto Loeschen");
-        long account = createAccount(s, "Wegwerfkonto", "SAVINGS");
+        long account = createAccount(s, "Wegwerfkonto");
         long credit = createCredit(s, sc, "Darlehen E", false, String.valueOf(account));
         mvc.perform(delete("/api/accounts/" + account).session(s).with(csrf())).andExpect(status().isNoContent());
         String credits = json(s, "/api/scenarios/" + sc + "/credits");
