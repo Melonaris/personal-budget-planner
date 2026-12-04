@@ -35,9 +35,16 @@
     "choose": "– wählen –",
     "loading": "Wird geladen …"
   },
+  "date": {
+    "placeholder": "TT.MM.JJJJ",
+    "open": "Kalender öffnen",
+    "invalid": "Kein gültiges Datum (TT.MM.JJJJ)",
+    "previousMonth": "Vorheriger Monat",
+    "nextMonth": "Nächster Monat",
+    "weekday": { "1": "Mo", "2": "Di", "3": "Mi", "4": "Do", "5": "Fr", "6": "Sa", "7": "So" }
+  },
   "month": {
     "placeholder": "mm . yyyy",
-    "chooseYear": "Jahr wählen",
     "clear": "Leeren",
     "earlierYears": "Frühere Jahre",
     "laterYears": "Spätere Jahre",

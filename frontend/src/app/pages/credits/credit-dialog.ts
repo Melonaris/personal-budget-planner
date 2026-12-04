@@ -5,14 +5,17 @@ import { firstValueFrom } from 'rxjs';
 import { ApiService, errorCode } from '../../core/api.service';
 import { Account, CreditBody, CreditView } from '../../core/models';
 import { Modal } from '../../ui/modal';
-import { MonthPicker } from '../../ui/month-picker';
+import { DatePicker } from '../../ui/date-picker';
 
-interface DrawState { date: string; amount: number }
+/** key: keeps each row's fields with their draw when another row is removed */
+interface DrawState { key: number; date: string; amount: number }
+
+let nextKey = 0;
 
 /** Create or edit one credit: the draws, interest, repayment start and runtime. The payment is calculated. */
 @Component({
   selector: 'app-credit-dialog',
-  imports: [Modal, MonthPicker, ReactiveFormsModule, TranslatePipe],
+  imports: [Modal, DatePicker, ReactiveFormsModule, TranslatePipe],
   template: `
     <app-modal [title]="(credit() ? 'credit.edit' : 'credit.new') | translate" (closed)="closed.emit()">
       <form class="stack" [formGroup]="form" (ngSubmit)="save()">
@@ -25,14 +28,11 @@ interface DrawState { date: string; amount: number }
             {{ 'credit.rate' | translate }}
             <input type="number" inputmode="decimal" min="0" max="100" step="0.01" formControlName="ratePercent" />
           </label>
-          <label>
-            {{ 'credit.interestFromOptional' | translate }}
-            <input type="date" formControlName="interestFrom" />
-          </label>
+          <app-date-picker [label]="'credit.interestFromOptional' | translate" formControlName="interestFrom" />
         </div>
         <p class="muted small">{{ 'credit.interestHelp' | translate }}</p>
         <div class="form-grid">
-          <app-month-picker [label]="'credit.start' | translate" formControlName="repaymentStart" />
+          <app-date-picker mode="month" [label]="'credit.start' | translate" formControlName="repaymentStart" />
           <label>
             {{ 'credit.runtime' | translate }}
             <input type="number" min="1" max="1200" formControlName="runtime" />
@@ -49,10 +49,10 @@ interface DrawState { date: string; amount: number }
 
         <h3>{{ 'credit.draws' | translate }}</h3>
         <p class="muted small">{{ 'credit.drawsHelp' | translate }}</p>
-        @for (d of draws(); track $index) {
+        @for (d of draws(); track d.key) {
           <div class="row">
-            <input class="grow" type="date" [value]="d.date" (input)="setDraw($index, 'date', $any($event.target).value)"
-                   [attr.aria-label]="'credit.drawDate' | translate" />
+            <app-date-picker class="grow" [hideLabel]="true" [label]="'credit.drawDate' | translate" [value]="d.date"
+                             (valueChange)="setDraw($index, 'date', $event)" (rejected)="setDraw($index, 'date', '')" />
             <input class="amount" type="number" inputmode="decimal" min="0" step="100" [value]="d.amount"
                    (input)="setDraw($index, 'amount', +$any($event.target).value)"
                    [attr.aria-label]="'credit.drawAmount' | translate" />
@@ -118,9 +118,9 @@ export class CreditDialog implements OnInit {
         runtime: wholeYears ? c.runtimeMonths / 12 : c.runtimeMonths, unit: wholeYears ? 'YEARS' : 'MONTHS',
         accountId: c.accountId, essential: c.essential,
       });
-      this.draws.set(v.draws.map((d) => ({ date: d.drawDate, amount: d.amount })));
+      this.draws.set(v.draws.map((d) => ({ key: nextKey++, date: d.drawDate, amount: d.amount })));
     } else {
-      this.draws.set([{ date: '', amount: 0 }]);
+      this.draws.set([{ key: nextKey++, date: '', amount: 0 }]);
     }
     this.accounts.set(await firstValueFrom(this.api.accounts()));
   }
@@ -130,7 +130,7 @@ export class CreditDialog implements OnInit {
   }
 
   protected addDraw(): void {
-    this.draws.update((list) => [...list, { date: '', amount: 0 }]);
+    this.draws.update((list) => [...list, { key: nextKey++, date: '', amount: 0 }]);
   }
 
   protected removeDraw(index: number): void {
@@ -152,7 +152,7 @@ export class CreditDialog implements OnInit {
       runtimeMonths: (v.unit === 'YEARS' ? 12 : 1) * (v.runtime ?? 1),
       essential: !!v.essential,
       accountId: v.accountId ?? null,
-      draws,
+      draws: draws.map(({ date, amount }) => ({ date, amount })),
     };
     this.busy.set(true);
     this.error.set(null);

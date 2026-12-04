@@ -6,19 +6,17 @@ import { firstValueFrom } from 'rxjs';
 import { ApiService, errorCode } from '../../core/api.service';
 import { Employer, SalaryChange, SalaryChangeType } from '../../core/models';
 import { Modal } from '../../ui/modal';
+import { DatePicker } from '../../ui/date-picker';
 
 /** One entry of the salary-change log: effective date, new monthly gross, employer. */
 @Component({
   selector: 'app-change-dialog',
-  imports: [Modal, ReactiveFormsModule, TranslatePipe],
+  imports: [DatePicker, Modal, ReactiveFormsModule, TranslatePipe],
   template: `
     <app-modal [title]="(change() ? 'salary.edit' : 'salary.new') | translate" (closed)="closed.emit()">
       <form class="stack" [formGroup]="form" (ngSubmit)="save()">
         <div class="form-grid">
-          <label>
-            {{ 'salary.date' | translate }}
-            <input type="date" formControlName="effectiveOn" />
-          </label>
+          <app-date-picker [label]="'salary.date' | translate" formControlName="effectiveOn" />
           <label>
             {{ 'salary.gross' | translate }}
             <input type="number" inputmode="decimal" min="0" step="50" formControlName="grossMonthly" />

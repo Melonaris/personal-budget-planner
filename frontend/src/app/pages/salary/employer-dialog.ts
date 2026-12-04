@@ -5,6 +5,7 @@ import { firstValueFrom } from 'rxjs';
 import { ApiService, errorCode } from '../../core/api.service';
 import { EmployerBody, EmployerView } from '../../core/models';
 import { Modal } from '../../ui/modal';
+import { DatePicker } from '../../ui/date-picker';
 
 const MONTHS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 /** Salaries are paid monthly; the API still asks for the number. */
@@ -17,7 +18,7 @@ const round6 = (n: number) => Math.round(n * 1_000_000) / 1_000_000;
  */
 @Component({
   selector: 'app-employer-dialog',
-  imports: [Modal, ReactiveFormsModule, TranslatePipe],
+  imports: [DatePicker, Modal, ReactiveFormsModule, TranslatePipe],
   template: `
     <app-modal [title]="(employer() ? 'employer.edit' : 'employer.add') | translate" (closed)="closed.emit()">
       <form class="stack" [formGroup]="form" (ngSubmit)="save()">
@@ -26,14 +27,8 @@ const round6 = (n: number) => Math.round(n * 1_000_000) / 1_000_000;
           <input formControlName="name" maxlength="200" />
         </label>
         <div class="form-grid">
-          <label>
-            {{ 'employer.startDate' | translate }}
-            <input type="date" formControlName="startDate" />
-          </label>
-          <label>
-            {{ 'employer.endDate' | translate }}
-            <input type="date" formControlName="endDate" />
-          </label>
+          <app-date-picker [label]="'employer.startDate' | translate" formControlName="startDate" />
+          <app-date-picker [label]="'employer.endDate' | translate" formControlName="endDate" />
         </div>
         <label>
           {{ 'employer.baseGross' | translate }}

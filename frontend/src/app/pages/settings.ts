@@ -2,19 +2,17 @@ import { Component, inject, signal } from '@angular/core';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService, errorCode } from '../core/api.service';
+import { DatePicker } from '../ui/date-picker';
 
 /** Personal details (birthday). Employers are on the Lohn page, the tax inputs belong to each scenario. */
 @Component({
   selector: 'app-settings',
-  imports: [TranslatePipe],
+  imports: [DatePicker, TranslatePipe],
   template: `
     <h1>{{ 'nav.settings' | translate }}</h1>
     <section class="card stack" aria-labelledby="pers-h">
       <h2 id="pers-h">{{ 'settings.personal' | translate }}</h2>
-      <label>
-        {{ 'settings.birthday' | translate }}
-        <input type="date" [value]="birthday()" (change)="saveBirthday($any($event.target).value)" />
-      </label>
+      <app-date-picker [label]="'settings.birthday' | translate" [value]="birthday()" (valueChange)="saveBirthday($event)" />
       <p class="muted small">{{ 'settings.birthdayHelp' | translate }}</p>
       @if (birthdayMessage(); as m) { <div class="banner ok small" role="status">{{ m }}</div> }
     </section>
