@@ -12,7 +12,7 @@
     </label>
     <div class="toolbar-actions">
       <button type="button" class="secondary" (click)="nameAction.set({ kind: 'newScenario' })">{{ 'scenario.new' | translate }}</button>
-      <button type="button" class="secondary" (click)="scenarioOpen.set(true)">{{ 'scenario.settings' | translate }}</button>
+      <button type="button" class="secondary" (click)="openScenario()">{{ 'scenario.settings' | translate }}</button>
       @if (!scenario()!.isBase) {
         <button type="button" class="danger" (click)="deleteScenario()">{{ 'common.delete' | translate }}</button>
       }
@@ -31,9 +31,9 @@
           <h2>{{ 'calc.notPossible' | translate }}</h2>
           <div class="banner warn">{{ 'error.' + calcError() | translate }}</div>
           @switch (calcError()) {
-            @case ('NO_TAX_TABLE') { <button type="button" (click)="taxOpen.set(true)">{{ 'tax.open' | translate }}</button> }
-            @case ('NO_MUNICIPALITY') { <button type="button" (click)="taxOpen.set(true)">{{ 'tax.open' | translate }}</button> }
-            @case ('NO_EMPLOYER') { <button type="button" (click)="scenarioOpen.set(true)">{{ 'scenario.settings' | translate }}</button> }
+            @case ('NO_TAX_TABLE') { <button type="button" (click)="openTax()">{{ 'tax.open' | translate }}</button> }
+            @case ('NO_MUNICIPALITY') { <button type="button" (click)="openTax()">{{ 'tax.open' | translate }}</button> }
+            @case ('NO_EMPLOYER') { <button type="button" (click)="openScenario()">{{ 'scenario.settings' | translate }}</button> }
             @case ('NO_SALARY_SETTINGS') { <a class="btn" routerLink="/einstellungen">{{ 'nav.settings' | translate }}</a> }
           }
         </section>
@@ -52,7 +52,7 @@
               <tr class="total"><th scope="row">{{ 'calc.net' | translate }}</th><td>{{ r.net | chf }}</td></tr>
               <tr class="sub">
                 <th scope="row">
-                  <button type="button" class="link" (click)="taxOpen.set(true)" [attr.aria-label]="'tax.open' | translate">{{ 'calc.tax' | translate }} ✎</button>
+                  <button type="button" class="link" (click)="openTax()" [attr.aria-label]="'tax.open' | translate">{{ 'calc.tax' | translate }} ✎</button>
                   <span class="muted small">({{ r.taxYearly | chf }} / {{ 'calc.year' | translate }})</span>
                 </th>
                 <td>−{{ r.taxMonthly | chf }}</td>
@@ -238,12 +238,9 @@
 @if (itemDialog(); as d) {
   <app-item-dialog [item]="d.item" [groupId]="d.groupId" [savings]="d.savings"(saved)="refreshAfterChange()" (closed)="itemDialog.set(null)" />
 }
-@if (taxOpen() && scenario()) {
-  <app-tax-dialog [scenario]="scenario()!" (changed)="loadSelected()" (closed)="taxOpen.set(false)" />
-}
 @if (scenarioOpen() && scenario()) {
-  <app-scenario-dialog [scenario]="scenario()!" [savingsGroup]="savingsGroup()"
-                       (saved)="refreshAfterChange()" (closed)="scenarioOpen.set(false)" />
+  <app-scenario-dialog [scenario]="scenario()!" [savingsGroup]="savingsGroup()" [openSection]="scenarioSection()"
+                       (changed)="loadSelected()" (saved)="refreshAfterChange()" (closed)="scenarioOpen.set(false)" />
 }
 @if (detailTarget(); as dt) {
   <app-position-detail [target]="dt" [scenario]="scenario()!" [calc]="calc()!"

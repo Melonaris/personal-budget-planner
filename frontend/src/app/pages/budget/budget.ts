@@ -12,7 +12,7 @@ import { savingsGroupTotal } from '../../core/savings';
 import { PositionDetail } from './position-detail';
 import { SavingsDialog } from './savings-dialog';
 import { ScenarioDialog } from './scenario-dialog';
-import { TaxDialog, toBody } from './tax-dialog';
+import { toBody } from './tax-dialog';
 import { warningParts } from '../../core/warnings';
 
 type NameAction = { kind: 'newScenario' } | { kind: 'newGroup' } | { kind: 'renameGroup'; group: Group };
@@ -22,7 +22,7 @@ const SELECTED_KEY = 'budget.selectedScenario';
 /** Main page: pick a scenario, edit groups and items, see the monthly result. */
 @Component({
   selector: 'app-budget',
-  imports: [RouterLink, NgTemplateOutlet, TranslatePipe, ChfPipe, PctPipe, ItemDialog, TaxDialog, ScenarioDialog, SavingsDialog, PositionDetail, NameDialog],
+  imports: [RouterLink, NgTemplateOutlet, TranslatePipe, ChfPipe, PctPipe, ItemDialog, ScenarioDialog, SavingsDialog, PositionDetail, NameDialog],
   templateUrl: './budget.html',
   styleUrl: './budget.scss',
 })
@@ -40,7 +40,7 @@ export class BudgetPage {
   protected readonly actionError = signal<string | null>(null);
 
   protected readonly itemDialog = signal<{ item: Item | null; groupId: number; savings: boolean } | null>(null);
-  protected readonly taxOpen = signal(false);
+  protected readonly scenarioSection = signal<'work' | 'tax' | 'savings'>('work');
   protected readonly scenarioOpen = signal(false);
   protected readonly savingsOpen = signal(false);
   /** name of the Sparen position whose detail view is open */
@@ -213,6 +213,17 @@ export class BudgetPage {
   }
 
   // ---- savings positions ----
+
+  protected openScenario(): void {
+    this.scenarioSection.set('work');
+    this.scenarioOpen.set(true);
+  }
+
+  /** The scenario settings with the tax section open. */
+  protected openTax(): void {
+    this.scenarioSection.set('tax');
+    this.scenarioOpen.set(true);
+  }
 
   protected openDetail(name: string): void {
     this.detailName.set(name);

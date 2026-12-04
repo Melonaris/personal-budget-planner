@@ -58,7 +58,10 @@
     "sum": "Summe",
     "none": "Es ist noch kein Szenario vorhanden.",
     "confirmDelete": "Szenario «{{name}}» wirklich löschen?",
-    "balanceFromLedger": "Wird im Sparverlauf (Seite «Diagramme») geführt und kann dort geändert werden."
+    "balanceFromLedger": "Wird im Sparverlauf (Seite «Diagramme») geführt und kann dort geändert werden.",
+    "sectionWork": "Arbeit",
+    "sectionTax": "Steuern",
+    "sectionSavings": "Sparen"
   },
   "group": {
     "title": "Budgetgruppen",

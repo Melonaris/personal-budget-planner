@@ -4,7 +4,6 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService, errorCode } from '../../core/api.service';
 import { Municipality, Scenario, ScenarioBody, TaxRow, TaxStatus } from '../../core/models';
-import { Modal } from '../../ui/modal';
 import { MunicipalitySearch } from '../../ui/municipality-search';
 
 export const CIVIL_STATUSES = ['LEDIG', 'VERHEIRATET', 'GESCHIEDEN', 'VERWITWET', 'EINGETRAGENE_PARTNERSCHAFT'];
@@ -32,16 +31,16 @@ export function parseTaxRows(text: string): TaxRow[] {
 }
 
 /**
- * The tax inputs of ONE scenario (civil status, children, ...) and its tax table.
- * A scenario with different values needs its own table, so everything here is saved on the scenario.
+ * The tax section of the scenario settings: the tax inputs of ONE scenario (municipality, civil status, children, ...)
+ * and its tax table. A scenario with different values needs its own table. The inputs are saved together with the
+ * rest of the scenario settings (see `values()`); the table status, retry and import work on the saved scenario.
  */
 @Component({
-  selector: 'app-tax-dialog',
-  imports: [Modal, ReactiveFormsModule, TranslatePipe, MunicipalitySearch],
+  selector: 'app-tax-section',
+  imports: [ReactiveFormsModule, TranslatePipe, MunicipalitySearch],
   template: `
-    <app-modal [title]="'tax.title' | translate" (closed)="closed.emit()">
       <p class="muted small">{{ 'tax.intro' | translate: { scenario: scenario().name } }}</p>
-      <form class="stack" [formGroup]="form" (ngSubmit)="save()">
+      <div class="stack" [formGroup]="form">
         <label>
           {{ 'tax.municipality' | translate }}
           <select formControlName="municipalityId">
@@ -80,11 +79,7 @@ export function parseTaxRows(text: string): TaxRow[] {
           </label>
         </div>
         <p class="muted small">{{ 'tax.profileHint' | translate }}</p>
-        @if (error()) { <div class="banner error" role="alert">{{ error() }}</div> }
-        <div class="row">
-          <button type="submit" [disabled]="form.invalid || busy()">{{ 'common.save' | translate }}</button>
-        </div>
-      </form>
+      </div>
 
       <hr />
       <h3>{{ 'tax.tableTitle' | translate }}</h3>
@@ -128,14 +123,12 @@ export function parseTaxRows(text: string): TaxRow[] {
           </div>
         </details>
       }
-    </app-modal>
   `,
   styles: `hr { border: none; border-top: 1px solid var(--line); margin: 1rem 0; } summary { cursor: pointer; font-weight: 600; min-height: 32px; }`,
 })
-export class TaxDialog implements OnInit, OnDestroy {
+export class TaxSection implements OnInit, OnDestroy {
   readonly scenario = input.required<Scenario>();
   readonly changed = output<void>();
-  readonly closed = output<void>();
 
   private readonly api = inject(ApiService);
   private readonly translate = inject(TranslateService);
@@ -150,9 +143,8 @@ export class TaxDialog implements OnInit, OnDestroy {
   protected readonly importMessage = signal<string | null>(null);
   protected readonly importOk = signal(false);
   protected readonly busy = signal(false);
-  protected readonly error = signal<string | null>(null);
 
-  protected readonly form = inject(FormBuilder).group({
+  readonly form = inject(FormBuilder).group({
     municipalityId: [null as number | null],
     taxCivilStatus: ['LEDIG', Validators.required],
     taxDenomination: ['KONFESSIONSLOS', Validators.required],
@@ -201,10 +193,10 @@ export class TaxDialog implements OnInit, OnDestroy {
     this.form.patchValue({ municipalityId: m.id });
   }
 
-  async save(): Promise<void> {
+  /** The tax inputs as part of a scenario body. */
+  values(): Partial<ScenarioBody> {
     const v = this.form.getRawValue();
-    const body: ScenarioBody = {
-      ...toBody(this.scenario()),
+    return {
       municipalityId: v.municipalityId,
       taxCivilStatus: v.taxCivilStatus ?? 'LEDIG',
       taxDenomination: v.taxDenomination ?? 'KONFESSIONSLOS',
@@ -212,18 +204,6 @@ export class TaxDialog implements OnInit, OnDestroy {
       taxPartnerIncome: v.taxPartnerIncome ?? null,
       taxWealth: v.taxWealth ?? null,
     };
-    this.busy.set(true);
-    this.error.set(null);
-    try {
-      const updated = await firstValueFrom(this.api.updateScenario(this.scenario().id, body));
-      this.changed.emit();
-      // the table depends on municipality, year and profile: look it up for the new values
-      await this.loadTable();
-    } catch (e) {
-      this.error.set(this.translate.instant('error.' + errorCode(e)));
-    } finally {
-      this.busy.set(false);
-    }
   }
 
   async importTable(): Promise<void> {
