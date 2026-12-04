@@ -1,11 +1,11 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, HostListener, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, HostListener, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService, errorCode } from '../../core/api.service';
 import { ChfPipe, PctPipe } from '../../core/chf.pipe';
-import { Calculation, Group, GroupView, Item, ItemBody, Scenario, ScenarioDetail } from '../../core/models';
+import { Calculation, Group, GroupView, Item, ItemBody, Scenario, ScenarioDetail, TaxStatus } from '../../core/models';
 import { NameDialog } from '../../ui/name-dialog';
 import { ItemDialog } from './item-dialog';
 import { savingsGroupTotal } from '../../core/savings';
@@ -18,6 +18,7 @@ import { warningParts } from '../../core/warnings';
 type NameAction = { kind: 'newGroup' } | { kind: 'renameGroup'; group: Group };
 
 const SELECTED_KEY = 'budget.selectedScenario';
+const TAX_POLL_MS = 3000;
 
 /** Main page: pick a scenario, edit groups and items, see the monthly result. */
 @Component({
@@ -41,11 +42,21 @@ export class BudgetPage {
   /** The calculation failed because there is nothing to calculate the taxes with. */
   protected readonly taxDataMissing = computed(() => ['NO_TAX_TABLE', 'NO_MUNICIPALITY'].includes(this.calcError() ?? ''));
 
+  private readonly taxStatus = signal<{ scenarioId: number; status: TaxStatus } | null>(null);
+  /** The tax status while the table of the selected scenario is loading or waiting for it, else null. */
+  protected readonly taxLoading = computed(() => {
+    const t = this.taxStatus();
+    return t && t.scenarioId === this.selectedId() && (t.status.loading || t.status.queued) ? t.status : null;
+  });
+  private taxTimer: ReturnType<typeof setTimeout> | undefined;
+  /** only the answer to the latest status request counts */
+  private taxRequest = 0;
+
   protected readonly itemDialog = signal<{ item: Item | null; groupId: number; savings: boolean } | null>(null);
   /** Groups that are folded to their title and sum (all groups start expanded). */
   protected readonly collapsedGroups = signal<ReadonlySet<number>>(new Set());
   /** The scenario dialog: settings of the selected scenario, or a new copy of it. */
-  protected readonly scenarioDialog = signal<{ create: boolean; focusTax: boolean } | null>(null);
+  protected readonly scenarioDialog = signal<{ create: boolean } | null>(null);
   protected readonly savingsOpen = signal(false);
   /** name of the Sparen position whose detail view is open */
   protected readonly detailName = signal<string | null>(null);
@@ -62,6 +73,10 @@ export class BudgetPage {
 
   protected readonly scenario = computed(() => this.detail()?.scenario ?? null);
   protected readonly result = computed(() => this.calc()?.result ?? null);
+  /** Set instead of `calc` while the tax data is missing: only what does not depend on the tax. */
+  private readonly partial = signal<Calculation | null>(null);
+  /** What can be shown: the full calculation (`result()` is set), else the part without tax. */
+  protected readonly shown = computed(() => this.calc() ?? this.partial());
   /** The Sparen group of this scenario; hidden = also no Sparen card. */
   protected readonly savingsGroup = computed(() => this.detail()?.groups.find((g) => g.group.kind === 'SAVINGS') ?? null);
   protected readonly savingsHidden = computed(() => this.savingsGroup()?.group.hidden ?? false);
@@ -72,10 +87,14 @@ export class BudgetPage {
     if (!r || !g) { return 0; }
     return savingsGroupTotal(r.pillar3aMonthly, r.allocations ?? {}, r.groupTotals[g.group.name] ?? 0);
   });
-  protected readonly primaryRows = computed(() => Object.entries(this.result()?.primaryAmounts ?? {}));
+  protected readonly primaryRows = computed(() => Object.entries(this.shown()?.result.primaryAmounts ?? {}));
   protected readonly allocations = computed(() => Object.entries(this.result()?.allocations ?? {}));
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => {
+      this.taxRequest++;
+      clearTimeout(this.taxTimer);
+    });
     void this.loadAll();
   }
 
@@ -107,10 +126,35 @@ export class BudgetPage {
         (e) => ({ ok: null, error: errorCode(e) }),
       ),
     ]);
+    const partial = ['NO_TAX_TABLE', 'NO_MUNICIPALITY'].includes(calc.error ?? '')
+      ? await firstValueFrom(this.api.calculationWithoutTax(id)).catch(() => null)
+      : null;
     this.detail.set(detail);
+    this.partial.set(partial);
     this.calc.set(calc.ok);
     this.calcError.set(calc.error);
     this.scenarios.update((list) => list.map((s) => (s.id === detail.scenario.id ? detail.scenario : s)));
+    void this.checkTax(id);
+  }
+
+  /** Asks for the state of the tax table and keeps asking while it loads; then the result is calculated again. */
+  private async checkTax(id: number): Promise<void> {
+    clearTimeout(this.taxTimer);
+    const request = ++this.taxRequest;
+    let status: TaxStatus | null = null;
+    try {
+      status = await firstValueFrom(this.api.taxStatus(id));
+    } catch {
+      // only a hint: without an answer the page stays as it is, and a running load is asked about again
+    }
+    if (request !== this.taxRequest) { return; }
+    const wasLoading = this.taxLoading() !== null;
+    if (status) { this.taxStatus.set({ scenarioId: id, status }); }
+    if (this.taxLoading()) {
+      this.taxTimer = setTimeout(() => void this.checkTax(id), TAX_POLL_MS);
+    } else if (wasLoading) {
+      await this.loadSelected();
+    }
   }
 
   protected async refreshAfterChange(): Promise<void> {
@@ -227,19 +271,15 @@ export class BudgetPage {
   }
 
   protected openScenario(): void {
-    this.scenarioDialog.set({ create: false, focusTax: false });
+    this.scenarioDialog.set({ create: false });
   }
 
   protected newScenario(): void {
-    this.scenarioDialog.set({ create: true, focusTax: false });
-  }
-
-  /** The scenario settings, scrolled to the tax inputs. */
-  protected openTax(): void {
-    this.scenarioDialog.set({ create: false, focusTax: true });
+    this.scenarioDialog.set({ create: true });
   }
 
   protected openDetail(name: string): void {
+    if (!this.calc()) { return; } // the detail view needs the full calculation
     this.detailName.set(name);
   }
 

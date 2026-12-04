@@ -38,6 +38,10 @@ export class ApiService {
     return this.http.put<Target[]>(`/api/scenarios/${id}/savings-targets`, targets);
   }
   calculation(id: number): Observable<Calculation> { return this.http.get<Calculation>(`/api/scenarios/${id}/calculation`); }
+  /** While the tax table is missing: the tax and everything calculated from it are null, the split is empty. */
+  calculationWithoutTax(id: number): Observable<Calculation> {
+    return this.http.get<Calculation>(`/api/scenarios/${id}/calculation/without-tax`);
+  }
 
   // groups and items
   addGroup(scenarioId: number, name: string): Observable<Group> {

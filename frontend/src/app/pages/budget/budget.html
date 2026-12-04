@@ -24,23 +24,24 @@
     <div class="banner error" role="alert">{{ 'error.' + actionError() | translate }}</div>
   }
 
+
   <div class="layout">
     <!-- result: first on phones, right column on desktop -->
     <aside class="stack">
-      @if (calcError()) {
+      @if (calcError() && !shown()) {
         <section class="card stack" aria-live="polite">
           <h2>{{ 'calc.notPossible' | translate }}</h2>
           <div class="banner warn">{{ 'error.' + calcError() | translate }}</div>
           @switch (calcError()) {
-            @case ('NO_TAX_TABLE') { <button type="button" (click)="openTax()">{{ 'tax.open' | translate }}</button> }
-            @case ('NO_MUNICIPALITY') { <button type="button" (click)="openTax()">{{ 'tax.open' | translate }}</button> }
             @case ('NO_EMPLOYER') { <button type="button" (click)="openScenario()">{{ 'scenario.settings' | translate }}</button> }
             @case ('NO_SALARY_SETTINGS') { <a class="btn" routerLink="/einstellungen">{{ 'nav.settings' | translate }}</a> }
           }
         </section>
       }
 
-      @if (result(); as r) {
+      @if (shown()?.result; as r) {
+        <!-- false while the tax data is missing: everything that depends on it is pending -->
+        @let full = result() !== null;
         <section class="card" aria-labelledby="sum-h">
           <h2 id="sum-h">{{ 'calc.monthly' | translate }}</h2>
           <table class="kv">
@@ -51,44 +52,96 @@
               <tr class="sub"><th scope="row">{{ 'calc.nbu' | translate }}</th><td>−{{ r.nbu | chf }}</td></tr>
               <tr class="sub"><th scope="row">{{ 'calc.pk' | translate }}</th><td>−{{ r.pk | chf }}</td></tr>
               <tr class="total"><th scope="row">{{ 'calc.net' | translate }}</th><td>{{ r.net | chf }}</td></tr>
-              <tr class="sub">
-                <th scope="row">
-                  <button type="button" class="link" (click)="openTax()" [attr.aria-label]="'tax.open' | translate">{{ 'calc.tax' | translate }} ✎</button>
-                  <span class="muted small">({{ r.taxYearly | chf }} / {{ 'calc.year' | translate }})</span>
-                </th>
-                <td>−{{ r.taxMonthly | chf }}</td>
-              </tr>
-              <tr class="total"><th scope="row">{{ 'calc.disposable' | translate }}</th><td>{{ r.disposable | chf }}</td></tr>
+              @if (!full && taxLoading()) {
+                <tr class="tax-loading">
+                  <td colspan="2">
+                    <div class="banner warn small" role="status">
+                      <span class="grow">{{ 'tax.loadingRow' | translate }}</span>
+                      <span class="spinner" aria-hidden="true"></span>
+                    </div>
+                  </td>
+                </tr>
+              } @else {
+                <tr class="sub">
+                  <th scope="row">
+                    {{ 'calc.tax' | translate }}
+                    <!-- only a visual cue: the note below the row says the same in words -->
+                    @if (taxLoading()) { <span class="spinner" aria-hidden="true"></span> }
+                    @if (full) { <span class="muted small">({{ r.taxYearly | chf }} / {{ 'calc.year' | translate }})</span> }
+                  </th>
+                  <td>@if (full) { −{{ r.taxMonthly | chf }} } @else { <ng-container *ngTemplateOutlet="pending" /> }</td>
+                </tr>
+              }
+              @if (full && taxLoading(); as st) {
+                <tr class="tax-loading">
+                  <td colspan="2">
+                    <div class="banner warn small" role="status">
+                      <span>
+                        @if (st.estimatedFrom !== null) { {{ 'tax.loadingEstimate' | translate: { year: st.estimatedFrom } }} }
+                        {{ 'tax.loadingData' | translate }}
+                      </span>
+                    </div>
+                  </td>
+                </tr>
+              }
+              <tr class="total"><th scope="row">{{ 'calc.disposable' | translate }}</th><td>@if (full) { {{ r.disposable | chf }} } @else { <ng-container *ngTemplateOutlet="pending" /> }</td></tr>
               @for (gv of detail()!.groups; track gv.group.id) {
                 @if (gv.group.active && !gv.group.hidden) {
-                  <tr class="sub"><th scope="row">@if (gv.group.name === 'Darlehen') { <a routerLink="/kredite">{{ gv.group.name }}</a> } @else { {{ gv.group.name }} }</th><td>−{{ (gv.group.kind === 'SAVINGS' ? savingsTotal() : r.groupTotals[gv.group.name]) | chf }}</td></tr>
+                  <tr class="sub"><th scope="row">@if (gv.group.name === 'Darlehen') { <a routerLink="/kredite">{{ gv.group.name }}</a> } @else { {{ gv.group.name }} }</th><td>
+                    @if (gv.group.kind !== 'SAVINGS') { −{{ r.groupTotals[gv.group.name] | chf }} }
+                    @else if (full) { −{{ savingsTotal() | chf }} }
+                    @else { <ng-container *ngTemplateOutlet="pending" /> }
+                  </td></tr>
                 }
               }
             </tbody>
           </table>
-          <p class="row">
-            @if (r.surplusPercent !== null) {
-              <span class="chip" [class.ok]="!r.lowSavings" [class.bad]="r.lowSavings">{{ r.surplusPercent }} % {{ 'calc.ofDisposable' | translate }}</span>
-            }
-            @if (r.lowSavings) {
-              <span class="small bad-text">{{ 'calc.lowSavings' | translate: { threshold: (scenario()!.savingsThreshold | pct: 0) } }}</span>
-            }
-          </p>
-          @for (w of calc()!.warnings; track w) {
-            @if (w !== 'LOW_SAVINGS') { @let p = warningParts(w); <div class="banner warn small" role="alert">{{ p.key | translate: p.params }}</div> }
+          <!-- the share belongs to the Sparen card; without that card it stays here, so the warning is not lost -->
+          @if (savingsHidden()) {
+            <p class="row">
+              @if (!full) {
+                <span class="chip"><ng-container *ngTemplateOutlet="pending" /> % {{ 'calc.ofDisposable' | translate }}</span>
+              } @else if (r.surplusPercent !== null) {
+                <span class="chip" [class.ok]="!r.lowSavings" [class.bad]="r.lowSavings">{{ r.surplusPercent }} % {{ 'calc.ofDisposable' | translate }}</span>
+              }
+              @if (r.lowSavings) {
+                <span class="small bad-text">{{ 'calc.lowSavings' | translate: { threshold: (scenario()!.savingsThreshold | pct: 0) } }}</span>
+              }
+            </p>
+          }
+          @if (!full && !taxLoading()) {
+            <div class="banner warn small" role="status">{{ 'error.' + calcError() | translate }}</div>
+          }
+          @for (w of shown()!.warnings; track w) {
+            <!-- while loading, the note at the tax row already says that the taxes are an estimate -->
+            @if (w !== 'LOW_SAVINGS' && !(taxLoading() && w.startsWith('TAX_ESTIMATED'))) { @let p = warningParts(w); <div class="banner warn small" role="alert">{{ p.key | translate: p.params }}</div> }
           }
         </section>
 
         <!-- the Sparen card goes away together with the Sparen group (hidden in the scenario settings) -->
         @if (!savingsHidden()) {
         <section class="card" aria-labelledby="sav-h">
-          <h2 id="sav-h" class="row sav-title"><span class="grow">{{ 'savings.title' | translate }}</span><span class="num">{{ r.surplus | chf }}</span></h2>
+          <h2 id="sav-h" class="row sav-title">
+            <span>{{ 'savings.title' | translate }}</span>
+            @if (!full) {
+              <span class="chip" [title]="'% ' + ('calc.ofDisposable' | translate)"><ng-container *ngTemplateOutlet="pending" /> %</span>
+            } @else if (r.surplusPercent !== null) {
+              <span class="chip" [class.ok]="!r.lowSavings" [class.bad]="r.lowSavings"
+                    [title]="r.surplusPercent + ' % ' + ('calc.ofDisposable' | translate)">{{ r.surplusPercent }} %</span>
+            }
+            <span class="grow num">@if (full) { {{ r.surplus | chf }} } @else { <ng-container *ngTemplateOutlet="pending" /> }</span>
+          </h2>
+          <!-- touch screens have no tooltip: say what the percentage is of -->
+          @if (r.surplusPercent !== null) { <p class="of-note muted small">{{ r.surplusPercent }} % {{ 'calc.ofDisposable' | translate }}</p> }
+          @if (r.lowSavings) {
+            <p class="small bad-text">{{ 'calc.lowSavings' | translate: { threshold: (scenario()!.savingsThreshold | pct: 0) } }}</p>
+          }
           <table class="kv">
             <tbody>
               @for (a of primaryRows(); track a[0]) {
                 <tr class="sub"><th scope="row">{{ a[0] }}</th><td>−{{ a[1] | chf }}</td></tr>
               }
-              <tr class="total"><th scope="row">{{ 'savings.toSplit' | translate }}</th><td>{{ r.remainingToSplit | chf }}</td></tr>
+              <tr class="total"><th scope="row">{{ 'savings.toSplit' | translate }}</th><td>@if (full) { {{ r.remainingToSplit | chf }} } @else { <ng-container *ngTemplateOutlet="pending" /> }</td></tr>
               @for (a of allocations(); track a[0]) {
                 <tr class="sub"><th scope="row">{{ a[0] }}</th><td>{{ a[1] | chf }}</td></tr>
               }
@@ -118,11 +171,12 @@
                 <span class="chev" aria-hidden="true">{{ isCollapsed(gv.group.id) ? '▸' : '▾' }}</span>{{ gv.group.name }}
               </button>
             </h2>
-            <span class="total num">{{ (gv.group.kind === 'SAVINGS' ? (result() ? savingsTotal() : null) : result()?.groupTotals?.[gv.group.name]) | chf }}</span>
+            <span class="total num">
+              @if (gv.group.kind !== 'SAVINGS') { {{ shown()?.result?.groupTotals?.[gv.group.name] | chf }} }
+              @else if (result()) { {{ savingsTotal() | chf }} }
+              @else { <ng-container *ngTemplateOutlet="pending" /> }
+            </span>
           </header>
-          @if (gv.group.kind === 'SAVINGS' && taxDataMissing()) {
-            <div class="banner warn small" role="status">{{ 'savings.noTaxData' | translate }}</div>
-          }
           @if (!isCollapsed(gv.group.id)) {
           @if (gv.group.kind === 'SAVINGS') {
             <!-- primary: Säule 3a first, then own positions -->
@@ -135,15 +189,20 @@
               }
             </ul>
             <hr class="slot-divider" />
-            <!-- secondary: the savings targets (emergency fund, investment, savings), then own positions -->
-            <ul class="items">
-              @for (a of allocations(); track a[0]) {
-                <ng-container *ngTemplateOutlet="settingsRow; context: { name: a[0], amount: a[1] }" />
-              }
-              @for (i of slotItems(gv, 'SECONDARY'); track i.id) {
-                <ng-container *ngTemplateOutlet="itemRow; context: { $implicit: i, gv: gv }" />
-              }
-            </ul>
+            @if (taxDataMissing()) {
+              <!-- the split needs the tax data: the note stands in for everything below the separator -->
+              <div class="banner warn small no-tax" role="status">{{ 'savings.noTaxData' | translate }}</div>
+            } @else {
+              <!-- secondary: the savings targets (emergency fund, investment, savings), then own positions -->
+              <ul class="items">
+                @for (a of allocations(); track a[0]) {
+                  <ng-container *ngTemplateOutlet="settingsRow; context: { name: a[0], amount: a[1] }" />
+                }
+                @for (i of slotItems(gv, 'SECONDARY'); track i.id) {
+                  <ng-container *ngTemplateOutlet="itemRow; context: { $implicit: i, gv: gv }" />
+                }
+              </ul>
+            }
           } @else {
             <ul class="items">
               @for (i of gv.items; track i.id) {
@@ -180,6 +239,13 @@
   </div>
 }
 
+<!-- stands for a figure that needs the tax data: a spinner while it is on its way -->
+<ng-template #pending>
+  @if (taxLoading()) {
+    <span class="spinner" role="img" [attr.aria-label]="'tax.loadingData' | translate"></span>
+  } @else { <span class="muted">–</span> }
+</ng-template>
+
 <!-- a row that comes from the scenario settings (Säule 3a, savings targets); click opens them -->
 <ng-template #settingsRow let-name="name" let-amount="amount">
   <li>
@@ -206,7 +272,7 @@
         · {{ i.amount | chf }}{{ i.sharedBy > 1 ? ' ÷ ' + i.sharedBy : '' }}
         @if (gv.group.kind === 'SAVINGS') { · {{ (i.free ? 'savings.free' : 'savings.bound') | translate }} }</span>
     </button>
-    <span class="num amount">{{ calc()?.itemMonthly?.[i.id] | chf }}</span>
+    <span class="num amount">{{ shown()?.itemMonthly?.[i.id] | chf }}</span>
   </li>
 </ng-template>
 
@@ -229,7 +295,7 @@
   <app-item-dialog [item]="d.item" [groupId]="d.groupId" [savings]="d.savings"(saved)="refreshAfterChange()" (closed)="itemDialog.set(null)" />
 }
 @if (scenarioDialog(); as d) {
-  <app-scenario-dialog [scenario]="scenario()!" [savingsGroup]="savingsGroup()" [create]="d.create" [focusTax]="d.focusTax"
+  <app-scenario-dialog [scenario]="scenario()!" [savingsGroup]="savingsGroup()" [create]="d.create"
                        (created)="onScenarioCreated($event)" (changed)="loadSelected()" (saved)="refreshAfterChange()"
                        (closed)="scenarioDialog.set(null)" />
 }

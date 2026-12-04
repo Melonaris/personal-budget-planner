@@ -1,4 +1,4 @@
-import { Component, DestroyRef, ElementRef, OnInit, afterNextRender, inject, input, output, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, input, output, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -67,7 +67,7 @@ import { TaxSection, toBody } from './tax-dialog';
           </label>
         </div>
 
-        <hr #taxStart />
+        <hr />
         <app-tax-section [scenario]="scenario()" [create]="create()" [year]="year()"
                          (changed)="changed.emit()" />
 
@@ -95,15 +95,12 @@ export class ScenarioDialog implements OnInit {
   readonly savingsGroup = input<GroupView | null>(null);
   /** Set up a new scenario as a copy of `scenario` instead of changing it. */
   readonly create = input(false);
-  /** Scroll to the tax inputs when the dialog opens. */
-  readonly focusTax = input(false);
   /** Id of the newly created scenario. */
   readonly created = output<number>();
   readonly saved = output<void>();
   /** The tax table changed (import): the page reloads while the dialog stays open. */
   readonly changed = output<void>();
   private readonly tax = viewChild(TaxSection);
-  private readonly taxStart = viewChild.required<ElementRef<HTMLElement>>('taxStart');
   readonly closed = output<void>();
 
   private readonly api = inject(ApiService);
@@ -126,13 +123,6 @@ export class ScenarioDialog implements OnInit {
     thresholdPercent: [20, [Validators.required, Validators.min(0), Validators.max(100)]],
     marginPercent: [3, [Validators.required, Validators.min(0), Validators.max(100)]],
   });
-
-  constructor() {
-    // after the modal has opened (it does so in its own afterNextRender)
-    afterNextRender(() => setTimeout(() => {
-      if (this.focusTax()) { this.taxStart().nativeElement.scrollIntoView({ block: 'start' }); }
-    }));
-  }
 
   async ngOnInit(): Promise<void> {
     const s = this.scenario();
