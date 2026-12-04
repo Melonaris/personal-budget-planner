@@ -112,7 +112,7 @@ public class CalculationService {
         Params params = new Params(s.homeofficeDays(), s.holidayWeeks(), s.savingsThreshold());
         List<TargetRow> targetRows = scenarios.targets(s.id());
         List<SavingsTarget> targets = targetRows.stream()
-                .map(t -> new SavingsTarget(t.name(), t.share(), t.emergencyFund())).toList();
+                .map(t -> toTarget(t, ledger.balance(s.userId(), t.name()).orElse(orZero(t.startBalance())))).toList();
         EmergencyBalance emergency = emergencyBalance(s, targetRows);
         SavingsPlan plan = new SavingsPlan(s.pillar3aYearly(), s.emergencyMonths(), emergency.amount(), targets);
 
@@ -142,6 +142,15 @@ public class CalculationService {
                 emergency.fromLedger());
     }
 
+    private static BigDecimal orZero(BigDecimal v) {
+        return v == null ? BigDecimal.ZERO : v;
+    }
+
+    private static SavingsTarget toTarget(TargetRow t, BigDecimal balance) {
+        return new SavingsTarget(t.name(), t.share(), t.emergencyFund(), "FIXED".equals(t.kind()),
+                orZero(t.monthlyAmount()), t.limitAmount(), t.limitMonths(), balance);
+    }
+
     /** The ledger is the source of the emergency balance as soon as it holds entries for that fund. */
     private EmergencyBalance emergencyBalance(ScenarioRow s, List<TargetRow> targets) {
         return targets.stream().filter(TargetRow::emergencyFund).findFirst()
@@ -162,8 +171,6 @@ public class CalculationService {
         Salary salary = salary(in.salaryRow());
         Params params = new Params(s.homeofficeDays(), s.holidayWeeks(), s.savingsThreshold());
         List<TargetRow> targetRows = scenarios.targets(s.id());
-        List<SavingsTarget> targets = targetRows.stream()
-                .map(t -> new SavingsTarget(t.name(), t.share(), t.emergencyFund())).toList();
         String emergencyName = targetRows.stream().filter(TargetRow::emergencyFund).map(TargetRow::name)
                 .findFirst().orElse(null);
 
@@ -186,6 +193,8 @@ public class CalculationService {
             java.time.LocalDate monthEnd = first.plusMonths(m).atEndOfMonth();
             List<Group> groups = withCredits(in.plainGroups(), in.credits(),
                     v -> CreditService.countsOn(v.credit(), monthEnd));
+            final Map<String, BigDecimal> now = balance;
+            List<SavingsTarget> targets = targetRows.stream().map(t -> toTarget(t, now.get(t.name()))).toList();
             BudgetCalculator.Result r = BudgetCalculator.calculate(salary, in.table(), groups, params,
                     new SavingsPlan(s.pillar3aYearly(), s.emergencyMonths(), emergency, targets));
             target = r.emergencyTarget();

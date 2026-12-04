@@ -107,7 +107,7 @@ public class ScenarioRepo {
                 source.holidayWeeks(), source.savingsThreshold(), source.pillar3aYearly(),
                 source.emergencyMonths(), source.emergencyBalance()));
         for (TargetRow t : targets(source.id())) {
-            insertTarget(newId, t.name(), t.share(), t.emergencyFund(), t.sortOrder(), t.accountId());
+            insertTarget(newId, t, t.sortOrder());
         }
         for (GroupRow g : groups(source.id())) {
             long gid = insertGroup(newId, g.name(), g.active(), g.sortOrder(), g.kind(), g.hidden());
@@ -194,9 +194,18 @@ public class ScenarioRepo {
 
     public void insertTarget(long scenarioId, String name, BigDecimal share, boolean emergency, int order,
                              Long accountId) {
-        jdbc.sql("insert into savings_target (scenario_id, name, share, emergency_fund, sort_order, account_id) values (:s,:n,:sh,:e,:o,:a)")
-                .param("s", scenarioId).param("n", name).param("sh", share).param("e", emergency).param("o", order)
-                .param("a", accountId).update();
+        insertTarget(scenarioId, new TargetRow(0, scenarioId, name, share, emergency, order, accountId, "PERCENT",
+                BigDecimal.ZERO, null, null, null), order);
+    }
+
+    public void insertTarget(long scenarioId, TargetRow t, int order) {
+        jdbc.sql("""
+                insert into savings_target (scenario_id, name, share, emergency_fund, sort_order, account_id,
+                                            kind, monthly_amount, limit_amount, limit_months, start_balance)
+                values (:s,:n,:sh,:e,:o,:a,:k,:ma,:la,:lm,:sb)""")
+                .param("s", scenarioId).param("n", t.name()).param("sh", t.share()).param("e", t.emergencyFund())
+                .param("o", order).param("a", t.accountId()).param("k", t.kind()).param("ma", t.monthlyAmount())
+                .param("la", t.limitAmount()).param("lm", t.limitMonths()).param("sb", t.startBalance()).update();
     }
 
     @Transactional
@@ -204,7 +213,7 @@ public class ScenarioRepo {
         jdbc.sql("delete from savings_target where scenario_id=:s").param("s", scenarioId).update();
         int order = 0;
         for (TargetRow t : targets) {
-            insertTarget(scenarioId, t.name(), t.share(), t.emergencyFund(), order++, t.accountId());
+            insertTarget(scenarioId, t, order++);
         }
     }
 

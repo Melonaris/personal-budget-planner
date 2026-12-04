@@ -225,4 +225,56 @@ class BudgetCalculatorTest {
                 List.of(), DemoData.params(), bad))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("100 %");
     }
+
+    private BudgetCalculator.Result withTargets(SavingsTarget... targets) {
+        return BudgetCalculator.calculate(DemoData.salary(), DemoData.taxTable(), DemoData.groups(), DemoData.params(),
+                new SavingsPlan(bd(1260), 6, bd(0), List.of(targets)));
+    }
+
+    @Test
+    void aFixedEntryIsServedFirstAndThePercentEntriesShareTheRest() {
+        var r = withTargets(
+                new SavingsTarget("Reise", bd(0), false, true, bd("300"), null, null, bd(0)),
+                new SavingsTarget("A", bd("0.5"), false), new SavingsTarget("B", bd("0.5"), false));
+        assertThat(r.allocations().get("Reise")).isEqualByComparingTo("300");
+        assertThat(r.allocations().get("A")).isCloseTo(r.remainingToSplit().subtract(bd(300)).divide(bd(2)), within(bd("0.000001")));
+        assertThat(r.unallocated()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void anEntryAtItsAmountLimitGetsNothingAndTheOthersTakeOver() {
+        var full = new SavingsTarget("A", bd("0.5"), false, false, bd(0), bd("1000"), null, bd("1000"));
+        var open = new SavingsTarget("A", bd("0.5"), false, false, bd(0), bd("1000"), null, bd("999.99"));
+        var other = new SavingsTarget("B", bd("0.5"), false);
+        assertThat(withTargets(full, other).allocations().get("A")).isEqualByComparingTo("0");
+        assertThat(withTargets(full, other).allocations().get("B")).isCloseTo(withTargets(full, other).remainingToSplit(), within(bd("0.000001")));
+        // one cent below the limit: still gets its share (it may pass the limit in this month)
+        assertThat(withTargets(open, other).allocations().get("A")).isGreaterThan(bd(0));
+    }
+
+    @Test
+    void aLimitInMonthsOfEssentialCostsIsMeasuredWithPillar3aIncluded() {
+        // essential 2183.33 + 3a 105 = 2288.33 per month; 2 months = 4576.67
+        var below = new SavingsTarget("A", bd("0.5"), false, false, bd(0), null, 2, bd("4576"));
+        var reached = new SavingsTarget("A", bd("0.5"), false, false, bd(0), null, 2, bd("4577"));
+        var other = new SavingsTarget("B", bd("0.5"), false);
+        assertThat(withTargets(below, other).allocations().get("A")).isGreaterThan(bd(0));
+        assertThat(withTargets(reached, other).allocations().get("A")).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void aFullFixedEntryFreesItsMoneyForThePercentEntriesOnly() {
+        var fixedFull = new SavingsTarget("F", bd(0), false, true, bd("300"), bd("500"), null, bd("500"));
+        var a = new SavingsTarget("A", bd("1"), false);
+        var r = withTargets(fixedFull, a);
+        assertThat(r.allocations().get("F")).isEqualByComparingTo("0");
+        assertThat(r.allocations().get("A")).isCloseTo(r.remainingToSplit(), within(bd("0.000001")));
+    }
+
+    @Test
+    void sharesOfFixedEntriesDoNotCountForThe100Percent() {
+        var fixed = new SavingsTarget("F", bd(0), false, true, bd("100"), null, null, bd(0));
+        var a = new SavingsTarget("A", bd("1"), false);
+        assertThat(withTargets(fixed, a).allocations()).containsKeys("F", "A");
+    }
 }

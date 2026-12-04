@@ -95,8 +95,15 @@ public class BudgetController {
             Boolean free) {
     }
 
+    /**
+     * kind FIXED: up to monthlyAmount per month, served first. PERCENT: share of the rest (shares of all PERCENT
+     * entries add up to 100 %). Limit (limitAmount or limitMonths) and startBalance are optional.
+     */
     public record TargetBody(@NotBlank String name, @NotNull @DecimalMin("0") @DecimalMax("1") BigDecimal share,
-                             boolean emergencyFund, Long accountId) {
+                             boolean emergencyFund, Long accountId,
+                             @Pattern(regexp = "FIXED|PERCENT") String kind, @DecimalMin("0") BigDecimal monthlyAmount,
+                             @DecimalMin("0") BigDecimal limitAmount, @Min(0) @Max(240) Integer limitMonths,
+                             @DecimalMin("0") BigDecimal startBalance) {
     }
 
     public record GroupView(GroupRow group, List<ItemRow> items) {
@@ -187,15 +194,19 @@ public class BudgetController {
                                           @RequestBody List<@Valid TargetBody> body) {
         scenario(me, id);
         body.forEach(t -> checkAccount(me, t.accountId()));
-        BigDecimal sum = body.stream().map(TargetBody::share).reduce(BigDecimal.ZERO, BigDecimal::add);
-        if (!body.isEmpty() && sum.compareTo(BigDecimal.ONE) != 0) {
+        List<TargetBody> percent = body.stream().filter(t -> !"FIXED".equals(t.kind())).toList();
+        BigDecimal sum = percent.stream().map(TargetBody::share).reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (!percent.isEmpty() && sum.compareTo(BigDecimal.ONE) != 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "SHARES_MUST_BE_100_PERCENT");
         }
         if (body.stream().filter(TargetBody::emergencyFund).count() > 1) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ONLY_ONE_EMERGENCY_FUND");
         }
         scenarios.replaceTargets(id, body.stream()
-                .map(t -> new TargetRow(0, id, t.name(), t.share(), t.emergencyFund(), 0, t.accountId())).toList());
+                .map(t -> new TargetRow(0, id, t.name(), "FIXED".equals(t.kind()) ? BigDecimal.ZERO : t.share(),
+                        t.emergencyFund(), 0, t.accountId(), t.kind() == null ? "PERCENT" : t.kind(),
+                        t.monthlyAmount() == null ? BigDecimal.ZERO : t.monthlyAmount(), t.limitAmount(),
+                        t.limitMonths(), t.startBalance())).toList());
         return scenarios.targets(id);
     }
 

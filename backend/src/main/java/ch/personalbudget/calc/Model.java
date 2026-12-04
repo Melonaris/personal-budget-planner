@@ -125,7 +125,17 @@ public final class Model {
     public record Params(BigDecimal homeofficeDaysPerWeek, BigDecimal holidayWeeks, BigDecimal savingsThreshold) {
     }
 
-    public record SavingsTarget(String name, BigDecimal share, boolean emergencyFund) {
+    /**
+     * One secondary savings entry. kind FIXED: up to monthlyAmount per month, served first. PERCENT: share of the rest.
+     * Limit: limitAmount (CHF) or limitMonths x (essential costs + pillar 3a); balance = what is saved so far.
+     * Once balance has reached the limit the entry is full and gets nothing (it may pass the limit in the month it crosses it).
+     */
+    public record SavingsTarget(String name, BigDecimal share, boolean emergencyFund, boolean fixed,
+                                BigDecimal monthlyAmount, BigDecimal limitAmount, Integer limitMonths,
+                                BigDecimal balance) {
+        public SavingsTarget(String name, BigDecimal share, boolean emergencyFund) {
+            this(name, share, emergencyFund, false, BigDecimal.ZERO, null, null, BigDecimal.ZERO);
+        }
     }
 
     /** Shares of all targets must add up to 1 (100 %). */

@@ -153,12 +153,17 @@ public final class BudgetCalculator {
         BigDecimal emergencyTarget = bd(plan.emergencyMonths()).multiply(essential.add(pillar3a));
         boolean reached = plan.emergencyBalance().compareTo(emergencyTarget) >= 0;
 
-        // the emergency fund is limited by its target: once the balance reaches it, it gets nothing and the
+        // the emergency fund is limited by its target: once the balance has reached it, it gets nothing and the
         // rest goes to the other entries (see SavingsAllocator)
         List<SavingsAllocator.Entry> entries = new ArrayList<>();
         for (SavingsTarget t : plan.targets()) {
-            BigDecimal room = t.emergencyFund() ? emergencyTarget.subtract(plan.emergencyBalance()).max(BigDecimal.ZERO) : null;
-            entries.add(SavingsAllocator.Entry.percent(t.name(), t.share(), room));
+            // the month it crosses the limit it may go past it; from the next month on it is full
+            BigDecimal limit = t.limitAmount() != null ? t.limitAmount()
+                    : t.limitMonths() != null ? bd(t.limitMonths()).multiply(essential.add(pillar3a)) : null;
+            boolean full = t.emergencyFund() ? reached : limit != null && t.balance().compareTo(limit) >= 0;
+            BigDecimal room = full ? BigDecimal.ZERO : null;
+            entries.add(t.fixed() ? SavingsAllocator.Entry.fixed(t.name(), t.monthlyAmount(), room)
+                    : SavingsAllocator.Entry.percent(t.name(), t.share(), room));
         }
         SavingsAllocator.Allocation split = SavingsAllocator.allocate(remaining, entries);
         Map<String, BigDecimal> allocations = split.amounts();
@@ -190,10 +195,14 @@ public final class BudgetCalculator {
             return; // no savings targets defined yet: nothing to split
         }
         BigDecimal sum = BigDecimal.ZERO;
+        boolean any = false;
         for (SavingsTarget t : plan.targets()) {
-            sum = sum.add(t.share());
+            if (!t.fixed()) {
+                sum = sum.add(t.share());
+                any = true;
+            }
         }
-        if (sum.subtract(BigDecimal.ONE).abs().compareTo(TOLERANCE) > 0) {
+        if (any && sum.subtract(BigDecimal.ONE).abs().compareTo(TOLERANCE) > 0) {
             throw new IllegalArgumentException("savings shares must add up to 100 %, got " + sum.multiply(HUNDRED) + " %");
         }
     }

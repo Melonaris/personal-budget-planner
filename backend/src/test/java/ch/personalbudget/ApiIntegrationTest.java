@@ -289,4 +289,29 @@ class ApiIntegrationTest {
                 .content("[{\"name\":\"A\",\"share\":0.6,\"emergencyFund\":false},{\"name\":\"B\",\"share\":0.6,\"emergencyFund\":false}]"))
                 .andExpect(status().isBadRequest());
     }
+
+    @Test
+    void savingsEntriesKeepTheirRuleLimitAndStartBalance() throws Exception {
+        MockHttpSession s = demo();
+        long copy = copyScenario(s, "Mit Regeln");
+        // the FIXED entry does not count for the 100 %, the two PERCENT entries must
+        mvc.perform(put("/api/scenarios/" + copy + "/savings-targets").session(s).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("[{\"name\":\"Reise\",\"share\":0,\"emergencyFund\":false,\"kind\":\"FIXED\",\"monthlyAmount\":200,\"limitAmount\":1500,\"startBalance\":300},"
+                                + "{\"name\":\"A\",\"share\":0.7,\"emergencyFund\":false,\"kind\":\"PERCENT\",\"limitMonths\":3},"
+                                + "{\"name\":\"B\",\"share\":0.3,\"emergencyFund\":false}]"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].kind").value("FIXED"))
+                .andExpect(jsonPath("$[0].monthlyAmount").value(200))
+                .andExpect(jsonPath("$[0].limitAmount").value(1500))
+                .andExpect(jsonPath("$[0].startBalance").value(300))
+                .andExpect(jsonPath("$[1].limitMonths").value(3))
+                .andExpect(jsonPath("$[2].kind").value("PERCENT"));
+        mvc.perform(put("/api/scenarios/" + copy + "/savings-targets").session(s).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("[{\"name\":\"A\",\"share\":0.7,\"emergencyFund\":false},{\"name\":\"B\",\"share\":0.2,\"emergencyFund\":false}]"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/scenarios/" + copy + "/calculation").session(s)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.allocations.Reise").value(200.0));
+    }
 }
