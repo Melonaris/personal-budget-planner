@@ -29,21 +29,21 @@ function localToday(): string {
   selector: 'app-salary',
   imports: [TranslatePipe, ChfPipe, ChangeDialog, EmployerDialog, DeductionDialog, Segmented],
   template: `
-    <h1>{{ 'salary.title' | translate }}</h1>
-
-    <div class="row picker">
-      @if (employers().length > 0) {
-        <label class="grow">
-          <span class="hidden-visually">{{ 'salary.employer' | translate }}</span>
-          <select (change)="selectEmployer($any($event.target).value)">
-            @for (e of employers(); track e.employer.id) {
-              <option [value]="e.employer.id" [selected]="e.employer.id === employerId()">{{ e.employer.name }}</option>
-            }
-          </select>
-        </label>
-      } @else { <span class="grow"></span> }
+    <div class="row title">
+      <h1 class="grow">{{ 'salary.title' | translate }}</h1>
       <button type="button" class="secondary" (click)="employerDialog.set({ employer: null })">{{ 'employer.add' | translate }}</button>
     </div>
+
+    @if (employers().length > 0) {
+      <label class="picker">
+        <span class="hidden-visually">{{ 'salary.employer' | translate }}</span>
+        <select (change)="selectEmployer($any($event.target).value)">
+          @for (e of employers(); track e.employer.id) {
+            <option [value]="e.employer.id" [selected]="e.employer.id === employerId()">{{ e.employer.name }}</option>
+          }
+        </select>
+      </label>
+    }
 
     @if (deductionTask(); as t) {
       <div class="banner warn task" role="status">
@@ -196,7 +196,9 @@ function localToday(): string {
   `,
   styles: `
     section { margin-bottom: 1rem; }
-    .picker { margin-bottom: 1rem; }
+    .title { margin-bottom: .75rem; }
+    .title h1 { margin: 0; }
+    .picker { display: block; margin-bottom: 1rem; }
     .picker select { font-weight: 600; font-size: 1.05rem; }
     .task { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; margin-bottom: 1rem; }
     .big { font-size: 1.5rem; font-weight: 700; }
