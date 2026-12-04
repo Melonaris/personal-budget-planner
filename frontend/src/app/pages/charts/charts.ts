@@ -211,7 +211,7 @@ const HORIZONS: Horizon[] = ['THIS_YEAR', 'NEXT_YEAR', 'FIVE_YEARS'];
             </table>
           </div>
         } @else {
-          <app-line-chart [series]="creditSeries()" [vMarks]="creditMarks()" [area]="true"
+          <app-line-chart [series]="creditSeries()" [vMarks]="creditMarks()" [area]="true" [yearsOnly]="true"
                           [label]="'charts.creditCurve' | translate" [labelOf]="monthLabel" />
           <p class="muted small">{{ 'charts.creditHelp' | translate: { payment: (cv.monthlyPayment | chf) } }}</p>
         }

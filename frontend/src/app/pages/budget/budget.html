@@ -4,20 +4,26 @@
   <p class="banner warn">{{ 'scenario.none' | translate }}</p>
 } @else {
   <div class="toolbar">
-    <label class="select">
-      <span class="hidden-visually">{{ 'scenario.select' | translate }}</span>
-      <select [value]="selectedId()" (change)="onSelect($any($event.target).value)">
-        @for (s of scenarios(); track s.id) { <option [value]="s.id" [selected]="s.id === selectedId()">{{ s.isBase ? '★ ' : '' }}{{ s.name }}</option> }
-      </select>
-    </label>
-    <span class="muted small">{{ (scenario()!.yearFollowsCurrent ? 'scenario.yearShownCurrent' : 'scenario.yearShown') | translate: { year: scenario()!.year } }}</span>
-    <div class="toolbar-actions">
-      <button type="button" class="secondary faded" [title]="'scenario.duplicate' | translate" (click)="newScenario()">{{ 'scenario.duplicateShort' | translate }}</button>
-      <button type="button" class="secondary" (click)="openScenario()">{{ 'scenario.settings' | translate }}</button>
+    <div class="picker">
+      <label class="select">
+        <span class="hidden-visually">{{ 'scenario.select' | translate }}</span>
+        <select [value]="selectedId()" (change)="onSelect($any($event.target).value)">
+          @for (s of scenarios(); track s.id) { <option [value]="s.id" [selected]="s.id === selectedId()">{{ s.isBase ? '★ ' : '' }}{{ s.name }}</option> }
+        </select>
+      </label>
+      <button type="button" class="secondary tool" [title]="'scenario.duplicate' | translate" [attr.aria-label]="'scenario.duplicate' | translate" (click)="newScenario()">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" /></svg>
+      </button>
+      <button type="button" class="secondary tool" [title]="'scenario.settings' | translate" [attr.aria-label]="'scenario.settings' | translate" (click)="openScenario()">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M10.14 5.05L10.51 2.62L13.49 2.62L13.86 5.05L15.6 5.76L17.58 4.31L19.69 6.42L18.24 8.4L18.95 10.14L21.38 10.51L21.38 13.49L18.95 13.86L18.24 15.6L19.69 17.58L17.58 19.69L15.6 18.24L13.86 18.95L13.49 21.38L10.51 21.38L10.14 18.95L8.4 18.24L6.42 19.69L4.31 17.58L5.76 15.6L5.05 13.86L2.62 13.49L2.62 10.51L5.05 10.14L5.76 8.4L4.31 6.42L6.42 4.31L8.4 5.76z" /></svg>
+      </button>
       @if (!scenario()!.isBase) {
-        <button type="button" class="danger" (click)="deleteScenario()">{{ 'common.delete' | translate }}</button>
+        <button type="button" class="danger tool" [title]="'common.delete' | translate" [attr.aria-label]="'common.delete' | translate" (click)="deleteScenario()">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /></svg>
+        </button>
       }
     </div>
+    <span class="muted small">{{ (scenario()!.yearFollowsCurrent ? 'scenario.yearShownCurrent' : 'scenario.yearShown') | translate: { year: scenario()!.year } }}</span>
   </div>
 
   @if (actionError()) {
@@ -33,7 +39,6 @@
           <h2>{{ 'calc.notPossible' | translate }}</h2>
           <div class="banner warn">{{ 'error.' + calcError() | translate }}</div>
           @switch (calcError()) {
-            @case ('NO_EMPLOYER') { <button type="button" (click)="openScenario()">{{ 'scenario.settings' | translate }}</button> }
             @case ('NO_SALARY_SETTINGS') { <a class="btn" routerLink="/einstellungen">{{ 'nav.settings' | translate }}</a> }
           }
         </section>
@@ -193,7 +198,10 @@
                 <ng-container *ngTemplateOutlet="itemRow; context: { $implicit: i, gv: gv }" />
               }
             </ul>
-            <hr class="slot-divider" />
+            <!-- the divider only separates: it needs at least one position above and one below -->
+            @if (!taxDataMissing() && (primaryRows().length || slotItems(gv, 'PRIMARY').length) && (allocations().length || slotItems(gv, 'SECONDARY').length)) {
+              <hr class="slot-divider" />
+            }
             @if (taxDataMissing()) {
               <!-- the split needs the tax data: the note stands in for everything below the separator -->
               <div class="banner warn small no-tax" role="status">{{ 'savings.noTaxData' | translate }}</div>
@@ -216,9 +224,7 @@
             </ul>
           }
           <div class="row group-footer">
-            @if (gv.group.kind === 'SAVINGS') {
-              <button type="button" class="secondary" (click)="savingsOpen.set(true)">{{ 'savingsDialog.edit' | translate }}</button>
-            } @else {
+            @if (gv.group.kind !== 'SAVINGS') {
               <button type="button" class="secondary" (click)="itemDialog.set({ item: null, groupId: gv.group.id, savings: false })">+ {{ 'item.new' | translate }}</button>
             }
             <span class="grow"></span>
@@ -227,6 +233,9 @@
                       [attr.aria-label]="'group.menu' | translate" (click)="toggleMenu(gv.group.id)">⋯</button>
               @if (openMenu() === gv.group.id) {
                 <div class="menu-pop" role="menu">
+                  @if (gv.group.kind === 'SAVINGS') {
+                    <button type="button" role="menuitem" class="menu-item" (click)="openMenu.set(null); savingsOpen.set(true)">{{ 'savingsDialog.edit' | translate }}</button>
+                  }
                   <button type="button" role="menuitem" class="menu-item" (click)="openMenu.set(null); nameAction.set({ kind: 'renameGroup', group: gv.group })">{{ 'group.rename' | translate }}</button>
                   @if (gv.group.kind !== 'SAVINGS') {
                     <button type="button" role="menuitem" class="menu-item danger-text" (click)="openMenu.set(null); deleteGroup(gv.group)">{{ 'common.delete' | translate }}</button>

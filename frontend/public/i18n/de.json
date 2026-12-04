@@ -44,7 +44,7 @@
     "weekday": { "1": "Mo", "2": "Di", "3": "Mi", "4": "Do", "5": "Fr", "6": "Sa", "7": "So" }
   },
   "month": {
-    "placeholder": "mm . yyyy",
+    "placeholder": "MM.JJJJ",
     "clear": "Leeren",
     "earlierYears": "Frühere Jahre",
     "laterYears": "Spätere Jahre",
@@ -83,7 +83,6 @@
     "confirmDelete": "Szenario «{{name}}» wirklich löschen?",
     "balanceFromLedger": "Wird im Sparverlauf (Seite «Diagramme») geführt und kann dort geändert werden.",
     "duplicate": "Szenario duplizieren",
-    "duplicateShort": "Duplizieren",
     "duplicateHelp": "Kopiert «{{name}}» mit allen Gruppen, Positionen, Krediten, Sparzielen und Einstellungen. Das Original bleibt unverändert.",
     "copyName": "{{name}} (Kopie)"
   },

@@ -1,6 +1,6 @@
 import { Component, computed, input, signal } from '@angular/core';
 import { ChfPipe } from '../../core/chf.pipe';
-import { Frame, linePath, linearScale, monthKey, nearestIndex, niceMax } from './chart-geometry';
+import { Frame, linePath, linearScale, monthKey, nearestIndex, niceMax, yearTicks } from './chart-geometry';
 
 export interface LinePart { points: { x: number; y: number }[]; dashed: boolean }
 export interface LineSeries { name: string; color: string; parts: LinePart[] }
@@ -83,6 +83,8 @@ export class LineChart {
   readonly refLines = input<RefLine[]>([]);
   readonly vMarks = input<VMark[]>([]);
   readonly area = input(false);
+  /** the month axis names only the years; the tooltip still says the month */
+  readonly yearsOnly = input(false);
   readonly label = input('');
   /** text for the tooltip title, given the x of the hovered point */
   readonly labelOf = input<(x: number) => string>((x) => monthKey(Math.round(x)));
@@ -128,6 +130,9 @@ export class LineChart {
     const d = this.domain();
     const first = Math.ceil(d.x0);
     const last = Math.floor(d.x1);
+    if (this.yearsOnly()) {
+      return yearTicks(first, last).map((t) => ({ x: t.x, px: this.px(t.x), label: String(t.year) }));
+    }
     const n = last - first + 1;
     const step = n <= 14 ? 1 : n <= 26 ? 3 : n <= 50 ? 6 : 12;
     const ticks: { x: number; px: number; label: string }[] = [];

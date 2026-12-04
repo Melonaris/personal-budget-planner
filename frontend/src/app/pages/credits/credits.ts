@@ -21,7 +21,8 @@ const MONTH_FORMAT = new Intl.DateTimeFormat('de-CH', { month: 'long', year: 'nu
   template: `
     <div class="row head">
       <h1 class="grow">{{ 'credit.title' | translate }}</h1>
-      <button type="button" (click)="dialog.set({ credit: null })">{{ 'credit.new' | translate }}</button>
+      <button type="button" class="secondary add" (click)="dialog.set({ credit: null })"
+              [attr.aria-label]="'credit.new' | translate" [title]="'credit.new' | translate"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
     </div>
     <p class="muted small">{{ 'credit.help' | translate }}</p>
 
@@ -49,7 +50,7 @@ const MONTH_FORMAT = new Intl.DateTimeFormat('de-CH', { month: 'long', year: 'nu
             </tbody>
           </table>
           @if (curves()[v.credit.id]; as c) {
-            <app-line-chart [series]="c.series" [vMarks]="c.marks" [area]="true" [label]="'charts.creditCurve' | translate" [labelOf]="monthLabel" />
+            <app-line-chart [series]="c.series" [vMarks]="c.marks" [area]="true" [yearsOnly]="true" [label]="'charts.creditCurve' | translate" [labelOf]="monthLabel" />
           }
         </div>
       </section>

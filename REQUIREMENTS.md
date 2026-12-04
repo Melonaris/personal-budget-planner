@@ -54,7 +54,7 @@ All amounts, including food and dining out, are values **you set and change** in
 - `linked`: taken from a credit (3.4).
 
 ### 3.3 Savings plan (per scenario)
-Edited in the **Sparen** group on the budget page with the button "Konfigurieren" (modal "Sparen konfigurieren"). The scenario settings only hold the on/off switch for the Sparplan (locked while the Sparen group has positions).
+Edited in the **Sparen** group on the budget page with "Konfigurieren" in the group's "⋯" menu (modal "Sparen konfigurieren"). The scenario settings only hold the on/off switch for the Sparplan (locked while the Sparen group has positions).
 
 The plan is a list of **positions** (Säule 3a is one of them, added by the user like any other). Each position has a **rule**:
 | Rule | Meaning |

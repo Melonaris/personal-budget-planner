@@ -1,12 +1,10 @@
-/* the scenario selector has the width of the groups column, the actions the width of the side column */
+/* the scenario selector and its icon buttons have the width of the groups column, the year that of the side column */
 .toolbar { display: grid; gap: .5rem; grid-template-columns: 1fr; margin-bottom: 1rem; align-items: center; }
-.toolbar .select { min-width: 0; }
-.toolbar select { font-weight: 600; }
-.toolbar-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
-.toolbar-actions > button { flex: 1 1 auto; }
-/* rarely used: quieter than the other buttons until hovered */
-.toolbar-actions > button.faded { color: var(--muted); border-color: var(--line); font-weight: 500; }
-.toolbar-actions > button.faded:hover:not(:disabled) { color: var(--primary-dark); border-color: var(--primary); }
+.picker { display: flex; gap: .5rem; min-width: 0; }
+.picker .select { flex: 1; min-width: 0; }
+.picker select { font-weight: 600; }
+.tool { flex: none; width: var(--tap); padding: 0; }
+.tool svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 @media (min-width: 900px) {
   .toolbar { grid-template-columns: minmax(0, 1fr) 380px; column-gap: 1rem; }
 }
@@ -72,6 +70,8 @@ table.kv tr.tax-loading td { text-align: left; padding: .2rem 0; }
 .slot-divider { border: none; border-top: 3px solid #98a3b3; margin: 0; }
 .items:has(+ .slot-divider) { margin-bottom: 0; }
 .slot-divider + .items li:first-child { border-top: none; }
+/* a slot without positions takes no room */
+.items:empty { display: none; }
 .count-spacer { flex: none; width: 30px; }
 
 /* footer of a group: new item on the left, "⋯" menu on the right */

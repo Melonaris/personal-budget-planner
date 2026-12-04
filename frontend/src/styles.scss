@@ -63,6 +63,9 @@ button:hover:not(:disabled) { background: var(--primary-dark); }
 button:disabled { opacity: .5; cursor: not-allowed; }
 button.secondary { background: #fff; color: var(--primary); }
 button.secondary:hover:not(:disabled) { background: var(--primary-soft); }
+/* a button that is just a plus: "new account", "new credit" */
+button.add { flex: none; width: var(--tap); padding: 0; }
+button.add svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 /* what a link-like button for a rarely used action opens */
 .panel { padding: .75rem; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
 button.danger { background: #fff; color: var(--danger); border-color: var(--danger); }

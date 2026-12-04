@@ -12,6 +12,18 @@ export function monthKey(index: number): string {
   return `${y}-${String(index - y * 12 + 1).padStart(2, '0')}`;
 }
 
+/**
+ * The Januaries between two running month numbers, for an axis that shows only years: at most `max`, evenly
+ * spaced. A range without a January gets its first month, so the axis still names the year.
+ */
+export function yearTicks(first: number, last: number, max = 10): { x: number; year: number }[] {
+  const januaries: number[] = [];
+  for (let m = Math.ceil(first / 12) * 12; m <= last; m += 12) { januaries.push(m); }
+  const step = Math.ceil(januaries.length / max);
+  const shown = januaries.length ? januaries.filter((_, i) => i % step === 0) : [Math.ceil(first)];
+  return shown.map((x) => ({ x, year: Math.floor(x / 12) }));
+}
+
 /** Axis maximum with a round number, e.g. 8'340 -> 9'000; ticks are 0..max in `steps` equal parts. */
 export function niceMax(value: number, steps = 4): { max: number; ticks: number[] } {
   if (!(value > 0)) { return { max: 1, ticks: [0, 1] }; }
