@@ -142,6 +142,31 @@ class ApiIntegrationTest {
         }
     }
 
+    @Test
+    void scenariosAreListedWithTheBaseFirstThenAToZ() throws Exception {
+        MockHttpSession s = demo();
+        java.util.List<Long> ids = new java.util.ArrayList<>();
+        try {
+            for (String name : new String[]{"zz Umzug", "Zz Ferien", "ÄÄ Auto", "AB Velo"}) {
+                ids.add(copyScenario(s, name));
+            }
+            String body = mvc.perform(get("/api/scenarios").session(s)).andReturn().getResponse()
+                    .getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+            Matcher m = Pattern.compile("\"name\":\"([^\"]*)\"").matcher(body);
+            java.util.List<String> names = new java.util.ArrayList<>();
+            while (m.find()) {
+                names.add(m.group(1));
+            }
+            org.assertj.core.api.Assertions.assertThat(names).first().isEqualTo("Monatsbudget");
+            org.assertj.core.api.Assertions.assertThat(names)
+                    .containsSubsequence("ÄÄ Auto", "AB Velo", "Zz Ferien", "zz Umzug");
+        } finally {
+            for (long id : ids) {
+                mvc.perform(delete("/api/scenarios/" + id).session(s).with(csrf()));
+            }
+        }
+    }
+
     // ---- login and protection ----
 
     @Test

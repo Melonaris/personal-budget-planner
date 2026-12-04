@@ -7,7 +7,7 @@
     <label class="select">
       <span class="hidden-visually">{{ 'scenario.select' | translate }}</span>
       <select [value]="selectedId()" (change)="onSelect($any($event.target).value)">
-        @for (s of scenarios(); track s.id) { <option [value]="s.id" [selected]="s.id === selectedId()">{{ s.name }}{{ s.isBase ? ' ★' : '' }}</option> }
+        @for (s of scenarios(); track s.id) { <option [value]="s.id" [selected]="s.id === selectedId()">{{ s.isBase ? '★ ' : '' }}{{ s.name }}</option> }
       </select>
     </label>
     <span class="muted small">{{ (scenario()!.yearFollowsCurrent ? 'scenario.yearShownCurrent' : 'scenario.yearShown') | translate: { year: scenario()!.year } }}</span>

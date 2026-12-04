@@ -12,9 +12,12 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.text.Collator;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 /** Scenarios with their groups, items and savings targets. Every lookup is scoped to the user. */
@@ -40,9 +43,15 @@ public class ScenarioRepo {
 
     // ---- scenarios ----
 
+    /** The base scenario first, then the others A to Z as in German: case does not matter, Ä sorts with A. */
     public List<ScenarioRow> list(long userId) {
-        return jdbc.sql("select * from scenario where user_id = :u order by is_base desc, name")
-                .param("u", userId).query(ScenarioRow.class).list().stream().map(this::resolveYear).toList();
+        // sorted here: the order of the database depends on its collation
+        Collator german = Collator.getInstance(Locale.GERMAN);
+        Comparator<ScenarioRow> order = Comparator.<ScenarioRow, Boolean>comparing(s -> !s.isBase())
+                .thenComparing(ScenarioRow::name, german::compare);
+        return jdbc.sql("select * from scenario where user_id = :u order by id")
+                .param("u", userId).query(ScenarioRow.class).list().stream().map(this::resolveYear)
+                .sorted(order).toList();
     }
 
     public Optional<ScenarioRow> find(long userId, long id) {
