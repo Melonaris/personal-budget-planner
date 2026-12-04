@@ -15,6 +15,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Year;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -108,7 +109,8 @@ public class DemoSeeder implements ApplicationRunner {
     /** The second demo user: an empty budget like a real first start (only the Sparen group). */
     private void createEmptyUser() {
         long user = people.insertUser(emptyUsername, encoder.encode(emptyPassword));
-        long base = scenarios.insert(user, true, new ScenarioSettings("Monatsbudget", null, 2026, null, "LEDIG",
+        long base = scenarios.insert(user, true, new ScenarioSettings("Monatsbudget", null, Year.now().getValue(),
+                null, "LEDIG",
                 "KONFESSIONSLOS", 0, null, null, bd("0.03"), bd(0), bd(5), bd("0.2"), bd(0), 6, bd(0)));
         scenarios.insertGroup(base, "Sparen", true, 1000, "SAVINGS");
     }

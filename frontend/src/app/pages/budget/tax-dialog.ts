@@ -41,7 +41,6 @@ export function parseTaxRows(text: string): TaxRow[] {
   imports: [ReactiveFormsModule, TranslatePipe, MunicipalitySearch, TaxTableDialog],
   template: `
       <div class="stack" [formGroup]="form">
-        @if (!create()) { <p class="muted small">{{ 'tax.intro' | translate: { scenario: scenario().name } }}</p> }
         <div class="municipality">
           <label class="grow">
             {{ 'tax.municipality' | translate }}
@@ -85,7 +84,6 @@ export function parseTaxRows(text: string): TaxRow[] {
             <input type="number" min="0" step="1000" formControlName="taxWealth" />
           </label>
         </div>
-        <p class="muted small">{{ 'tax.profileHint' | translate }}</p>
       </div>
 
       @if (table(); as t) {

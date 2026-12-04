@@ -48,7 +48,6 @@
     "margin": "Sicherheitsmarge auf Steuern (%)",
     "savingsPlan": "Sparplan",
     "showSavings": "Gruppe «Sparen» und Sparen-Karte anzeigen",
-    "showSavingsHelp": "Ausblenden entfernt die Gruppe «Sparen» und die Sparen-Karte. Die Einstellungen zum Sparen findest du in der Gruppe «Sparen» selbst.",
     "showSavingsLocked": "Die Gruppe «Sparen» enthält Positionen und kann erst ausgeblendet werden, wenn sie leer ist.",
     "pillar3a": "Säule 3a pro Jahr (CHF)",
     "emergencyMonths": "Notgroschen: Monate",
@@ -169,7 +168,6 @@
   "tax": {
     "open": "Steuerangaben bearbeiten",
     "title": "Steuerangaben",
-    "intro": "Diese Angaben gelten nur für das Szenario «{{scenario}}». Andere Szenarien können andere Werte haben, z. B. mit Kindern.",
     "municipality": "Steuergemeinde",
     "newMunicipalityPlaceholder": "Neue Gemeinde",
     "addMunicipality": "Hinzufügen",
@@ -178,7 +176,6 @@
     "children": "Kinder",
     "partnerIncome": "Einkommen Partner/in (CHF pro Jahr)",
     "wealth": "Vermögen (CHF)",
-    "profileHint": "Für jede Kombination aus Gemeinde, Jahr und diesen Angaben (dazu Geburtstag und Vermögen) wird eine eigene Steuertabelle benötigt.",
     "tableTitle": "Steuertabelle",
     "chooseMunicipalityFirst": "Steuergemeinde muss zuerst ausgewählt werden.",
     "showTable": "Steuertabelle anzeigen",

@@ -67,7 +67,7 @@ import { TaxSection, toBody } from './tax-dialog';
             <input type="checkbox" [checked]="showSavings()" [disabled]="showSavings() && sg.items.length > 0"
                    (change)="showSavings.set($any($event.target).checked)" />{{ 'scenario.showSavings' | translate }}
           </label>
-          <p class="muted small">{{ (sg.items.length > 0 ? 'scenario.showSavingsLocked' : 'scenario.showSavingsHelp') | translate }}</p>
+          @if (sg.items.length > 0) { <p class="muted small">{{ 'scenario.showSavingsLocked' | translate }}</p> }
         }
 
         @if (error()) { <div class="banner error" role="alert">{{ error() }}</div> }
@@ -106,7 +106,7 @@ export class ScenarioDialog implements OnInit {
   protected readonly form = inject(FormBuilder).group({
     name: ['', [Validators.required, Validators.maxLength(200)]],
     employerId: [null as number | null],
-    year: [2026, [Validators.required, Validators.min(2000), Validators.max(2200)]],
+    year: [new Date().getFullYear(), [Validators.required, Validators.min(2000), Validators.max(2200)]],
     homeofficeDays: [0, [Validators.required, Validators.min(0), Validators.max(5)]],
     holidayWeeks: [5, [Validators.required, Validators.min(0), Validators.max(52)]],
     thresholdPercent: [20, [Validators.required, Validators.min(0), Validators.max(100)]],
@@ -124,7 +124,8 @@ export class ScenarioDialog implements OnInit {
     const s = this.scenario();
     this.showSavings.set(!(this.savingsGroup()?.group.hidden ?? false));
     this.form.patchValue({
-      name: this.create() ? '' : s.name, employerId: s.employerId, year: s.year, homeofficeDays: s.homeofficeDays,
+      name: this.create() ? '' : s.name, employerId: s.employerId,
+      year: this.create() ? new Date().getFullYear() : s.year, homeofficeDays: s.homeofficeDays,
       holidayWeeks: s.holidayWeeks, thresholdPercent: round2(s.savingsThreshold * 100),
       marginPercent: round2(s.safetyMargin * 100),
     });
