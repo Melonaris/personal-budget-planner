@@ -131,10 +131,12 @@ class TaxApiTest {
     void theStatusShowsOkOrAnEstimateWhenTheProfileChanges() throws Exception {
         MockHttpSession s = login();
         long id = baseId(s);
-        saveBirthday(s, "{\"birthday\":null,\"splitItems\":false}");
+        // the demo birthday, which the demo table was seeded with (other tests change it)
+        String seeded = "{\"birthday\":\"1990-05-15\",\"splitItems\":false}";
+        saveBirthday(s, seeded);
         mvc.perform(get("/api/scenarios/" + id + "/tax-status").session(s)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.state").value("OK"));
-        // a birthday changes the profile: the demo table of 2026 now serves as an estimate
+        // another birthday changes the profile: the demo table of 2026 now serves as an estimate
         saveBirthday(s, "{\"birthday\":\"1999-05-05\",\"splitItems\":false}");
         try {
             mvc.perform(get("/api/scenarios/" + id + "/tax-status").session(s))
@@ -147,7 +149,7 @@ class TaxApiTest {
             mvc.perform(post("/api/scenarios/" + id + "/tax-status/retry").session(s).with(csrf()))
                     .andExpect(status().isAccepted());
         } finally {
-            saveBirthday(s, "{\"birthday\":null,\"splitItems\":false}");
+            saveBirthday(s, seeded);
         }
     }
 

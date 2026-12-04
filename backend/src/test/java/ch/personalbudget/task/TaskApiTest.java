@@ -100,8 +100,10 @@ class TaskApiTest {
     @BeforeEach
     void reset() {
         jdbc.sql("delete from task").update();
-        // the demo user "was created" long ago, so no year is skipped
-        jdbc.sql("update app_user set created_at = timestamp with time zone '2020-01-01 00:00:00+00' where username=:u")
+        // the demo user "was created" long ago, so no year is skipped; without the demo birthday there is no
+        // deduction check next to the year-end task these tests look at
+        jdbc.sql("update app_user set created_at = timestamp with time zone '2020-01-01 00:00:00+00', birthday = null "
+                        + "where username=:u")
                 .param("u", demoUser).update();
     }
 
