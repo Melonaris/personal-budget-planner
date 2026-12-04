@@ -60,9 +60,9 @@ let nextId = 0;
         <div class="cells" [class.days]="view() === 'days'" (keydown)="onArrowKey($event)">
           @switch (view()) {
             @case ('days') {
-              @for (w of weekdays; track w) { <span class="weekday" aria-hidden="true">{{ 'date.weekday.' + w | translate }}</span> }
-              @for (d of days(); track d) {
-                <button type="button" class="cell" [class.other]="+d.slice(5, 7) !== month()" [class.now]="d === today"
+              @for (w of weekdays; track w) { <span class="weekday" [class.weekend]="w > 5" aria-hidden="true">{{ 'date.weekday.' + w | translate }}</span> }
+              @for (d of days(); track d; let i = $index) {
+                <button type="button" class="cell" [class.weekend]="i % 7 > 4" [class.other]="+d.slice(5, 7) !== month()" [class.now]="d === today"
                         [class.chosen]="d === value()" [disabled]="isTooLate(d)" [attr.aria-pressed]="d === value()"
                         [attr.aria-label]="dateText(d)" (click)="choose(d)">{{ +d.slice(8) }}</button>
               }
@@ -116,6 +116,9 @@ let nextId = 0;
     .pop .cell { height: 44px; font-variant-numeric: tabular-nums; }
     .pop .days .cell { height: 36px; }
     .pop .cell.other { color: var(--muted); font-weight: 400; }
+    /* Saturday and Sunday in the primary colour; in the neighbouring months faded like the other days there */
+    .weekday.weekend, .pop .cell.weekend { color: var(--primary); }
+    .pop .cell.weekend.other { opacity: .55; }
     .pop .cell.now { border-color: var(--primary); font-weight: 700; }
     .pop .cell.chosen, .pop .cell.chosen:hover:not(:disabled) { background: var(--primary); color: #fff; }
     .pop .clear { padding: 0 .5rem; color: var(--primary); }

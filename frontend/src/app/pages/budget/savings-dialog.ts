@@ -53,7 +53,7 @@ import { toBody } from './tax-dialog';
                   } @else {
                     <span class="num amt">{{ 'position.every' + e.p.timesPerYear | translate: { amount: e.p.amount } }}</span>
                   }
-                  <button type="button" class="icon" (click)="remove(e.i)" [attr.aria-label]="'common.delete' | translate">×</button>
+                  <button type="button" class="icon" (click)="remove(e.i)" [attr.aria-label]="'common.delete' | translate"><svg class="x" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
                 </div>
               }
             </section>

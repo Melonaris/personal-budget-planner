@@ -69,6 +69,8 @@ button.danger { background: #fff; color: var(--danger); border-color: var(--dang
 button.danger:hover:not(:disabled) { background: var(--danger-soft); }
 button.link { background: none; border: none; color: var(--primary); padding: 0 .25rem; min-height: 32px; font-weight: 500; text-decoration: underline; }
 button.icon { background: none; border: none; color: var(--text); font-size: 1.5rem; width: var(--tap); padding: 0; }
+/* the closing cross is drawn: a "×" character sits off centre, differently in every font. It never shrinks in a row. */
+button.icon svg.x { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.25; stroke-linecap: round; }
 /* the generic button hover (dark fill) must not hide the text of these flat buttons */
 button.icon:hover:not(:disabled) { background: var(--primary-soft); color: var(--primary-dark); }
 button.link:hover:not(:disabled) { background: var(--primary-soft); color: var(--primary-dark); }

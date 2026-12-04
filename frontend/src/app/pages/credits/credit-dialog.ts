@@ -56,7 +56,7 @@ let nextKey = 0;
             <input class="amount" type="number" inputmode="decimal" min="0" step="100" [value]="d.amount"
                    (input)="setDraw($index, 'amount', +$any($event.target).value)"
                    [attr.aria-label]="'credit.drawAmount' | translate" />
-            <button type="button" class="icon" (click)="removeDraw($index)" [attr.aria-label]="'common.delete' | translate">×</button>
+            <button type="button" class="icon" (click)="removeDraw($index)" [attr.aria-label]="'common.delete' | translate"><svg class="x" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
           </div>
         }
         <div class="row">
