@@ -60,7 +60,7 @@ public class TransferService {
                 }
             }
         }
-        for (CreditService.CreditView v : credits.views(scenarioId)) {
+        for (CreditService.BudgetCredit v : credits.ofScenario(userId, scenarioId)) {
             if (v.countsNow() && v.summary().monthlyPayment().signum() > 0) {
                 add(byAccount, unassigned, v.credit().accountId(),
                         new Line("CREDIT", v.credit().name(), v.summary().monthlyPayment()));

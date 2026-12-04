@@ -49,6 +49,8 @@ services:
 
   frontend:
     build: ./frontend
+    environment:
+      APP_VERSION: ${APP_VERSION:-}   # empty: the footer shows the version of package.json
     depends_on:
       backend:
         condition: service_healthy

@@ -15,6 +15,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.Year;
 import java.util.ArrayList;
 import java.util.List;
@@ -29,6 +30,9 @@ import static ch.personalbudget.calc.Money.bd;
 @Order(1) // before UserBootstrap: where demo data is switched on, its user comes first
 @ConditionalOnProperty(name = "app.seed-demo", havingValue = "true")
 public class DemoSeeder implements ApplicationRunner {
+
+    /** Invented. Without a birthday no tax tables are fetched, because the tax depends on the age. */
+    private static final LocalDate BIRTHDAY = LocalDate.of(1990, 5, 15);
 
     private final PeopleRepo people;
     private final ScenarioRepo scenarios;
@@ -64,6 +68,7 @@ public class DemoSeeder implements ApplicationRunner {
             return;
         }
         long user = people.insertUser(username, encoder.encode(password));
+        people.setBirthday(user, BIRTHDAY); // before the tax profile below: the age is part of it
         java.time.LocalDate entry = java.time.LocalDate.of(2026, 1, 1);
         long employer = people.insertEmployer(user, new ch.personalbudget.data.Rows.EmployerData("Demo AG", entry,
                 null, bd(6000), false, 12, java.util.List.of()));
@@ -71,7 +76,7 @@ public class DemoSeeder implements ApplicationRunner {
         long mels = people.insertMunicipality(user, "Mels", "SG");
         people.insertMunicipality(user, "Hasle b. B.", "BE");
 
-        ScenarioSettings settings = new ScenarioSettings("Monatsbudget", employer, 2026, mels, "LEDIG",
+        ScenarioSettings settings = new ScenarioSettings("Monatsbudget", employer, 2026, false, mels, "LEDIG",
                 "KONFESSIONSLOS", 0, null, null, bd("0.03"), bd(2), bd(5), bd("0.2"), bd(0), 6, bd(5000));
         long scenario = scenarios.insert(user, true, settings);
         scenarios.insertGroup(scenario, "Sparen", true, 1000, "SAVINGS");
@@ -109,7 +114,8 @@ public class DemoSeeder implements ApplicationRunner {
     /** The second demo user: an empty budget like a real first start (only the Sparen group). */
     private void createEmptyUser() {
         long user = people.insertUser(emptyUsername, encoder.encode(emptyPassword));
-        long base = scenarios.insert(user, true, new ScenarioSettings("Monatsbudget", null, Year.now().getValue(),
+        people.setBirthday(user, BIRTHDAY);
+        long base = scenarios.insert(user, true, new ScenarioSettings("Monatsbudget", null, Year.now().getValue(), true,
                 null, "LEDIG",
                 "KONFESSIONSLOS", 0, null, null, bd("0.03"), bd(0), bd(5), bd("0.2"), bd(0), 6, bd(0)));
         scenarios.insertGroup(base, "Sparen", true, 1000, "SAVINGS");

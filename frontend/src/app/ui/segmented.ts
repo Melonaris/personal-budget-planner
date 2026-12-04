@@ -1,8 +1,8 @@
 import { Component, computed, input, model } from '@angular/core';
 import { TranslatePipe } from '@ngx-translate/core';
 
-/** labelKey is a key of the translation file. */
-export interface SegmentedOption { value: string; labelKey: string }
+/** labelKey is a key of the translation file. With an icon, the label is only the tooltip and accessible name. */
+export interface SegmentedOption { value: string; labelKey: string; icon?: 'list' | 'graph' }
 
 /**
  * A switch between a few options. The chosen one is highlighted by a thumb that slides to it
@@ -16,7 +16,14 @@ export interface SegmentedOption { value: string; labelKey: string }
       <span class="thumb" aria-hidden="true"></span>
       @for (o of options(); track o.value) {
         <button type="button" role="radio" [attr.aria-checked]="o.value === value()" [class.on]="o.value === value()"
-                (click)="value.set(o.value)">{{ o.labelKey | translate }}</button>
+                [attr.aria-label]="o.icon ? (o.labelKey | translate) : null" [attr.title]="o.icon ? (o.labelKey | translate) : null"
+                (click)="value.set(o.value)">
+          @if (o.icon) {
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path [attr.d]="icons[o.icon]" />
+            </svg>
+          } @else { {{ o.labelKey | translate }} }
+        </button>
       }
     </div>
   `,
@@ -36,9 +43,14 @@ export interface SegmentedOption { value: string; labelKey: string }
     }
     button:hover:not(:disabled) { color: var(--primary-dark); }
     button.on, button.on:hover:not(:disabled) { color: #fff; }
+    svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   `,
 })
 export class Segmented {
+  protected readonly icons = {
+    list: 'M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01',
+    graph: 'M3 3v18h18M7 15l4-5 3 3 5-7',
+  };
   readonly options = input.required<SegmentedOption[]>();
   readonly label = input('');
   readonly value = model.required<string>();

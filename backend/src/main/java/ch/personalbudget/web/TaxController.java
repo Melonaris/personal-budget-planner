@@ -9,6 +9,7 @@ import ch.personalbudget.tax.TaxFetchService;
 import ch.personalbudget.tax.TaxProfile;
 import ch.personalbudget.tax.TaxProfileService;
 import ch.personalbudget.tax.WealthService;
+import ch.personalbudget.web.SetupController.TaxPreviewBody;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotNull;
@@ -45,10 +46,13 @@ public class TaxController {
 
     /**
      * state: OK (own table), ESTIMATE (table of an earlier year in use, a fetch is pending),
-     * MISSING (nothing to calculate with). fetching: rows already fetched / needed; error: last error code.
+     * MISSING (nothing to calculate with). fetched / needed: rows already there / wanted; error: last error code.
+     * loading: rows are being fetched right now; queued: waiting for the fetch worker; planned: a saved scenario
+     * uses these inputs, so they get fetched at all.
      */
     public record TaxStatus(String state, Integer estimatedFrom, int fetched, int needed, String error,
-                            Instant lastAttemptAt, Integer age, BigDecimal wealth, String wealthSource) {
+                            Instant lastAttemptAt, Integer age, BigDecimal wealth, String wealthSource,
+                            boolean loading, boolean queued, boolean planned) {
     }
 
     private final PeopleRepo people;
@@ -102,24 +106,46 @@ public class TaxController {
     @GetMapping("/scenarios/{id}/tax-status")
     public TaxStatus status(@AuthenticationPrincipal AppUser me, @PathVariable long id) {
         ScenarioRow s = scenario(me, id);
-        int needed = fetch.steps().size();
         if (s.municipalityId() == null) {
-            return new TaxStatus("MISSING", null, 0, needed, null, null, null, null, null);
+            return new TaxStatus("MISSING", null, 0, fetch.steps().size(), null, null, null, null, null, false, false,
+                    false);
         }
-        TaxProfile p = profiles.profile(s);
-        var w = wealth.wealth(me.id(), s.year(), s.taxWealth());
-        Optional<TaxTableRow> table = people.findTaxTable(me.id(), s.municipalityId(), s.year(), p.hash());
+        return statusOf(me.id(), s.municipalityId(), s.year(), profiles.profile(s),
+                wealth.wealth(me.id(), s.year(), s.taxWealth()).source());
+    }
+
+    /** The same for tax inputs that need not be saved yet (the scenario dialog shows the progress of its inputs). */
+    @PostMapping("/scenarios/{id}/tax-status/preview")
+    public TaxStatus previewStatus(@AuthenticationPrincipal AppUser me, @PathVariable long id,
+                                   @Valid @RequestBody TaxPreviewBody body) {
+        scenario(me, id);
+        if (people.findMunicipality(me.id(), body.municipalityId()).isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "UNKNOWN_MUNICIPALITY");
+        }
+        TaxProfile profile = profiles.profile(me.id(), body.year(), body.taxCivilStatus(), body.taxDenomination(),
+                body.taxChildren(), body.taxPartnerIncome(), body.taxWealth());
+        return statusOf(me.id(), body.municipalityId(), body.year(), profile,
+                wealth.wealth(me.id(), body.year(), body.taxWealth()).source());
+    }
+
+    private TaxStatus statusOf(long userId, long municipalityId, int year, TaxProfile p, WealthService.Source source) {
+        int needed = fetch.steps().size();
+        Optional<TaxTableRow> table = people.findTaxTable(userId, municipalityId, year, p.hash());
         if (table.isPresent() && "OK".equals(table.get().status())) {
             int rows = people.taxRowsOf(table.get().id()).size();
             return new TaxStatus("OK", null, rows, rows, null, table.get().lastAttemptAt(), p.age(), p.wealth(),
-                    w.source().name());
+                    source.name(), false, false, true);
         }
         int fetched = table.map(t -> people.taxRowsOf(t.id()).size()).orElse(0);
         String error = table.map(TaxTableRow::lastError).orElse(null);
         Instant last = table.map(TaxTableRow::lastAttemptAt).orElse(null);
-        var estimate = people.estimateTable(me.id(), s.municipalityId(), p.householdHash());
+        var estimate = people.estimateTable(userId, municipalityId, p.householdHash());
+        boolean planned = fetch.needs(userId).stream().anyMatch(n -> n.municipality().id() == municipalityId
+                && n.scenario().year() == year && n.profile().hash().equals(p.hash()));
+        boolean loading = table.map(t -> fetch.isLoading(t.id())).orElse(false);
+        boolean queued = !loading && planned && error == null && fetch.isCheckPending(userId);
         return new TaxStatus(estimate.isPresent() ? "ESTIMATE" : "MISSING", estimate.map(TaxTableRow::year).orElse(null),
-                fetched, needed, error, last, p.age(), p.wealth(), w.source().name());
+                fetched, needed, error, last, p.age(), p.wealth(), source.name(), loading, queued, planned);
     }
 
     /** "Try again now": also retries a table that failed recently. The fetch itself runs in the background. */

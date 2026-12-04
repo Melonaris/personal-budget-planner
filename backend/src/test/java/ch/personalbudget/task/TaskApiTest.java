@@ -100,8 +100,10 @@ class TaskApiTest {
     @BeforeEach
     void reset() {
         jdbc.sql("delete from task").update();
-        // the demo user "was created" long ago, so no year is skipped
-        jdbc.sql("update app_user set created_at = timestamp with time zone '2020-01-01 00:00:00+00' where username=:u")
+        // the demo user "was created" long ago, so no year is skipped; without the demo birthday there is no
+        // deduction check next to the year-end task these tests look at
+        jdbc.sql("update app_user set created_at = timestamp with time zone '2020-01-01 00:00:00+00', birthday = null "
+                        + "where username=:u")
                 .param("u", demoUser).update();
     }
 
@@ -194,6 +196,26 @@ class TaskApiTest {
         mvc.perform(post("/api/tasks/" + id + "/reopen").session(s).with(csrf())).andExpect(status().isOk())
                 .andExpect(jsonPath("$.doneAt").doesNotExist());
         mvc.perform(get("/api/tasks").session(s)).andExpect(jsonPath("$.open[?(@.id == " + id + ")]").isNotEmpty());
+    }
+
+    @Test
+    void aScenarioThatFollowsTheCurrentYearMovesOnWithTheNewYear() throws Exception {
+        MockHttpSession s = login();
+        clock.setDate("2026-12-31");
+        String body = """
+                {"name":"Laufend","settings":{"name":"Laufend","year":2020,"yearFollowsCurrent":true,
+                 "taxCivilStatus":"LEDIG","taxDenomination":"KONFESSIONSLOS","taxChildren":0,"safetyMargin":0.03,
+                 "homeofficeDays":0,"holidayWeeks":5,"savingsThreshold":0.2,"pillar3aYearly":0,"emergencyMonths":6,
+                 "emergencyBalance":0}}""";
+        String created = mvc.perform(post("/api/scenarios").session(s).with(csrf())
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        Matcher m = Pattern.compile("\\d+").matcher(created);
+        m.find();
+        String url = "/api/scenarios/" + m.group();
+        mvc.perform(get(url).session(s)).andExpect(jsonPath("$.scenario.year").value(2026));
+        clock.setDate("2027-01-02");
+        mvc.perform(get(url).session(s)).andExpect(jsonPath("$.scenario.year").value(2027));
     }
 
     @Test

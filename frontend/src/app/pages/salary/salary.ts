@@ -1,10 +1,9 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, HostListener, computed, inject, signal } from '@angular/core';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService, errorCode } from '../../core/api.service';
 import { ChfPipe } from '../../core/chf.pipe';
-import { CalcResult, Deduction, EmployerView, SalaryChange, SalaryChangeView, Scenario } from '../../core/models';
-import { pickScenario, rememberScenario } from '../../core/selected-scenario';
+import { Deduction, EmployerView, SalaryChange, SalaryChangeView } from '../../core/models';
 import { TaskService, taskParams } from '../../core/tasks';
 import { Segmented, SegmentedOption } from '../../ui/segmented';
 import { ChangeDialog } from './change-dialog';
@@ -12,8 +11,6 @@ import { DeductionDialog } from './deduction-dialog';
 import { EmployerDialog } from './employer-dialog';
 import { HistoryRange, chartEntries, grossOn, lastBirthday, pageOf } from './salary-history';
 import { stepChart } from './salary-chart';
-
-interface Metric { key: string; get: (r: CalcResult) => number; sign?: -1 | 1; strong?: boolean }
 
 const W = 600;
 const H = 220;
@@ -26,28 +23,27 @@ function localToday(): string {
 }
 
 /**
- * "Lohn": the employers with their start salary, pay model, salary history (raises and cuts) and deductions,
- * and a what-if calculator (which changes nothing).
+ * "Lohn": the employers with their start salary, pay model, salary history (raises and cuts) and deductions.
  */
 @Component({
   selector: 'app-salary',
   imports: [TranslatePipe, ChfPipe, ChangeDialog, EmployerDialog, DeductionDialog, Segmented],
   template: `
-    <h1>{{ 'salary.title' | translate }}</h1>
-
-    <div class="row picker">
-      @if (employers().length > 0) {
-        <label class="grow">
-          <span class="hidden-visually">{{ 'salary.employer' | translate }}</span>
-          <select (change)="selectEmployer($any($event.target).value)">
-            @for (e of employers(); track e.employer.id) {
-              <option [value]="e.employer.id" [selected]="e.employer.id === employerId()">{{ e.employer.name }}</option>
-            }
-          </select>
-        </label>
-      } @else { <span class="grow"></span> }
+    <div class="row title">
+      <h1 class="grow">{{ 'salary.title' | translate }}</h1>
       <button type="button" class="secondary" (click)="employerDialog.set({ employer: null })">{{ 'employer.add' | translate }}</button>
     </div>
+
+    @if (employers().length > 0) {
+      <label class="picker">
+        <span class="hidden-visually">{{ 'salary.employer' | translate }}</span>
+        <select (change)="selectEmployer($any($event.target).value)">
+          @for (e of employers(); track e.employer.id) {
+            <option [value]="e.employer.id" [selected]="e.employer.id === employerId()">{{ e.employer.name }}</option>
+          }
+        </select>
+      </label>
+    }
 
     @if (deductionTask(); as t) {
       <div class="banner warn task" role="status">
@@ -62,9 +58,22 @@ function localToday(): string {
 
     @if (current(); as cur) {
       <section class="card stack">
-        <div class="row">
+        <div class="row head">
+          <h2 class="grow">{{ cur.employer.name }}</h2>
+          <div class="actions">
+            <button type="button" class="icon" aria-haspopup="menu" [attr.aria-expanded]="menuOpen()"
+                    [attr.aria-label]="'salary.employerActions' | translate" [title]="'salary.employerActions' | translate"
+                    (click)="menuOpen.set(!menuOpen())">⋯</button>
+            @if (menuOpen()) {
+              <div class="menu" role="menu">
+                <button type="button" role="menuitem" (click)="menuOpen.set(false); employerDialog.set({ employer: cur })">{{ 'common.edit' | translate }}</button>
+                <button type="button" role="menuitem" class="delete" (click)="menuOpen.set(false); deleteEmployer(cur)">{{ 'common.delete' | translate }}</button>
+              </div>
+            }
+          </div>
+        </div>
+        <div class="row details">
           <div class="grow">
-            <h2>{{ cur.employer.name }}</h2>
             <p class="muted small">{{ 'salary.period' | translate: { from: dateText(cur.employer.startDate), to: cur.employer.endDate ? dateText(cur.employer.endDate) : ('salary.untilToday' | translate) } }}</p>
             <p class="muted small">{{ modelText(cur) }}</p>
           </div>
@@ -73,17 +82,13 @@ function localToday(): string {
             <div class="big num">{{ grossNow() ?? 0 | chf }}</div>
           </div>
         </div>
-        <div class="row">
-          <button type="button" class="secondary" (click)="employerDialog.set({ employer: cur })">{{ 'employer.edit' | translate }}</button>
-          <span class="grow"></span>
-          <button type="button" class="danger" (click)="deleteEmployer(cur)">{{ 'salary.deleteEmployer' | translate }}</button>
-        </div>
       </section>
 
       <section class="card stack" aria-labelledby="hist-h">
         <div class="row">
           <h2 id="hist-h" class="grow">{{ 'salary.history' | translate }}</h2>
-          <button type="button" class="secondary" (click)="dialog.set({ change: null })">{{ 'salary.new' | translate }}</button>
+          <button type="button" class="secondary icon-btn" (click)="dialog.set({ change: null })"
+                  [attr.aria-label]="'salary.new' | translate" [title]="'salary.new' | translate"><svg class="plus" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
           <app-segmented [options]="viewOptions" [label]="'salary.viewLabel' | translate" [(value)]="mode" />
         </div>
 
@@ -117,7 +122,10 @@ function localToday(): string {
                 @for (v of paged().items; track v.change.employerId + '/' + v.change.id) {
                   <tr>
                     <td><button type="button" class="link" (click)="edit(v, cur)" [attr.aria-label]="('salary.edit' | translate) + ' ' + dateText(v.change.effectiveOn)">{{ dateText(v.change.effectiveOn) }}</button></td>
-                    <td>{{ kindKey(v) | translate }}</td>
+                    <td>
+                      {{ kindKey(v) | translate }}
+                      @if (v.change.position) { <div class="muted small">{{ v.change.position }}</div> }
+                    </td>
                     <td [class.pos]="(v.changeChf ?? 0) > 0" [class.neg]="(v.changeChf ?? 0) < 0">
                       @if (v.changeChf !== null && v.changePercent !== null) {
                         {{ signed(v.changeChf) || '0.00' }} ({{ signed(v.changePercent) || '0.00' }} %)
@@ -143,7 +151,8 @@ function localToday(): string {
           <h2 id="ded-h">{{ 'deduction.title' | translate }}</h2>
           @if (deductionNow(); as d) { <span class="chip">{{ 'deduction.validSince' | translate: { date: dateText(d.validFrom) } }}</span> }
           <span class="grow"></span>
-          <button type="button" class="secondary" (click)="deductionDialog.set(true)" [disabled]="!deductionNow()">{{ 'deduction.change' | translate }}</button>
+          <button type="button" class="secondary icon-btn" (click)="deductionDialog.set(true)" [disabled]="!deductionNow()"
+                  [attr.aria-label]="'deduction.change' | translate" [title]="'deduction.change' | translate"><svg class="plus" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
         </div>
         @if (deductionNow(); as d) {
           <dl class="values">
@@ -174,61 +183,6 @@ function localToday(): string {
       </section>
     }
 
-    <section class="card stack">
-      <h2>{{ 'salary.whatIf' | translate }}</h2>
-      <p class="muted small">{{ 'salary.whatIfHelp' | translate }}</p>
-      <div class="form-grid">
-        <label>
-          {{ 'scenario.select' | translate }}
-          <select (change)="onSelect($any($event.target).value)">
-            @for (s of scenarios(); track s.id) { <option [value]="s.id" [selected]="s.id === selectedId()">{{ s.name }}</option> }
-          </select>
-        </label>
-        <label>
-          {{ 'salary.whatIfGross' | translate }}
-          <input type="number" inputmode="decimal" min="0" step="50" [value]="whatIfGross() ?? ''"
-                 (input)="whatIfGross.set($any($event.target).value === '' ? null : +$any($event.target).value)"
-                 (keydown.enter)="compute()" />
-        </label>
-      </div>
-      <div class="row">
-        <button type="button" (click)="compute()" [disabled]="!whatIfGross() || selectedId() === null">{{ 'salary.compute' | translate }}</button>
-      </div>
-      @if (whatIfError()) { <div class="banner warn" role="alert">{{ 'error.' + whatIfError() | translate }}</div> }
-
-      @if (calcNow() && whatIf()) {
-        <div class="scroll">
-          <table class="grid">
-            <thead>
-              <tr>
-                <th scope="col">{{ 'compare.metric' | translate }}</th>
-                <th scope="col">{{ 'salary.today' | translate }}</th>
-                <th scope="col">{{ 'salary.withNew' | translate }}</th>
-                <th scope="col">{{ 'compare.difference' | translate }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (m of metrics; track m.key) {
-                <tr [class.strong]="m.strong">
-                  <th scope="row">{{ 'compare.' + m.key | translate }}</th>
-                  <td>{{ value(m, calcNow()!) | chf }}</td>
-                  <td>{{ value(m, whatIf()!) | chf }}</td>
-                  <td [class.pos]="delta(m) > 0" [class.neg]="delta(m) < 0">{{ signed(delta(m)) }}</td>
-                </tr>
-              }
-              <tr>
-                <th scope="row">{{ 'compare.savingsShare' | translate }}</th>
-                <td>{{ percentText(calcNow()!) }}</td>
-                <td>{{ percentText(whatIf()!) }}</td>
-                <td></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <p class="muted small">{{ 'salary.notSaved' | translate }}</p>
-      }
-    </section>
-
     @if (dialog(); as d) {
       <app-change-dialog [change]="d.change" [employers]="employerList()" [employerId]="employerId()" (saved)="afterChange()" (closed)="dialog.set(null)" />
     }
@@ -242,20 +196,34 @@ function localToday(): string {
   `,
   styles: `
     section { margin-bottom: 1rem; }
-    .picker { margin-bottom: 1rem; }
+    .title { margin-bottom: .75rem; }
+    .title h1 { margin: 0; }
+    .picker { display: block; margin-bottom: 1rem; }
     .picker select { font-weight: 600; font-size: 1.05rem; }
     .task { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; margin-bottom: 1rem; }
     .big { font-size: 1.5rem; font-weight: 700; }
+    .head h2 { margin: 0; overflow-wrap: anywhere; }
+    .head { flex-wrap: nowrap; }
+    /* the menu button is taller than the title: it must not push the employment period away from the name */
+    .actions { position: relative; margin: -.5rem 0; }
+    .head + .details { margin-top: -.5rem; }
+    .details p { margin: 0; }
+    .details p + p { margin-top: .25rem; }
+    .menu { position: absolute; top: 100%; right: 0; z-index: 5; min-width: 220px; display: flex; flex-direction: column; padding: .3rem; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(20, 30, 45, .15); }
+    .menu button { justify-content: flex-start; background: none; border: none; color: var(--text); font-weight: 500; white-space: nowrap; }
+    .menu button:hover:not(:disabled) { background: var(--primary-soft); color: var(--primary-dark); }
+    .menu button.delete { color: var(--danger); }
+    .menu button.delete:hover:not(:disabled) { background: var(--danger-soft); color: var(--danger); }
     .scroll { overflow-x: auto; }
     .chart { width: 100%; height: auto; max-height: 260px; }
     .axis { stroke: var(--line); stroke-width: 1; }
     .line { fill: none; stroke: var(--primary); stroke-width: 2.5; }
     .dot { fill: var(--primary); stroke: #fff; stroke-width: 2; }
     .label { fill: var(--muted); font-size: 18px; }
-    .strong th, .strong td { font-weight: 700; }
     .pos { color: var(--ok); } .neg { color: var(--danger); }
     .pager { justify-content: flex-end; }
     .icon-btn { min-width: var(--tap); padding: 0; font-size: 1.3rem; }
+    .plus { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
     .values { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: .75rem; margin: 0; }
     .values dt { color: var(--muted); font-size: .85rem; }
     .values dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -283,22 +251,8 @@ export class SalaryPage {
   protected readonly dialog = signal<{ change: SalaryChange | null } | null>(null);
   protected readonly employerDialog = signal<{ employer: EmployerView | null } | null>(null);
   protected readonly deductionDialog = signal(false);
-
-  protected readonly scenarios = signal<Scenario[]>([]);
-  protected readonly selectedId = signal<number | null>(null);
-  protected readonly whatIfGross = signal<number | null>(null);
-  protected readonly calcNow = signal<CalcResult | null>(null);
-  protected readonly whatIf = signal<CalcResult | null>(null);
-  protected readonly whatIfError = signal<string | null>(null);
-
-  protected readonly metrics: Metric[] = [
-    { key: 'gross', get: (r) => r.grossMonthly },
-    { key: 'net', get: (r) => r.net },
-    { key: 'tax', get: (r) => r.taxMonthly, sign: -1 },
-    { key: 'disposable', get: (r) => r.disposable, strong: true },
-    { key: 'costs', get: (r) => r.costsTotal, sign: -1 },
-    { key: 'surplus', get: (r) => r.surplus, strong: true },
-  ];
+  /** The "⋯" menu of the employer card. */
+  protected readonly menuOpen = signal(false);
 
   protected readonly current = computed(() => this.employers().find((e) => e.employer.id === this.employerId()) ?? null);
   protected readonly employerList = computed(() => this.employers().map((e) => e.employer));
@@ -323,8 +277,8 @@ export class SalaryPage {
   protected readonly suggestedDate = computed(() => lastBirthday(this.birthday(), this.today));
 
   protected readonly viewOptions: SegmentedOption[] = [
-    { value: 'list', labelKey: 'salary.listView' },
-    { value: 'graph', labelKey: 'salary.graphView' },
+    { value: 'list', labelKey: 'salary.listView', icon: 'list' },
+    { value: 'graph', labelKey: 'salary.graphView', icon: 'graph' },
   ];
   protected readonly rangeOptions: SegmentedOption[] = [
     { value: '1', labelKey: 'salary.range1' },
@@ -338,12 +292,7 @@ export class SalaryPage {
   }
 
   private async init(): Promise<void> {
-    const [list, personal] = await Promise.all([
-      firstValueFrom(this.api.scenarios()),
-      firstValueFrom(this.api.personalSettings()),
-    ]);
-    this.scenarios.set(list);
-    this.selectedId.set(pickScenario(list)?.id ?? null);
+    const personal = await firstValueFrom(this.api.personalSettings());
     this.birthday.set(personal.birthday ?? null);
     await this.loadEmployers();
     this.loading.set(false);
@@ -359,6 +308,17 @@ export class SalaryPage {
     this.views.set(views);
     const wanted = select ?? this.employerId();
     this.employerId.set(employers.find((e) => e.employer.id === wanted)?.employer.id ?? employers[0]?.employer.id ?? null);
+  }
+
+  /** A click outside the "⋯" menu or Escape closes it. */
+  @HostListener('document:click', ['$event'])
+  protected onDocumentClick(event: Event): void {
+    if (this.menuOpen() && !(event.target as Element).closest('.actions')) { this.menuOpen.set(false); }
+  }
+
+  @HostListener('document:keydown.escape')
+  protected onEscape(): void {
+    this.menuOpen.set(false);
   }
 
   protected selectEmployer(value: string): void {
@@ -406,61 +366,22 @@ export class SalaryPage {
 
   protected kindKey(v: SalaryChangeView): string {
     if (v.start) { return 'salary.kindStart'; }
+    if (v.change.changeType) { return 'salary.types.' + v.change.changeType; }
     return (v.changeChf ?? 0) < 0 ? 'salary.kindCut' : 'salary.kindRaise';
   }
 
-  /** "13. Monatslohn in Jun, Dez (je 1/2 Monatslohn) · 12 Zahlungen pro Jahr" and the other forms. */
+  /** "13 Monatslöhne · 13. in Jun, Dez (je 1/2 Monatslohn)" and the other forms. */
   protected modelText(e: EmployerView): string {
     const x = e.employer;
-    if (!x.hasThirteenthSalary) { return this.translate.instant('employer.modelNo', { count: x.paymentsPerYear }); }
-    if (x.thirteenthMonths.length === 0) { return this.translate.instant('employer.modelAll', { count: x.paymentsPerYear }); }
+    if (!x.hasThirteenthSalary) { return this.translate.instant('employer.modelNo'); }
+    if (x.thirteenthMonths.length === 0) { return this.translate.instant('employer.modelAll'); }
     const months = x.thirteenthMonths.map((m) => this.translate.instant('employer.month.' + m)).join(', ');
-    if (x.thirteenthMonths.length === 1) { return this.translate.instant('employer.modelOneMonth', { months, count: x.paymentsPerYear }); }
-    return this.translate.instant('employer.modelMonths', { months, n: x.thirteenthMonths.length, count: x.paymentsPerYear });
+    if (x.thirteenthMonths.length === 1) { return this.translate.instant('employer.modelOneMonth', { months }); }
+    return this.translate.instant('employer.modelMonths', { months, n: x.thirteenthMonths.length });
   }
 
   protected percent(rate: number): string {
     return new Intl.NumberFormat('de-CH', { maximumFractionDigits: 4 }).format(rate * 100) + ' %';
-  }
-
-  protected onSelect(value: string): void {
-    this.selectedId.set(Number(value));
-    rememberScenario(Number(value));
-    this.calcNow.set(null);
-    this.whatIf.set(null);
-  }
-
-  protected async compute(): Promise<void> {
-    const id = this.selectedId();
-    const gross = this.whatIfGross();
-    if (id === null || !gross || gross <= 0) { return; }
-    this.whatIfError.set(null);
-    try {
-      const [now, later] = await Promise.all([
-        firstValueFrom(this.api.calculation(id)),
-        firstValueFrom(this.api.whatIf(id, gross)),
-      ]);
-      this.calcNow.set(now.result);
-      this.whatIf.set(later.result);
-    } catch (e) {
-      this.calcNow.set(null);
-      this.whatIf.set(null);
-      this.whatIfError.set(errorCode(e));
-    }
-  }
-
-  protected value(m: Metric, r: CalcResult): number {
-    return m.get(r) * (m.sign ?? 1);
-  }
-
-  protected delta(m: Metric): number {
-    const a = this.calcNow();
-    const b = this.whatIf();
-    return a && b ? this.value(m, b) - this.value(m, a) : 0;
-  }
-
-  protected percentText(r: CalcResult): string {
-    return r.surplusPercent === null ? '–' : r.surplusPercent + ' %';
   }
 
   protected chartLabel(): string {

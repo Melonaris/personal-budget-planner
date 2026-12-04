@@ -5,8 +5,11 @@ import { firstValueFrom } from 'rxjs';
 import { ApiService, errorCode } from '../../core/api.service';
 import { EmployerBody, EmployerView } from '../../core/models';
 import { Modal } from '../../ui/modal';
+import { DatePicker } from '../../ui/date-picker';
 
 const MONTHS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+/** Salaries are paid monthly; the API still asks for the number. */
+const PAYMENTS_PER_YEAR = 12;
 const round6 = (n: number) => Math.round(n * 1_000_000) / 1_000_000;
 
 /**
@@ -15,7 +18,7 @@ const round6 = (n: number) => Math.round(n * 1_000_000) / 1_000_000;
  */
 @Component({
   selector: 'app-employer-dialog',
-  imports: [Modal, ReactiveFormsModule, TranslatePipe],
+  imports: [DatePicker, Modal, ReactiveFormsModule, TranslatePipe],
   template: `
     <app-modal [title]="(employer() ? 'employer.edit' : 'employer.add') | translate" (closed)="closed.emit()">
       <form class="stack" [formGroup]="form" (ngSubmit)="save()">
@@ -24,14 +27,8 @@ const round6 = (n: number) => Math.round(n * 1_000_000) / 1_000_000;
           <input formControlName="name" maxlength="200" />
         </label>
         <div class="form-grid">
-          <label>
-            {{ 'employer.startDate' | translate }}
-            <input type="date" formControlName="startDate" />
-          </label>
-          <label>
-            {{ 'employer.endDate' | translate }}
-            <input type="date" formControlName="endDate" />
-          </label>
+          <app-date-picker [label]="'employer.startDate' | translate" formControlName="startDate" />
+          <app-date-picker [label]="'employer.endDate' | translate" formControlName="endDate" />
         </div>
         <label>
           {{ 'employer.baseGross' | translate }}
@@ -39,21 +36,13 @@ const round6 = (n: number) => Math.round(n * 1_000_000) / 1_000_000;
         </label>
 
         <h3>{{ 'employer.payModel' | translate }}</h3>
-        <div class="form-grid">
-          <label>
-            {{ 'employer.payments' | translate }}
-            <input type="number" min="1" max="26" formControlName="paymentsPerYear" />
-          </label>
-          <div class="switch-cell">
-            <label class="switch"><input type="checkbox" formControlName="hasThirteenthSalary" />{{ 'employer.thirteenth' | translate }}</label>
-          </div>
-        </div>
+        <label class="switch"><input type="checkbox" formControlName="hasThirteenthSalary" />{{ 'employer.thirteenth' | translate }}</label>
         @if (form.controls.hasThirteenthSalary.value) {
           <fieldset class="months stack">
             <legend class="hidden-visually">{{ 'employer.thirteenth' | translate }}</legend>
             <label class="inline">
               <input type="radio" formControlName="distribution" value="ALL" />
-              {{ 'employer.distAll' | translate: { count: form.controls.paymentsPerYear.value } }}
+              {{ 'employer.distAll' | translate }}
             </label>
             <label class="inline">
               <input type="radio" formControlName="distribution" value="MONTHS" />
@@ -80,12 +69,11 @@ const round6 = (n: number) => Math.round(n * 1_000_000) / 1_000_000;
 
         @if (!employer()) {
           <h3>{{ 'employer.deductions' | translate }}</h3>
-          <p class="muted small">{{ 'employer.deductionsHelp' | translate }}</p>
           <div class="form-grid">
             <label>{{ 'deduction.ahv' | translate }}<input type="number" min="0" max="100" step="0.001" formControlName="ahvPercent" /></label>
             <label>{{ 'deduction.alv' | translate }}<input type="number" min="0" max="100" step="0.001" formControlName="alvPercent" /></label>
             <label>{{ 'deduction.nbu' | translate }}<input type="number" min="0" max="100" step="0.0001" formControlName="nbuPercent" /></label>
-            <label>{{ 'deduction.pk' | translate }}<input type="number" inputmode="decimal" min="0" step="1" formControlName="pkMonthly" /></label>
+            <label>{{ 'deduction.pk' | translate }}<input type="number" inputmode="decimal" min="0" step="0.05" formControlName="pkMonthly" /></label>
           </div>
         }
 
@@ -97,7 +85,6 @@ const round6 = (n: number) => Math.round(n * 1_000_000) / 1_000_000;
     </app-modal>
   `,
   styles: `
-    .switch-cell { display: flex; align-items: flex-end; }
     .months { border: 1px solid var(--line); border-radius: 10px; padding: .75rem; margin: 0; }
     .chips { display: flex; flex-wrap: wrap; gap: .4rem; }
     .chip-check { flex-direction: row; align-items: center; gap: .35rem; padding: .3rem .65rem; border: 1px solid var(--line); border-radius: 999px; font-weight: 500; cursor: pointer; min-height: 36px; }
@@ -125,13 +112,12 @@ export class EmployerDialog implements OnInit {
     startDate: ['', [Validators.required]],
     endDate: [''],
     baseGrossMonthly: [null as number | null, [Validators.required, Validators.min(0.01)]],
-    paymentsPerYear: [12, [Validators.required, Validators.min(1), Validators.max(26)]],
     hasThirteenthSalary: [false],
     distribution: ['ALL' as 'ALL' | 'MONTHS'],
     ahvPercent: [5.3, [Validators.required, Validators.min(0), Validators.max(100)]],
     alvPercent: [1.1, [Validators.required, Validators.min(0), Validators.max(100)]],
     nbuPercent: [0.2425, [Validators.required, Validators.min(0), Validators.max(100)]],
-    pkMonthly: [0, [Validators.required, Validators.min(0)]],
+    pkMonthly: [null as number | null, [Validators.required, Validators.min(0.01)]],
   });
 
   ngOnInit(): void {
@@ -139,10 +125,11 @@ export class EmployerDialog implements OnInit {
     if (e) {
       this.form.patchValue({
         name: e.name, startDate: e.startDate, endDate: e.endDate ?? '', baseGrossMonthly: e.baseGrossMonthly,
-        paymentsPerYear: e.paymentsPerYear, hasThirteenthSalary: e.hasThirteenthSalary,
+        hasThirteenthSalary: e.hasThirteenthSalary,
         distribution: e.thirteenthMonths.length > 0 ? 'MONTHS' : 'ALL',
       });
       this.chosen.set([...e.thirteenthMonths]);
+      this.form.controls.pkMonthly.disable(); // no deduction fields when editing
     }
   }
 
@@ -160,13 +147,13 @@ export class EmployerDialog implements OnInit {
     const body: EmployerBody = {
       name: v.name.trim(), startDate: v.startDate, endDate: v.endDate === '' ? null : v.endDate,
       baseGrossMonthly: v.baseGrossMonthly ?? 0, hasThirteenthSalary: v.hasThirteenthSalary,
-      paymentsPerYear: v.paymentsPerYear, thirteenthMonths: byMonths ? this.chosen() : [],
+      paymentsPerYear: PAYMENTS_PER_YEAR, thirteenthMonths: byMonths ? this.chosen() : [],
     };
     const existing = this.employer();
     if (!existing) {
       body.deduction = {
         ahvRate: round6(v.ahvPercent / 100), alvRate: round6(v.alvPercent / 100),
-        nbuRate: round6(v.nbuPercent / 100), pkMonthly: v.pkMonthly,
+        nbuRate: round6(v.nbuPercent / 100), pkMonthly: v.pkMonthly ?? 0,
       };
     }
     this.busy.set(true);

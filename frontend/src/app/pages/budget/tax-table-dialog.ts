@@ -8,8 +8,8 @@ import { Modal } from '../../ui/modal';
 import { parseTaxRows } from './tax-dialog';
 
 /**
- * The tax table of the chosen municipality and tax inputs. Fetch status, retry and manual import work on the saved
- * scenario, so they are only offered while the inputs are the saved ones.
+ * The tax table of the chosen municipality and tax inputs, with the progress of its fetch. Retry and manual import work
+ * on the saved scenario, so they are only offered while the inputs are the saved ones.
  */
 @Component({
   selector: 'app-tax-table-dialog',
@@ -30,25 +30,33 @@ import { parseTaxRows } from './tax-dialog';
           <p class="muted" role="status">{{ 'common.loading' | translate }}</p>
         }
 
-        @if (!saved()) {
-          <p class="muted small">{{ 'tax.savedOnly' | translate }}</p>
-        } @else {
-          @if (status(); as st) {
-            @if (st.state !== 'OK') {
-              @if (st.fetched > 0) {
-                <p class="small">{{ 'tax.statusFetching' | translate: { fetched: st.fetched, needed: st.needed } }}</p>
+        <!-- progress of the fetch and what it uses, kept close together -->
+        @if (status(); as st) {
+          @if (st.state !== 'OK') {
+            <div class="fetch small">
+              @if (st.loading || st.queued) {
+                <span role="status">{{ (st.loading ? 'tax.statusFetching' : 'tax.statusQueued') | translate: { name: municipalityName(), fetched: st.fetched, needed: st.needed } }}</span>
+                <progress [value]="st.fetched" [max]="st.needed" [attr.aria-label]="'tax.progress' | translate"></progress>
+              } @else if (st.fetched > 0) {
+                <span>{{ 'tax.dataIncomplete' | translate: { fetched: st.fetched, needed: st.needed } }}</span>
               }
-              @if (st.error) { <div class="banner error small" role="alert">{{ 'tax.fetchError.' + st.error | translate }}</div> }
               @if (st.age !== null && st.wealth !== null && st.wealthSource !== null) {
-                <p class="muted small">{{ 'tax.statusInputs' | translate: { age: st.age, wealth: st.wealth, source: ('tax.source.' + st.wealthSource | translate) } }}</p>
+                <span class="muted">{{ 'tax.statusInputs' | translate: { age: st.age, wealth: st.wealth, source: ('tax.source.' + st.wealthSource | translate) } }}</span>
               }
-              <div class="row">
-                <button type="button" class="secondary" (click)="retry()" [disabled]="busy()">{{ 'tax.retry' | translate }}</button>
-              </div>
+            </div>
+            @if (saved()) {
+              @if (st.error) { <div class="banner error small" role="alert">{{ 'tax.fetchError.' + st.error | translate }}</div> }
+              <!-- while the table is loading or queued there is nothing to try again -->
+              @if (!st.loading && !st.queued) {
+                <div class="row">
+                  <button type="button" class="secondary" (click)="retry()" [disabled]="busy()">{{ 'tax.retry' | translate }}</button>
+                </div>
+              }
               @if (retryMessage()) { <div class="banner ok small" role="status">{{ retryMessage() }}</div> }
             }
           }
         }
+        @if (!saved()) { <p class="muted small note">{{ 'tax.savedOnly' | translate }}</p> }
 
         @if (preview()?.rows?.length) {
           <div class="rows">
@@ -61,11 +69,12 @@ import { parseTaxRows } from './tax-dialog';
           </div>
         }
 
-        @if (saved() && preview(); as p) {
-          <details [open]="p.rows.length === 0">
-            <summary>{{ 'tax.import' | translate }}</summary>
-            <div class="stack">
-              <p class="muted small">{{ 'tax.importHelp' | translate }}</p>
+        @if (manual() && saved() && preview()) {
+          <button type="button" class="link import-toggle" [attr.aria-expanded]="importShown()"
+                  (click)="importOpen.set(!importShown())">{{ 'tax.import' | translate }}</button>
+          @if (importShown()) {
+            <div class="stack panel">
+              <p class="muted small note">{{ 'tax.importHelp' | translate }}</p>
               <textarea [value]="importText()" (input)="importText.set($any($event.target).value)"
                         [attr.aria-label]="'tax.import' | translate" placeholder="40000;2621&#10;42500;2944"></textarea>
               @if (importMessage()) { <div class="banner" [class.ok]="importOk()" [class.error]="!importOk()" role="status">{{ importMessage() }}</div> }
@@ -73,14 +82,17 @@ import { parseTaxRows } from './tax-dialog';
                 <button type="button" class="secondary" (click)="importTable()" [disabled]="importText().trim() === '' || busy()">{{ 'tax.importButton' | translate }}</button>
               </div>
             </div>
-          </details>
+          }
         }
       </div>
     </app-modal>
   `,
   styles: `
     .rows { max-height: 45vh; overflow: auto; flex: none; }
-    summary { cursor: pointer; font-weight: 600; min-height: 32px; }
+    .fetch { display: flex; flex-direction: column; gap: .35rem; }
+    progress { width: 100%; height: .6rem; accent-color: var(--primary); }
+    .note, .banner.ok { margin: 0; }
+    .import-toggle { align-self: flex-start; }
   `,
 })
 export class TaxTableDialog implements OnInit, OnDestroy {
@@ -89,6 +101,8 @@ export class TaxTableDialog implements OnInit, OnDestroy {
   readonly query = input.required<TaxPreviewBody>();
   /** The inputs are the saved ones of the scenario. */
   readonly saved = input.required<boolean>();
+  /** The municipality was entered by hand: its table may never be fetched, so it can be entered too. */
+  readonly manual = input.required<boolean>();
   /** The table changed (import). */
   readonly changed = output<void>();
   readonly closed = output<void>();
@@ -103,11 +117,18 @@ export class TaxTableDialog implements OnInit, OnDestroy {
   protected readonly importMessage = signal<string | null>(null);
   protected readonly importOk = signal(false);
   protected readonly busy = signal(false);
+  /** null until the user toggles it: then it is open only if there is no table to show. */
+  protected readonly importOpen = signal<boolean | null>(null);
   private timer: ReturnType<typeof setInterval> | null = null;
+
+  protected importShown(): boolean {
+    const st = this.status();
+    return this.importOpen() ?? (this.preview()?.rows.length === 0 && !st?.loading && !st?.queued);
+  }
 
   async ngOnInit(): Promise<void> {
     // while the table is fetched in the background, show the progress
-    this.timer = setInterval(() => void this.load(), 10_000);
+    this.timer = setInterval(() => void this.load(), 3000);
     await this.load();
   }
 
@@ -118,7 +139,7 @@ export class TaxTableDialog implements OnInit, OnDestroy {
   private async load(): Promise<void> {
     try {
       this.preview.set(await firstValueFrom(this.api.previewTaxTable(this.scenarioId(), this.query())));
-      if (this.saved()) { this.status.set(await firstValueFrom(this.api.taxStatus(this.scenarioId()))); }
+      this.status.set(await firstValueFrom(this.api.previewTaxStatus(this.scenarioId(), this.query())));
       this.error.set(null);
     } catch (e) {
       this.error.set(this.translate.instant('error.' + errorCode(e)));

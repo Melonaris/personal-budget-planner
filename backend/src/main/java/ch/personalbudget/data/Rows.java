@@ -36,21 +36,31 @@ public final class Rows {
     }
 
     public record ScenarioRow(long id, long userId, boolean isBase, String name, Long employerId, int year,
-                              Long municipalityId, String taxCivilStatus, String taxDenomination, int taxChildren,
+                              boolean yearFollowsCurrent, Long municipalityId, String taxCivilStatus, String taxDenomination, int taxChildren,
                               BigDecimal taxPartnerIncome, BigDecimal taxWealth, BigDecimal safetyMargin,
                               BigDecimal homeofficeDays, BigDecimal holidayWeeks, BigDecimal savingsThreshold,
                               BigDecimal pillar3aYearly, int emergencyMonths, BigDecimal emergencyBalance) {
+
+        public ScenarioRow withYear(int newYear) {
+            return new ScenarioRow(id, userId, isBase, name, employerId, newYear, yearFollowsCurrent, municipalityId,
+                    taxCivilStatus, taxDenomination, taxChildren, taxPartnerIncome, taxWealth, safetyMargin,
+                    homeofficeDays, holidayWeeks, savingsThreshold, pillar3aYearly, emergencyMonths, emergencyBalance);
+        }
     }
 
-    /** The editable part of a scenario. Also used as the request body. */
-    public record ScenarioSettings(String name, Long employerId, int year, Long municipalityId,
+    /**
+     * The editable part of a scenario. Also used as the request body. With yearFollowsCurrent the scenario always
+     * uses the current year and the stored year is ignored.
+     */
+    public record ScenarioSettings(String name, Long employerId, int year, boolean yearFollowsCurrent,
+                                   Long municipalityId,
                                    String taxCivilStatus, String taxDenomination, int taxChildren,
                                    BigDecimal taxPartnerIncome, BigDecimal taxWealth, BigDecimal safetyMargin,
                                    BigDecimal homeofficeDays, BigDecimal holidayWeeks, BigDecimal savingsThreshold,
                                    BigDecimal pillar3aYearly, int emergencyMonths, BigDecimal emergencyBalance) {
 
         public ScenarioSettings withName(String newName) {
-            return new ScenarioSettings(newName, employerId, year, municipalityId, taxCivilStatus, taxDenomination,
+            return new ScenarioSettings(newName, employerId, year, yearFollowsCurrent, municipalityId, taxCivilStatus, taxDenomination,
                     taxChildren, taxPartnerIncome, taxWealth, safetyMargin, homeofficeDays, holidayWeeks,
                     savingsThreshold, pillar3aYearly, emergencyMonths, emergencyBalance);
         }
@@ -74,7 +84,7 @@ public final class Rows {
     }
 
     public record SalaryChangeRow(long id, long userId, Long employerId, LocalDate effectiveOn,
-                                  BigDecimal grossMonthly) {
+                                  BigDecimal grossMonthly, String position, String changeType) {
     }
 
     public record LedgerEntryRow(long id, long userId, String fund, String kind, LocalDate entryDate,
@@ -84,9 +94,14 @@ public final class Rows {
     public record AccountRow(long id, long userId, String name, String bank) {
     }
 
-    public record CreditRow(long id, long scenarioId, String name, BigDecimal yearlyRate, LocalDate repaymentStart,
-                            int runtimeMonths, boolean active, boolean autoActivate, boolean essential,
-                            Long accountId) {
+    /** A credit belongs to the user. interestFrom null = interest from the first draw; paidOffOn is set by hand. */
+    public record CreditRow(long id, long userId, String name, BigDecimal yearlyRate, LocalDate interestFrom,
+                            LocalDate repaymentStart, int runtimeMonths, boolean essential, Long accountId,
+                            LocalDate paidOffOn) {
+    }
+
+    /** A credit that was added to a scenario. active null = it follows its dates, else switched on or off by hand. */
+    public record ScenarioCreditRow(long scenarioId, long creditId, Boolean active) {
     }
 
     public record DrawRow(long id, long creditId, LocalDate drawDate, BigDecimal amount) {

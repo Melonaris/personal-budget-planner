@@ -14,7 +14,7 @@ gross → deductions → net → tax → costs → savings, split over bank acco
 Goals, in your words:
 - Change a value in **one** place (today: 3 near-identical sheets that must be edited 3×).
 - Good on desktop, **also a good phone UI**. Desktop is the main device.
-- Switch any budget item or credit on or off.
+- Switch any budget item, group or credit on or off to try things out. In the base scenario "Monatsbudget" there are no switches: it shows what is real, entries are only added and deleted (with confirmation). What was still off there can be switched on or deleted.
 - Create, save and compare **scenarios**.
 - Tax tables updated **automatically**; an error is shown if that breaks.
 - Later: scan bills so that estimated budget items (e.g. electricity) move toward real values.
@@ -54,7 +54,7 @@ All amounts, including food and dining out, are values **you set and change** in
 - `linked`: taken from a credit (3.4).
 
 ### 3.3 Savings plan (per scenario)
-Edited in the **Sparen** group on the budget page with the button "Konfigurieren" (modal "Sparen konfigurieren"). The scenario settings only hold the on/off switch for the Sparplan (locked while the Sparen group has positions).
+Edited in the **Sparen** group on the budget page with "Konfigurieren" in the group's "⋯" menu (modal "Sparen konfigurieren"). The scenario settings only hold the on/off switch for the Sparplan (locked while the Sparen group has positions).
 
 The plan is a list of **positions** (Säule 3a is one of them, added by the user like any other). Each position has a **rule**:
 | Rule | Meaning |
@@ -73,10 +73,11 @@ Primary positions never count as wealth for the tax profile. The Sparen group sh
 ### 3.4 Credit (replaces the "Darlehen" sheet)
 | Entity | Fields |
 |---|---|
-| **Credit** | name*, annual_interest_rate*, repayment_start_date*, runtime* (months or years), active, auto_activate_at_start (default on) |
+| **Credit** (belongs to the **user**) | name*, annual_interest_rate*, interest_from (optional), repayment_start_date*, runtime* (months or years), essential, account, paid_off_on |
+| **ScenarioCredit** | scenario*, credit*, active (empty = follows the dates, on/off = switched by hand) |
 | **CreditDraw** | credit*, date*, amount* (spreadsheet: 6 draws per semester, about CHF 47.4k incl. interest after 5 years) |
 
-Interest accumulates from each draw onward. A credit produces a budget item (`linked`), see 5.4.
+Interest is added once a year (5.6). A credit that was added to a scenario appears there in the group "Kredite", see 5.6.
 
 ### 3.5 Tax
 | Entity | Fields |
@@ -98,13 +99,13 @@ Interest accumulates from each draw onward. A credit produces a budget item (`li
 2. Budget groups and items (create, edit, reorder, interval, amount kinds, active on/off, account assignment).
 3. Monthly calculation (section 5): net, tax, costs, savings, 20 % check.
 4. Savings plan: 3a, emergency-fund target with automatic redistribution, user-defined split.
-5. Scenarios: create (copy), save, switch, **side-by-side comparison**.
-6. Credits with draws, deferred repayment and calculated monthly payment, switchable on/off.
+5. Scenarios: duplicate ("Szenario duplizieren": copies every value of the selected scenario, including the year), save, switch, **side-by-side comparison**.
+6. Credits with draws, deferred interest and repayment and calculated monthly payment, managed on their own page and added to scenarios.
 7. Required-gross calculator (the old "MIN Budget" and "Budget Calculator" in one feature, 5.5). Removed again, see 5.5.
 8. Tax tables: automatic fetching about twice a month from the federal tax calculator (swisstaxcalculator.estv.admin.ch), error banner, manual import fallback. Tax profile (civil status, denomination), default places Mels and Hasle b. B.; when you add a place the app tries to find its id.
 9. Per-account monthly transfer summary.
 10. Charts: cost breakdown by group, savings over time, credit balance curve.
-11. Salary-change view (separate, no effect on budget). **Decided in increment 5:** (a) a saved log of entries (effective date, new monthly gross, optional employer; the change in CHF and % is calculated against the previous entry of the same employer) with a step chart of the gross over time, and (b) a read-only what-if: pick a scenario and a hypothetical monthly gross and see net, tax, costs, surplus next to today. The what-if uses the scenario's tax table and saves nothing. The log never changes salary settings, scenarios or tax tables.
+11. Salary-change view (separate, no effect on budget). **Decided in increment 5:** (a) a saved log of entries (effective date, new monthly gross, optional employer; the change in CHF and % is calculated against the previous entry of the same employer) with a step chart of the gross over time, and (b) a read-only what-if: pick a scenario and a hypothetical monthly gross and see net, tax, costs, surplus next to today. The what-if uses the scenario's tax table and saves nothing. The log never changes salary settings, scenarios or tax tables. **Later:** the what-if (b) was removed for now, see `future-feature.md`.
 12. Phone-friendly UI (responsive).
 13. Demo data for development and tests. No import of the spreadsheet (you chose "start fresh").
 
@@ -164,15 +165,19 @@ Inputs: target disposable income `T`, PK, deduction rate `r = AHV + ALV + NBU`, 
 - Target `T` is either entered manually (Calculator: 5000) or derived from costs: `T = sum of group totals / 80 × 100` (MIN Budget, i.e. costs equal 80 % of disposable, which leaves the 20 % savings).
 - The spreadsheet always iterates exactly 10 times; the app keeps 10 (confirmed) and shows a note if the result has not settled.
 
-### 5.6 Credits **[CHANGE, you chose the standard monthly schedule]**
-- Balance at repayment start `B`: each draw grows with interest from its date until the repayment start.
-- Monthly payment `p` so that the balance is zero after the runtime of `n` months: `p = B × i / (1 − (1+i)^−n)` with `i = rate / 12`, rounded **up** to CHF 0.01 (spreadsheet also rounds up: `ROUNDUP(…, 2)`). If rate = 0: `p = B / n`.
+### 5.6 Credits **[CHANGE, decided on 2026-12-04: yearly interest, credits independent of scenarios]**
+- **Interest** is charged once a year, on **31 December**, on what is still owed that day (after the December payment): always the full yearly rate, added to the debt. There is no interest before `interest_from`; without that date it starts with the first draw. This is the only method (the monthly compounding of increment 4 is gone).
+- **Monthly payment** `p`: always the same amount, so that the balance is zero after the runtime of `n` months, rounded **up** to CHF 0.01. The last payment can be smaller. If rate = 0: `p = B / n` with the balance at repayment start `B`.
 - Outputs: monthly payment, total interest (accrued + paid), exact duration, schedule of balances.
-- The credit is part of the budget only while active, or automatically from `repayment_start_date` if auto-activation is on. Today it is inactive: repayment starts in about 5 years.
-- Interest is **compounded monthly**: `i = rate / 12`. Balance at repayment start `B = Σ draw × (1+i)^(months from draw date to repayment start)`. **[CHANGE]** The spreadsheet compounds yearly; the final sum is slightly higher, which you accepted.
-- **Decided in increment 4:** credits belong to a **scenario** (a copy of a scenario copies its credits). A credit counts in the budget as an automatic cost line **"Darlehen"** (one item per credit, not editable) while it is switched on, or, with auto-activation, from the month of the repayment start, and never after its last payment month. Payments fall on the **last day of each month**, the first one in the month of the repayment start. Switching a credit off asks for confirmation and also turns off auto-activation (otherwise it would switch itself on again). A credit is not "essential" unless you mark it so.
+- Example: CHF 20'000 at 2 %, interest and repayment from January 2029, 60 months: 346.67 per month, about CHF 800 interest in total.
+- **Credits belong to the user**, not to a scenario. The page "Kredite" lists them; editing one changes it in every budget, deleting one (with confirmation) removes it from all. Duplicating a scenario does not duplicate the credits, the copy refers to the same ones.
+- **In a budget** a credit is added with "Kredit hinzufügen" and can be removed again without deleting it. The group "Kredite" is only there while the budget has a credit and has no show/hide setting.
+- **When it counts:** from the month of the repayment start to the month of the last payment. Before that it is shown in grey ("ab 01.2029"). Outside the base scenario it can be switched on and off by hand as often as wanted; one switched by hand no longer follows the start date. Payments fall on the **last day of each month**. A credit is not "essential" unless you mark it so.
+- **Paid off:** after the last payment, or when marked as "abbezahlt" by hand, a credit disappears from **every** budget and can no longer be added. It stays in the section "Abbezahlt" (folded, only there if it has an entry). Taking the mark back or extending the runtime brings it back into the budgets it was in.
+- Not included: extra payments, a "paid off by" date, a typed-in monthly amount.
+- **Migration (V23):** credits that are equal in every value were merged, different ones with the same name got the name of their scenario added.
 - **Accounts** belong to the user. Items, savings targets and credits can point to one account. The transfer summary per account lists assigned items, credit payments and savings shares; everything without an account (and the pillar 3a payment) is collected under "Ohne Konto".
-- Spreadsheet reference values for tests: rate 0.7 %, 10 years, 5-year deferral, `H9 = 47 425.60`, payment 410.59 per month. The new schedule will differ slightly; I will show you the difference side by side.
+- Spreadsheet reference values for tests: rate 0.7 %, 10 years, 5-year deferral, `H9 = 47 425.60`, payment 410.59 per month. The payment of the app differs slightly, because interest is charged per calendar year.
 
 ### 5.7 13th salary
 The spreadsheet's switch is half broken (`#REF!`). Resolved with your answer: see the notation at the top of section 5. `Y = base × 13`, taxed as normal income, budget uses `Y / 12`.
@@ -181,8 +186,8 @@ The spreadsheet's switch is half broken (`#REF!`). Resolved with your answer: se
 Source: the calculator of the Federal Tax Administration (ESTV), an internal service without a documented API. Only tax inputs are sent (no names), with a generic User-Agent.
 
 - **What is fetched:** per scenario profile one table with the **net** income steps 65'000 to 140'000 in steps of 2'500 (31 steps). The ESTV is asked for the tax on exactly each net income step (as "net income", no deduction logic needed) and the answer is stored under that step; the lookup rule is in 5.2. Stored value: `TotalNetTax`.
-- **Inputs sent:** municipality (ESTV location id, looked up once and saved), tax year = scenario year, civil status and denomination (mapped to the ESTV codes), children (age 8 is sent for each, unknown), partner net income, **age** (31 December of the tax year, from the birthday in "Einstellungen"; the partner gets the same age), **wealth**.
-- **Wealth:** balance on 31 December of the previous year of Notfallkonto + Anlage Fonds + Sparkonto in the savings ledger (Säule 3a excluded). The value of the investment fund can be overridden by hand once per tax year for the whole account. Without any ledger value the wealth field of the scenario is used. The wealth is rounded to CHF 1'000 (half up) for the request and the table profile.
+- **Inputs sent:** municipality (ESTV location id, looked up once and saved), tax year = scenario year (either the current year, which moves on by itself on 1 January, or a fixed one; "Monatsbudget" and new scenarios follow the current year by default), civil status and denomination (mapped to the ESTV codes), children (age 8 is sent for each, unknown), partner net income, **age** (31 December of the tax year, from the birthday in "Einstellungen"; the partner gets the same age), **wealth**.
+- **Wealth:** balance on 31 December of the previous year of Notfallkonto + Anlage Fonds + Sparkonto in the savings ledger (Säule 3a excluded). The value of the investment fund can be overridden by hand once per tax year for the whole account. Without any ledger value the wealth field of the scenario is used. The scenario settings show the ledger value for the scenario year, and the wealth field only when there is none. The wealth is rounded to CHF 1'000 (half up) for the request and the table profile.
 - **Table profile** (a new table is needed when it changes): civil status, denomination, children, partner income, rounded wealth, age. The salary and its deductions are not part of it.
 - **When:** in the background after saving the tax inputs, the salary settings, the birthday or the investment override, once at startup and every night at 03:30. Only the scenario year is checked. A table that cannot be fetched is retried after 6 hours; if the ESTV has no rates for the year yet (it answers with zeros) about every 14 days (about twice a month) until they exist, then the check stops by itself.
 - **Politeness:** one request at a time, 5 seconds between requests. After "too many requests" (HTTP 429/503) the pause doubles (at least `Retry-After`, at most 5 minutes) and returns to 5 s after 10 good requests. After 3 failures in a row the job stops and retries later. Rows are saved one by one, so an interrupted job continues where it stopped.
@@ -226,5 +231,5 @@ Remaining item, to be checked in Stage 4 (not a decision for you yet):
 ## 10. Tasks ("Aufgaben")
 - A tab with the things the app asks you to do. Open tasks show a badge with their number in the navigation. A task can be marked done and opened again; done tasks stay in a list below.
 - A task is created by a **rule** (one class per kind of task, see `TaskRule`) and exists once per user, kind and year. Rules run when the list is opened, at startup and every night, so a task also appears if the app was not running on its day. A done task never comes back.
-- **Year-end check** (first kind): from **31 December** of a year the task "Jahresabschluss <year>: Stände prüfen" appears. It asks you to check the ledger balances on 31.12. and to enter the value of the investment fund for the next tax year; those values are the wealth of that tax year (5.8). Links lead to the diagrams/ledger page and to the wealth settings. No task is created for years before the user existed.
+- **Year-end check** (first kind): from **31 December** of a year the task "Jahresabschluss <year>: Stände prüfen" appears. It asks you to check the ledger balances on 31.12. and to enter the value of the investment fund for the next tax year; those values are the wealth of that tax year (5.8). A link leads to the diagrams/ledger page. No task is created for years before the user existed.
 - More kinds of tasks are added later as new rules plus texts in the translation file.

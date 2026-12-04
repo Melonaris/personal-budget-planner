@@ -21,6 +21,8 @@ git flow hotfix start 1.0.1        # urgent fix of what is on main
 ```
 
 Run `./mvnw test` (backend) and `npx ng test --watch=false` (frontend) before finishing a feature.
+The app version is `APP_VERSION` in `.env` (see "Run the full stack"). `"version"` in `frontend/package.json` is only what
+the footer shows without it (`npm start`, demo).
 The git-flow settings live in `.git/config` (`gitflow.*`); on a fresh clone run `git flow init -d` after creating `develop`.
 Never committed (see `.gitignore`): `.env`, the original spreadsheet, logs and build output.
 
@@ -32,8 +34,8 @@ Never committed (see `.gitignore`): `.env`, the original spreadsheet, logs and b
 | Database schema (Flyway `V1__init.sql`) and data access | Done |
 | Login (session cookie, CSRF, bcrypt hashes), demo user | Done |
 | REST API: scenarios (copy/save), groups, items, savings targets, employers + yearly settings, municipalities, tax table import, calculation | Done, 14 integration tests against a real PostgreSQL |
-| Credits (draws, deferred repayment, on/off) and bank accounts (assign items, credits, savings targets; monthly transfer summary): database, API, UI | Done, 14 more backend tests |
-| Salary-change view (log with change in CHF and %, step chart, what-if calculation): database, API, UI | Done, 14 more backend tests, 4 more frontend tests |
+| Credits (of the user, added to scenarios; draws, yearly interest, deferred repayment, paid off) and bank accounts (assign items, credits, savings targets; monthly transfer summary): database, API, UI | Done, 14 more backend tests |
+| Salary-change view (log with change in CHF and %, step chart): database, API, UI | Done, 14 more backend tests, 4 more frontend tests |
 | Charts page "Diagramme" (cost breakdown, savings over time with booked history + projection, credit balance curve) and the savings ledger: database, API, UI | Done, 20 more backend tests, 6 more frontend tests |
 | Full-stack Docker Compose (db + backend + frontend/nginx, db unpublished, first user from `.env`) | Done, 5 more backend tests; image build and login through nginx checked by hand |
 | Lohn page: employers with entry date, start salary, pay model (13th salary spread or paid in chosen months), salary history (list/graph, raises and cuts, 10 per page), dated deductions, birthday task "Abzüge prüfen" (also in "Aufgaben"); replaces the yearly employer settings (migration V19) | Done, 15 more backend tests, 14 more frontend tests |
@@ -81,11 +83,14 @@ docker compose up -d --build
 - **First login:** while there is no user yet, the backend creates one from `APP_ADMIN_USERNAME` and `APP_ADMIN_PASSWORD`
   (at least 12 characters; stored as a bcrypt hash). It does nothing once any user exists, so you can empty
   these two lines in `.env` afterwards. There is no sign-up page. The new user gets an empty base budget "Monatsbudget":
-  add your employer, municipality and tax table under "Einstellungen" and in the scenario settings, then your costs.
+  add your birthday under "Einstellungen", your employer on the "Lohn" page and the municipality and tax data in the scenario settings, then your costs.
 - No demo data and no demo login in this mode (the `dev` profile is not used).
 - Time zone: `TZ` (default `Europe/Zurich`) decides when a month ends for the savings ledger.
 - Data lives in the Docker volume `db-data`. `docker compose down` keeps it, `docker compose down -v` deletes it.
 - Update after a code change: `docker compose up -d --build`. Logs: `docker compose logs -f backend`.
+- **Version:** `APP_VERSION` in `.env` tags both images (`budget-planner-frontend`, `budget-planner-backend`) and is
+  shown in the footer. For a new version raise it and run `docker compose up -d --build`. To go back, set the older
+  number and run `docker compose up -d` (without `--build`, which would rebuild that tag from today's files).
 
 ### Reaching it from a phone
 
@@ -142,18 +147,19 @@ header: read the `XSRF-TOKEN` cookie and send its value as `X-XSRF-TOKEN`.
 | `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me` | Session login |
 | `GET/POST /api/scenarios`, `GET/PUT/DELETE /api/scenarios/{id}` | Scenarios. POST copies the base scenario "Monatsbudget" (or `copyFromId`). |
 | `PUT /api/scenarios/{id}/savings-targets` | Savings split (shares must add up to 100 %) |
-| `POST /api/scenarios/{id}/groups`, `PUT/DELETE /api/groups/{id}` | Budget groups (can be switched off) |
-| `POST /api/groups/{id}/items`, `PUT/DELETE /api/items/{id}` | Budget items |
+| `POST /api/scenarios/{id}/groups`, `PUT/DELETE /api/groups/{id}` | Budget groups (can be switched off, except in the base scenario) |
+| `POST /api/groups/{id}/items`, `PUT/DELETE /api/items/{id}` | Budget items (same rule for switching off) |
 | `GET /api/scenarios/{id}/calculation` | Monthly budget result and warning codes |
 | `GET/POST /api/employers`, `PUT /api/employers/{id}/years/{year}` | Employers and yearly salary, rates, PK |
 | `GET/POST /api/accounts`, `PUT/DELETE /api/accounts/{id}` | Bank accounts. Deleting one only clears the links. |
-| `GET/POST /api/scenarios/{id}/credits`, `PUT/DELETE /api/credits/{id}` | Credits of a scenario with their draws (the monthly payment is calculated) |
+| `GET/POST /api/credits`, `PUT/DELETE /api/credits/{id}` | Credits of the user with their draws (the monthly payment is calculated) |
+| `PUT /api/credits/{id}/paid-off` | Mark as paid off (gone from every budget) or take that back |
+| `POST /api/scenarios/{id}/credits`, `PUT/DELETE /api/scenarios/{id}/credits/{creditId}` | Add a credit to a scenario, switch it on or off there (not in the base scenario), remove it. `GET /api/scenarios/{id}` lists them |
 | `GET /api/scenarios/{id}/transfers` | What flows to each account per month |
 | `GET/POST /api/salary-changes`, `PUT/DELETE /api/salary-changes/{id}` | Salary-change log (date, employer, new monthly gross). Never feeds the budget. |
-| `GET /api/scenarios/{id}/what-if?gross=` | Same calculation as the budget with another monthly gross. Nothing is saved. |
 | `GET /api/ledger`, `POST /api/ledger/opening`, `POST /api/ledger/entries`, `DELETE /api/ledger/entries/{id}`, `PUT /api/ledger/emergency-balance` | Savings ledger (real balances). Opening balances are entered once. The app books the base budget's monthly amounts at each month-end (missed months are caught up and flagged). You add withdrawals, extra deposits and corrections; only those can be deleted. |
 | `GET /api/scenarios/{id}/savings-chart?horizon=THIS_YEAR\|NEXT_YEAR\|FIVE_YEARS` | Booked history plus projection per fund |
-| `GET /api/credits/{id}/curve` | Balance per month: grows to the repayment start, then falls to 0 |
+| `GET /api/credits/{id}/curve` | Balance per month: grows at each year end until the repayment starts, then falls to 0 |
 | `GET/POST /api/municipalities` | Tax municipalities. `POST` takes an optional `estvId` (ESTV location id) |
 | `GET /api/municipalities/search?q=8887 Mels&year=2026` | Looks a place up at the ESTV (one request, at most one per second); returns `locationId`, `city`, `canton`, `zip` |
 | `GET/PUT /api/scenarios/{id}/tax-table` | Tax table of the scenario's municipality, year and tax profile (manual import) |

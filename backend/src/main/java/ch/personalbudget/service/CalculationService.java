@@ -25,6 +25,7 @@ import ch.personalbudget.data.Rows.EmployerRow;
 import ch.personalbudget.data.Rows.TaxRowEntry;
 import ch.personalbudget.data.SalaryChangeRepo;
 import ch.personalbudget.data.ScenarioRepo;
+import ch.personalbudget.service.CreditService.BudgetCredit;
 import ch.personalbudget.tax.TaxProfile;
 import ch.personalbudget.tax.TaxProfileService;
 import org.springframework.http.HttpStatus;
@@ -38,6 +39,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 
 /** Loads a scenario from the database, runs the calculation engine and returns the result. */
 @Service
@@ -53,15 +55,16 @@ public class CalculationService {
     public static final String TAX_ESTIMATED = "TAX_ESTIMATED";
 
     /** Name of the automatic cost group that holds the credit payments. */
-    public static final String CREDIT_GROUP = "Darlehen";
+    public static final String CREDIT_GROUP = "Kredite";
 
     /**
      * emergencyBalance is the balance the calculation used: the ledger balance of the emergency fund if the
      * savings ledger has one, else the value saved on the scenario. emergencyFromLedger tells which.
+     * creditsTotal is the sum of the credit payments that count today.
      */
     public record Calculation(BudgetCalculator.Result result, List<String> warnings,
                               Map<Long, BigDecimal> itemMonthly, BigDecimal emergencyBalance,
-                              boolean emergencyFromLedger) {
+                              boolean emergencyFromLedger, BigDecimal creditsTotal) {
     }
 
     /** Balances after each future month-end. Keys are fund names; the pillar 3a uses {@link #PILLAR_3A}. */
@@ -74,7 +77,7 @@ public class CalculationService {
 
     /** estimatedFrom is the year of the table that stands in for a missing one, else null. */
     private record Input(ScenarioRow scenario, Salary salary, TaxTable table, Integer estimatedFrom,
-                         List<Group> groups, List<Group> plainGroups, List<CreditService.CreditView> credits) {
+                         List<Group> groups, List<Group> plainGroups, List<BudgetCredit> credits) {
     }
 
     private final ScenarioRepo scenarios;
@@ -97,22 +100,19 @@ public class CalculationService {
     }
 
     public Calculation calculate(long userId, long scenarioId) {
-        return calculate(userId, scenarioId, null);
+        return calculate(load(userId, scenarioId, true));
     }
 
-    /**
-     * Same calculation with another monthly base gross ("what if"). Nothing is saved.
-     * With grossOverride null the saved salary is used.
-     */
-    public Calculation calculate(long userId, long scenarioId, BigDecimal grossOverride) {
-        Input in = load(userId, scenarioId);
+    /** Everything that does not depend on the tax, for as long as the tax table (or municipality) is missing. */
+    public Calculation calculateWithoutTax(long userId, long scenarioId) {
+        Calculation c = calculate(load(userId, scenarioId, false));
+        return new Calculation(c.result().withoutTax(), List.of(), c.itemMonthly(), c.emergencyBalance(),
+                c.emergencyFromLedger(), c.creditsTotal());
+    }
+
+    private Calculation calculate(Input in) {
         ScenarioRow s = in.scenario();
 
-        Salary salary = in.salary();
-        if (grossOverride != null) {
-            salary = new Salary(grossOverride, salary.hasThirteenthSalary(), salary.ahvRate(), salary.alvRate(),
-                    salary.nbuRate(), salary.pkMonthly());
-        }
         Params params = new Params(s.homeofficeDays(), s.holidayWeeks(), s.savingsThreshold());
         List<TargetRow> targetRows = scenarios.targets(s.id());
         List<SavingsTarget> targets = targetRows.stream()
@@ -120,7 +120,7 @@ public class CalculationService {
         EmergencyBalance emergency = emergencyBalance(s, targetRows);
         SavingsPlan plan = new SavingsPlan(BigDecimal.ZERO, s.emergencyMonths(), emergency.amount(), targets);
 
-        BudgetCalculator.Result r = BudgetCalculator.calculate(salary, in.table(), in.groups(), params, plan);
+        BudgetCalculator.Result r = BudgetCalculator.calculate(in.salary(), in.table(), in.groups(), params, plan);
 
         List<String> warnings = new ArrayList<>();
         if (in.estimatedFrom() != null) {
@@ -143,7 +143,8 @@ public class CalculationService {
             }
         }
         return new Calculation(r.rounded(API_SCALE), warnings, itemMonthly, Money.round(emergency.amount(), API_SCALE),
-                emergency.fromLedger());
+                emergency.fromLedger(), in.credits().stream().filter(BudgetCredit::countsNow)
+                .map(c -> c.summary().monthlyPayment()).reduce(BigDecimal.ZERO, BigDecimal::add));
     }
 
     private static BigDecimal orZero(BigDecimal v) {
@@ -170,7 +171,7 @@ public class CalculationService {
      * month-end of {@code first}.
      */
     public Projection project(long userId, long scenarioId, java.time.YearMonth first, int months) {
-        Input in = load(userId, scenarioId);
+        Input in = load(userId, scenarioId, true);
         ScenarioRow s = in.scenario();
         Salary salary = in.salary();
         Params params = new Params(s.homeofficeDays(), s.holidayWeeks(), s.savingsThreshold());
@@ -195,7 +196,7 @@ public class CalculationService {
             // credits count from the month their repayment starts, so look at the date of the projected month
             java.time.LocalDate monthEnd = first.plusMonths(m).atEndOfMonth();
             List<Group> groups = withCredits(in.plainGroups(), in.credits(),
-                    v -> CreditService.countsOn(v.credit(), monthEnd));
+                    c -> CreditService.countsOn(c.credit(), c.active(), monthEnd));
             final Map<String, BigDecimal> now = balance;
             List<SavingsTarget> targets = targetRows.stream().map(t -> toTarget(t, now.get(t.name()))).toList();
             BudgetCalculator.Result r = BudgetCalculator.calculate(salary, in.table(), groups, params,
@@ -210,13 +211,30 @@ public class CalculationService {
         return new Projection(start, steps, target == null ? null : Money.round(target, 2), emergencyName);
     }
 
-    private Input load(long userId, long scenarioId) {
+    private Input load(long userId, long scenarioId, boolean withTax) {
         ScenarioRow s = scenarios.find(userId, scenarioId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Szenario nicht gefunden"));
         if (s.employerId() == null) {
             throw unprocessable("NO_EMPLOYER");
         }
         Salary salary = salaryOf(userId, s);
+        // the placeholder has no tax: the caller drops everything that would come from it
+        Tax tax = withTax ? taxOf(userId, s)
+                : new Tax(new TaxTable(List.of(new TaxRow(BigDecimal.ZERO, BigDecimal.ZERO))), null);
+
+        List<Group> groups = scenarios.groups(s.id()).stream().map(g -> new Group(g.name(), g.active(),
+                scenarios.items(g.id()).stream().map(CalculationService::toItem).toList(),
+                "SAVINGS".equals(g.kind()))).toList();
+        List<BudgetCredit> budgetCredits = credits.ofScenario(userId, s.id());
+        return new Input(s, salary, tax.table(), tax.estimatedFrom(),
+                withCredits(groups, budgetCredits, BudgetCredit::countsNow), groups, budgetCredits);
+    }
+
+    private record Tax(TaxTable table, Integer estimatedFrom) {
+    }
+
+    /** The scenario's own tax table, else an earlier one of the same municipality and household as estimate. */
+    private Tax taxOf(long userId, ScenarioRow s) {
         if (s.municipalityId() == null) {
             throw unprocessable("NO_MUNICIPALITY");
         }
@@ -232,23 +250,16 @@ public class CalculationService {
             rows = people.taxRowsOf(estimate.get().id());
             estimatedFrom = estimate.get().year();
         }
-        TaxTable table = new TaxTable(rows.stream().map(r -> new TaxRow(r.income(), r.tax())).toList());
-
-        List<Group> groups = scenarios.groups(s.id()).stream().map(g -> new Group(g.name(), g.active(),
-                scenarios.items(g.id()).stream().map(CalculationService::toItem).toList(),
-                "SAVINGS".equals(g.kind()))).toList();
-        List<CreditService.CreditView> creditViews = credits.views(s.id());
-        return new Input(s, salary, table, estimatedFrom, withCredits(groups, creditViews, CreditService.CreditView::countsNow), groups,
-                creditViews);
+        return new Tax(new TaxTable(rows.stream().map(r -> new TaxRow(r.income(), r.tax())).toList()), estimatedFrom);
     }
 
     /**
      * Credits that count today become one extra group with one fixed monthly item per credit
      * (the payment is due on the last day of each month).
      */
-    static List<Group> withCredits(List<Group> groups, List<CreditService.CreditView> views,
-                                   java.util.function.Predicate<CreditService.CreditView> counts) {
-        List<Item> items = views.stream()
+    static List<Group> withCredits(List<Group> groups, List<BudgetCredit> credits,
+                                   Predicate<BudgetCredit> counts) {
+        List<Item> items = credits.stream()
                 .filter(v -> counts.test(v) && v.summary().monthlyPayment().signum() > 0)
                 .map(v -> new Item(v.credit().name(), v.summary().monthlyPayment(), Interval.MONTHLY,
                         AmountKind.FIXED, 1, true, v.credit().essential()))
@@ -256,7 +267,7 @@ public class CalculationService {
         if (items.isEmpty()) {
             return groups;
         }
-        String name = groups.stream().anyMatch(g -> g.name().equals(CREDIT_GROUP)) ? CREDIT_GROUP + " (Kredite)" : CREDIT_GROUP;
+        String name = groups.stream().anyMatch(g -> g.name().equals(CREDIT_GROUP)) ? CREDIT_GROUP + " (automatisch)" : CREDIT_GROUP;
         List<Group> all = new ArrayList<>(groups);
         all.add(new Group(name, true, items));
         return all;

@@ -18,7 +18,7 @@ class SalaryTimelineTest {
             new BigDecimal("7200"), false, 12, List.of());
 
     private static SalaryChangeRow change(long id, String date, String gross) {
-        return new SalaryChangeRow(id, 1, 1L, LocalDate.parse(date), new BigDecimal(gross));
+        return new SalaryChangeRow(id, 1, 1L, LocalDate.parse(date), new BigDecimal(gross), null, null);
     }
 
     private static DeductionRow deduction(long id, String from, String pk) {

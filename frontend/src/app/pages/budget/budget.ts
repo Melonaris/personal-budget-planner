@@ -1,12 +1,15 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, HostListener, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, HostListener, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService, errorCode } from '../../core/api.service';
 import { ChfPipe, PctPipe } from '../../core/chf.pipe';
-import { Calculation, Group, GroupView, Item, ItemBody, Scenario, ScenarioDetail } from '../../core/models';
+import { BudgetCredit, Calculation, Group, GroupView, Item, ItemBody, Scenario, ScenarioDetail, TaxStatus } from '../../core/models';
 import { NameDialog } from '../../ui/name-dialog';
+import { monthText } from '../../core/month';
+import { CreditInfo } from './credit-info';
+import { CreditPicker } from './credit-picker';
 import { ItemDialog } from './item-dialog';
 import { savingsGroupTotal } from '../../core/savings';
 import { PositionDetail } from './position-detail';
@@ -18,11 +21,14 @@ import { warningParts } from '../../core/warnings';
 type NameAction = { kind: 'newGroup' } | { kind: 'renameGroup'; group: Group };
 
 const SELECTED_KEY = 'budget.selectedScenario';
+const TAX_POLL_MS = 3000;
+/** Stands for the Kredite group, which is not a stored group and so has no id. */
+const CREDITS_ID = 0;
 
 /** Main page: pick a scenario, edit groups and items, see the monthly result. */
 @Component({
   selector: 'app-budget',
-  imports: [RouterLink, NgTemplateOutlet, TranslatePipe, ChfPipe, PctPipe, ItemDialog, ScenarioDialog, SavingsDialog, PositionDetail, NameDialog],
+  imports: [RouterLink, NgTemplateOutlet, TranslatePipe, ChfPipe, PctPipe, ItemDialog, ScenarioDialog, SavingsDialog, PositionDetail, NameDialog, CreditPicker, CreditInfo],
   templateUrl: './budget.html',
   styleUrl: './budget.scss',
 })
@@ -31,6 +37,8 @@ export class BudgetPage {
   private readonly translate = inject(TranslateService);
 
   protected readonly warningParts = warningParts;
+  protected readonly monthText = monthText;
+  protected readonly CREDITS_ID = CREDITS_ID;
   protected readonly loading = signal(true);
   protected readonly scenarios = signal<Scenario[]>([]);
   protected readonly selectedId = signal<number | null>(null);
@@ -38,13 +46,27 @@ export class BudgetPage {
   protected readonly calc = signal<Calculation | null>(null);
   protected readonly calcError = signal<string | null>(null);
   protected readonly actionError = signal<string | null>(null);
+  /** The calculation failed because there is nothing to calculate the taxes with. */
+  protected readonly taxDataMissing = computed(() => ['NO_TAX_TABLE', 'NO_MUNICIPALITY'].includes(this.calcError() ?? ''));
+
+  private readonly taxStatus = signal<{ scenarioId: number; status: TaxStatus } | null>(null);
+  /** The tax status while the table of the selected scenario is loading or waiting for it, else null. */
+  protected readonly taxLoading = computed(() => {
+    const t = this.taxStatus();
+    return t && t.scenarioId === this.selectedId() && (t.status.loading || t.status.queued) ? t.status : null;
+  });
+  private taxTimer: ReturnType<typeof setTimeout> | undefined;
+  /** only the answer to the latest status request counts */
+  private taxRequest = 0;
 
   protected readonly itemDialog = signal<{ item: Item | null; groupId: number; savings: boolean } | null>(null);
   /** Groups that are folded to their title and sum (all groups start expanded). */
   protected readonly collapsedGroups = signal<ReadonlySet<number>>(new Set());
   /** The scenario dialog: settings of the selected scenario, or a new copy of it. */
-  protected readonly scenarioDialog = signal<{ create: boolean; focusTax: boolean } | null>(null);
+  protected readonly scenarioDialog = signal<{ create: boolean } | null>(null);
   protected readonly savingsOpen = signal(false);
+  protected readonly creditPicker = signal(false);
+  protected readonly creditInfo = signal<BudgetCredit | null>(null);
   /** name of the Sparen position whose detail view is open */
   protected readonly detailName = signal<string | null>(null);
   protected readonly detailTarget = computed(() => {
@@ -59,7 +81,13 @@ export class BudgetPage {
   protected readonly openMenu = signal<number | null>(null);
 
   protected readonly scenario = computed(() => this.detail()?.scenario ?? null);
+  /** The base scenario shows what is real: its entries are added and deleted, not switched on and off. */
+  protected readonly isBase = computed(() => this.scenario()?.isBase ?? false);
   protected readonly result = computed(() => this.calc()?.result ?? null);
+  /** Set instead of `calc` while the tax data is missing: only what does not depend on the tax. */
+  private readonly partial = signal<Calculation | null>(null);
+  /** What can be shown: the full calculation (`result()` is set), else the part without tax. */
+  protected readonly shown = computed(() => this.calc() ?? this.partial());
   /** The Sparen group of this scenario; hidden = also no Sparen card. */
   protected readonly savingsGroup = computed(() => this.detail()?.groups.find((g) => g.group.kind === 'SAVINGS') ?? null);
   protected readonly savingsHidden = computed(() => this.savingsGroup()?.group.hidden ?? false);
@@ -70,10 +98,14 @@ export class BudgetPage {
     if (!r || !g) { return 0; }
     return savingsGroupTotal(r.pillar3aMonthly, r.allocations ?? {}, r.groupTotals[g.group.name] ?? 0);
   });
-  protected readonly primaryRows = computed(() => Object.entries(this.result()?.primaryAmounts ?? {}));
+  protected readonly primaryRows = computed(() => Object.entries(this.shown()?.result.primaryAmounts ?? {}));
   protected readonly allocations = computed(() => Object.entries(this.result()?.allocations ?? {}));
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => {
+      this.taxRequest++;
+      clearTimeout(this.taxTimer);
+    });
     void this.loadAll();
   }
 
@@ -105,15 +137,42 @@ export class BudgetPage {
         (e) => ({ ok: null, error: errorCode(e) }),
       ),
     ]);
+    const partial = ['NO_TAX_TABLE', 'NO_MUNICIPALITY'].includes(calc.error ?? '')
+      ? await firstValueFrom(this.api.calculationWithoutTax(id)).catch(() => null)
+      : null;
     this.detail.set(detail);
+    this.partial.set(partial);
     this.calc.set(calc.ok);
     this.calcError.set(calc.error);
     this.scenarios.update((list) => list.map((s) => (s.id === detail.scenario.id ? detail.scenario : s)));
+    void this.checkTax(id);
+  }
+
+  /** Asks for the state of the tax table and keeps asking while it loads; then the result is calculated again. */
+  private async checkTax(id: number): Promise<void> {
+    clearTimeout(this.taxTimer);
+    const request = ++this.taxRequest;
+    let status: TaxStatus | null = null;
+    try {
+      status = await firstValueFrom(this.api.taxStatus(id));
+    } catch {
+      // only a hint: without an answer the page stays as it is, and a running load is asked about again
+    }
+    if (request !== this.taxRequest) { return; }
+    const wasLoading = this.taxLoading() !== null;
+    if (status) { this.taxStatus.set({ scenarioId: id, status }); }
+    if (this.taxLoading()) {
+      this.taxTimer = setTimeout(() => void this.checkTax(id), TAX_POLL_MS);
+    } else if (wasLoading) {
+      await this.loadSelected();
+    }
   }
 
   protected async refreshAfterChange(): Promise<void> {
     this.itemDialog.set(null);
     this.scenarioDialog.set(null);
+    this.creditPicker.set(false);
+    this.creditInfo.set(null);
     await this.loadAll();
   }
 
@@ -210,6 +269,26 @@ export class BudgetPage {
     });
   }
 
+  /** From the first switch on, the credit no longer follows its dates in this scenario. */
+  protected async toggleCredit(c: BudgetCredit): Promise<void> {
+    await this.run(async () => {
+      await firstValueFrom(this.api.switchCredit(this.selectedId()!, c.credit.id, !c.countsNow));
+      await this.loadSelected();
+    });
+  }
+
+  /** "ab 01.2029" before the repayment starts, then "bis 12.2033". */
+  protected creditMeta(c: BudgetCredit): { key: string; params: { month: string } } {
+    const started = c.credit.repaymentStart.slice(0, 7) <= new Date().toLocaleDateString('sv').slice(0, 7);
+    return started
+      ? { key: 'credit.until', params: { month: monthText(c.lastPayment) } }
+      : { key: 'credit.from', params: { month: monthText(c.credit.repaymentStart) } };
+  }
+
+  protected creditIds(): number[] {
+    return this.detail()?.credits.map((c) => c.credit.id) ?? [];
+  }
+
   // ---- savings positions ----
 
   protected isCollapsed(groupId: number): boolean {
@@ -225,19 +304,15 @@ export class BudgetPage {
   }
 
   protected openScenario(): void {
-    this.scenarioDialog.set({ create: false, focusTax: false });
+    this.scenarioDialog.set({ create: false });
   }
 
   protected newScenario(): void {
-    this.scenarioDialog.set({ create: true, focusTax: false });
-  }
-
-  /** The scenario settings, scrolled to the tax inputs. */
-  protected openTax(): void {
-    this.scenarioDialog.set({ create: false, focusTax: true });
+    this.scenarioDialog.set({ create: true });
   }
 
   protected openDetail(name: string): void {
+    if (!this.calc()) { return; } // the detail view needs the full calculation
     this.detailName.set(name);
   }
 

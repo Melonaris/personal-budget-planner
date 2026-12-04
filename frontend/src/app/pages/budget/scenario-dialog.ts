@@ -1,4 +1,5 @@
-import { Component, ElementRef, OnInit, afterNextRender, inject, input, output, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, input, output, signal, viewChild } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
@@ -9,14 +10,15 @@ import { TaxSection, toBody } from './tax-dialog';
 
 /**
  * Settings of one scenario: work, taxes and showing the Sparen group (the savings details live in the Sparen section).
- * With `create` the same form sets up a new scenario, prefilled from `scenario`, which is copied.
+ * With `create` the same form sets up a copy of `scenario`, prefilled with all its values.
  */
 @Component({
   selector: 'app-scenario-dialog',
   imports: [Modal, ReactiveFormsModule, TranslatePipe, TaxSection],
   template: `
-    <app-modal [title]="(create() ? 'scenario.new' : 'scenario.settings') | translate" (closed)="closed.emit()">
+    <app-modal [title]="(create() ? 'scenario.duplicate' : 'scenario.settings') | translate" (closed)="closed.emit()">
       <div class="stack" [formGroup]="form">
+        @if (create()) { <p class="muted small intro">{{ 'scenario.duplicateHelp' | translate: { name: scenario().name } }}</p> }
         <label>
           {{ 'scenario.name' | translate }}
           <input formControlName="name" maxlength="200" />
@@ -33,8 +35,17 @@ import { TaxSection, toBody } from './tax-dialog';
           </label>
           <label>
             {{ 'scenario.year' | translate }}
-            <input type="number" min="2000" max="2200" formControlName="year" />
+            <select formControlName="yearFollowsCurrent">
+              <option [ngValue]="true">{{ 'scenario.yearCurrent' | translate: { year: currentYear } }}</option>
+              <option [ngValue]="false">{{ 'scenario.yearFixed' | translate }}</option>
+            </select>
           </label>
+          @if (!form.controls.yearFollowsCurrent.value) {
+            <label>
+              {{ 'scenario.yearNumber' | translate }}
+              <input type="number" min="2000" max="2200" formControlName="year" />
+            </label>
+          }
         </div>
         <div class="form-grid">
           <label>
@@ -57,8 +68,8 @@ import { TaxSection, toBody } from './tax-dialog';
           </label>
         </div>
 
-        <hr #taxStart />
-        <app-tax-section [scenario]="scenario()" [create]="create()" [year]="form.controls.year.value ?? scenario().year"
+        <hr />
+        <app-tax-section [scenario]="scenario()" [create]="create()" [year]="year()"
                          (changed)="changed.emit()" />
 
         @if (savingsGroup(); as sg) {
@@ -77,7 +88,7 @@ import { TaxSection, toBody } from './tax-dialog';
       </div>
     </app-modal>
   `,
-  styles: `hr { width: 100%; border: none; border-top: 1px solid var(--line); margin: 0; }`,
+  styles: `hr { width: 100%; border: none; border-top: 1px solid var(--line); margin: 0; } .intro { margin: 0; }`,
 })
 export class ScenarioDialog implements OnInit {
   readonly scenario = input.required<Scenario>();
@@ -85,27 +96,28 @@ export class ScenarioDialog implements OnInit {
   readonly savingsGroup = input<GroupView | null>(null);
   /** Set up a new scenario as a copy of `scenario` instead of changing it. */
   readonly create = input(false);
-  /** Scroll to the tax inputs when the dialog opens. */
-  readonly focusTax = input(false);
   /** Id of the newly created scenario. */
   readonly created = output<number>();
   readonly saved = output<void>();
   /** The tax table changed (import): the page reloads while the dialog stays open. */
   readonly changed = output<void>();
   private readonly tax = viewChild(TaxSection);
-  private readonly taxStart = viewChild.required<ElementRef<HTMLElement>>('taxStart');
   readonly closed = output<void>();
 
   private readonly api = inject(ApiService);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly translate = inject(TranslateService);
   protected readonly employers = signal<EmployerView[]>([]);
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly showSavings = signal(true);
 
+  protected readonly currentYear = new Date().getFullYear();
+
   protected readonly form = inject(FormBuilder).group({
     name: ['', [Validators.required, Validators.maxLength(200)]],
     employerId: [null as number | null],
+    yearFollowsCurrent: [true],
     year: [new Date().getFullYear(), [Validators.required, Validators.min(2000), Validators.max(2200)]],
     homeofficeDays: [0, [Validators.required, Validators.min(0), Validators.max(5)]],
     holidayWeeks: [5, [Validators.required, Validators.min(0), Validators.max(52)]],
@@ -113,26 +125,30 @@ export class ScenarioDialog implements OnInit {
     marginPercent: [3, [Validators.required, Validators.min(0), Validators.max(100)]],
   });
 
-  constructor() {
-    // after the modal has opened (it does so in its own afterNextRender)
-    afterNextRender(() => setTimeout(() => {
-      if (this.focusTax()) { this.taxStart().nativeElement.scrollIntoView({ block: 'start' }); }
-    }));
-  }
-
   async ngOnInit(): Promise<void> {
     const s = this.scenario();
     this.showSavings.set(!(this.savingsGroup()?.group.hidden ?? false));
     this.form.patchValue({
-      name: this.create() ? '' : s.name, employerId: s.employerId,
-      year: this.create() ? new Date().getFullYear() : s.year, homeofficeDays: s.homeofficeDays,
+      name: this.create() ? this.translate.instant('scenario.copyName', { name: s.name }) : s.name,
+      employerId: s.employerId, yearFollowsCurrent: s.yearFollowsCurrent, year: s.year, homeofficeDays: s.homeofficeDays,
       holidayWeeks: s.holidayWeeks, thresholdPercent: round2(s.savingsThreshold * 100),
       marginPercent: round2(s.safetyMargin * 100),
     });
+    // the number of a fixed year only counts (and is only checked) while "fixed" is chosen
+    const toggleYear = (follows: boolean | null) =>
+      follows ? this.form.controls.year.disable() : this.form.controls.year.enable();
+    toggleYear(this.form.controls.yearFollowsCurrent.value);
+    this.form.controls.yearFollowsCurrent.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(toggleYear);
     if (s.isBase && !this.create()) {
       this.form.controls.name.disable(); // the base scenario "Monatsbudget" keeps its name
     }
     this.employers.set(await firstValueFrom(this.api.employers()));
+  }
+
+  /** The year the scenario would be calculated with, as entered. */
+  protected year(): number {
+    const v = this.form.getRawValue();
+    return v.yearFollowsCurrent ? this.currentYear : v.year ?? this.scenario().year;
   }
 
   async save(): Promise<void> {
@@ -143,7 +159,8 @@ export class ScenarioDialog implements OnInit {
       ...(this.tax()?.values() ?? {}),
       name: s.isBase && !this.create() ? s.name : (v.name ?? '').trim(),
       employerId: v.employerId ?? null,
-      year: v.year ?? s.year,
+      year: this.year(),
+      yearFollowsCurrent: v.yearFollowsCurrent ?? true,
       homeofficeDays: v.homeofficeDays ?? 0,
       holidayWeeks: v.holidayWeeks ?? 0,
       savingsThreshold: (v.thresholdPercent ?? 20) / 100,

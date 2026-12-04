@@ -5,6 +5,7 @@ import { firstValueFrom } from 'rxjs';
 import { ApiService, errorCode } from '../../core/api.service';
 import { Deduction } from '../../core/models';
 import { Modal } from '../../ui/modal';
+import { DatePicker } from '../../ui/date-picker';
 
 const round4 = (n: number) => Math.round(n * 10000) / 10000;
 const round6 = (n: number) => Math.round(n * 1_000_000) / 1_000_000;
@@ -15,15 +16,14 @@ const round6 = (n: number) => Math.round(n * 1_000_000) / 1_000_000;
  */
 @Component({
   selector: 'app-deduction-dialog',
-  imports: [Modal, ReactiveFormsModule, TranslatePipe],
+  imports: [DatePicker, Modal, ReactiveFormsModule, TranslatePipe],
   template: `
     <app-modal [title]="'deduction.new' | translate" (closed)="closed.emit()">
       <form class="stack" [formGroup]="form" (ngSubmit)="save()">
-        <label>
-          {{ 'deduction.validFrom' | translate }}
-          <input type="date" formControlName="validFrom" />
+        <div>
+          <app-date-picker [label]="'deduction.validFrom' | translate" formControlName="validFrom" />
           <span class="muted small">{{ 'deduction.validFromHelp' | translate }}</span>
-        </label>
+        </div>
         <div class="form-grid">
           <label>{{ 'deduction.ahv' | translate }}<input type="number" min="0" max="100" step="0.001" formControlName="ahvPercent" /></label>
           <label>{{ 'deduction.alv' | translate }}<input type="number" min="0" max="100" step="0.001" formControlName="alvPercent" /></label>

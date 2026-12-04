@@ -13,41 +13,49 @@ import static org.assertj.core.api.Assertions.assertThat;
 /** When does a credit count in the budget? (payments fall on the last day of each month) */
 class CreditServiceTest {
 
-    private static CreditRow credit(boolean active, boolean auto) {
-        // repayment starts 2030-03-01 and runs 12 months: last payment in February 2031
-        return new CreditRow(1, 1, "Test", BigDecimal.ZERO, LocalDate.of(2030, 3, 1), 12, active, auto, false, null);
+    // repayment starts 2030-03-01 and runs 12 months: last payment in February 2031
+    private static final CreditRow CREDIT = credit(null);
+
+    private static CreditRow credit(LocalDate paidOffOn) {
+        return new CreditRow(1, 1, "Test", BigDecimal.ZERO, null, LocalDate.of(2030, 3, 1), 12, false, null, paidOffOn);
     }
 
     @Test
-    void inactiveCreditWithAutoActivationStartsInTheMonthOfTheRepaymentStart() {
-        CreditRow c = credit(false, true);
-        assertThat(CreditService.countsOn(c, LocalDate.of(2030, 2, 28))).isFalse();
-        assertThat(CreditService.countsOn(c, LocalDate.of(2030, 3, 1))).isTrue();
-        assertThat(CreditService.countsOn(c, LocalDate.of(2030, 3, 31))).isTrue();
+    void anUntouchedCreditStartsInTheMonthOfTheRepaymentStart() {
+        assertThat(CreditService.countsOn(CREDIT, null, LocalDate.of(2030, 2, 28))).isFalse();
+        assertThat(CreditService.countsOn(CREDIT, null, LocalDate.of(2030, 3, 1))).isTrue();
+        assertThat(CreditService.countsOn(CREDIT, null, LocalDate.of(2030, 3, 31))).isTrue();
     }
 
     @Test
-    void inactiveCreditWithoutAutoActivationNeverCounts() {
-        assertThat(CreditService.countsOn(credit(false, false), LocalDate.of(2030, 6, 15))).isFalse();
+    void aCreditSwitchedOffStaysOffWhenItsRepaymentStarts() {
+        assertThat(CreditService.countsOn(CREDIT, false, LocalDate.of(2030, 6, 15))).isFalse();
     }
 
     @Test
-    void manuallyActivatedCreditCountsBeforeItsStart() {
-        assertThat(CreditService.countsOn(credit(true, false), LocalDate.of(2026, 1, 1))).isTrue();
+    void aCreditSwitchedOnCountsBeforeItsStart() {
+        assertThat(CreditService.countsOn(CREDIT, true, LocalDate.of(2026, 1, 1))).isTrue();
     }
 
     @Test
-    void creditStopsCountingAfterItsLastPaymentMonth() {
-        CreditRow c = credit(true, true);
-        assertThat(CreditService.countsOn(c, LocalDate.of(2031, 2, 28))).isTrue();
-        assertThat(CreditService.countsOn(c, LocalDate.of(2031, 3, 1))).isFalse();
+    void aCreditIsFinishedAfterItsLastPaymentMonthWhateverTheSwitchSays() {
+        assertThat(CreditService.countsOn(CREDIT, null, LocalDate.of(2031, 2, 28))).isTrue();
+        assertThat(CreditService.finishedOn(CREDIT, LocalDate.of(2031, 2, 28))).isFalse();
+        assertThat(CreditService.finishedOn(CREDIT, LocalDate.of(2031, 3, 1))).isTrue();
+        assertThat(CreditService.countsOn(CREDIT, true, LocalDate.of(2031, 3, 1))).isFalse();
+    }
+
+    @Test
+    void aCreditMarkedAsPaidOffIsFinishedAtOnce() {
+        CreditRow paid = credit(LocalDate.of(2030, 5, 2));
+        assertThat(CreditService.finishedOn(paid, LocalDate.of(2030, 5, 2))).isTrue();
+        assertThat(CreditService.countsOn(paid, true, LocalDate.of(2030, 5, 2))).isFalse();
     }
 
     @Test
     void summaryUsesTheCreditCalculator() {
-        CreditRow c = credit(false, true);
         var draws = List.of(new DrawRow(1, 1, LocalDate.of(2029, 3, 1), new BigDecimal("1200")));
-        var summary = CreditService.summary(c, draws);
+        var summary = CreditService.summary(CREDIT, draws);
         assertThat(summary.monthlyPayment()).isEqualByComparingTo("100.00");
         assertThat(summary.months()).isEqualTo(12);
     }

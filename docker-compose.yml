@@ -1,6 +1,9 @@
 # The full stack: database + backend + frontend.
 #
 #   docker compose up -d --build          start (or update) everything
+#
+# APP_VERSION in .env is the version of the app: it tags the images and is what the footer shows. An image of that
+# version that already exists is started as it is; a missing one is built from the files in this folder.
 #   docker compose down                   stop (data stays in the volume)
 #
 # Only the frontend and the backend are published, and by default only on this computer (127.0.0.1).
@@ -29,6 +32,7 @@ services:
 
   backend:
     build: ./backend
+    image: budget-planner-backend:${APP_VERSION:?set APP_VERSION in .env, see .env.example}
     restart: unless-stopped
     depends_on:
       db:
@@ -57,6 +61,9 @@ services:
 
   frontend:
     build: ./frontend
+    image: budget-planner-frontend:${APP_VERSION:?set APP_VERSION in .env, see .env.example}
+    environment:
+      APP_VERSION: ${APP_VERSION}   # nginx serves it as /version.json for the footer
     restart: unless-stopped
     depends_on:
       backend:

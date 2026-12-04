@@ -18,7 +18,8 @@ import { Modal } from '../../ui/modal';
     <section class="card stack">
       <div class="row">
         <h2 class="grow">{{ 'account.list' | translate }}</h2>
-        <button type="button" (click)="open(null)">{{ 'account.new' | translate }}</button>
+        <button type="button" class="secondary add" (click)="open(null)"
+                [attr.aria-label]="'account.new' | translate" [title]="'account.new' | translate"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
       </div>
       @for (a of accounts(); track a.id) {
         <div class="row account">

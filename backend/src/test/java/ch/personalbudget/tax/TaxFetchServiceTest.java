@@ -325,7 +325,7 @@ class TaxFetchServiceTest {
     void aDifferentHouseholdGetsNoEstimate() {
         people.setBirthday(userId, LocalDate.of(1999, 5, 5));
         ScenarioRow r = base;
-        scenarios.update(userId, r.id(), new ScenarioSettings(r.name(), r.employerId(), r.year(), r.municipalityId(),
+        scenarios.update(userId, r.id(), new ScenarioSettings(r.name(), r.employerId(), r.year(), r.yearFollowsCurrent(), r.municipalityId(),
                 r.taxCivilStatus(), r.taxDenomination(), 2, r.taxPartnerIncome(), r.taxWealth(), r.safetyMargin(),
                 r.homeofficeDays(), r.holidayWeeks(), r.savingsThreshold(), r.pillar3aYearly(), r.emergencyMonths(),
                 r.emergencyBalance()));
@@ -333,7 +333,7 @@ class TaxFetchServiceTest {
             assertThatThrownBy(() -> calculation.calculate(userId, r.id()))
                     .isInstanceOf(ResponseStatusException.class).hasMessageContaining("NO_TAX_TABLE");
         } finally {
-            scenarios.update(userId, r.id(), new ScenarioSettings(r.name(), r.employerId(), r.year(),
+            scenarios.update(userId, r.id(), new ScenarioSettings(r.name(), r.employerId(), r.year(), r.yearFollowsCurrent(),
                     r.municipalityId(), r.taxCivilStatus(), r.taxDenomination(), r.taxChildren(),
                     r.taxPartnerIncome(), r.taxWealth(), r.safetyMargin(), r.homeofficeDays(), r.holidayWeeks(),
                     r.savingsThreshold(), r.pillar3aYearly(), r.emergencyMonths(), r.emergencyBalance()));
@@ -419,7 +419,7 @@ class TaxFetchServiceTest {
     void wealthIsTheLedgerOnThe31stOfDecemberWithoutThePillar3a() {
         long u = people.insertUser("wealth-user", "x");
         // Säule 3a is a primary position of the base budget: primary money never counts as wealth
-        long sc = scenarios.insert(u, true, new ch.personalbudget.data.Rows.ScenarioSettings("Monatsbudget", null, 2026,
+        long sc = scenarios.insert(u, true, new ch.personalbudget.data.Rows.ScenarioSettings("Monatsbudget", null, 2026, false,
                 null, "LEDIG", "KONFESSIONSLOS", 0, null, null, new BigDecimal("0.03"), BigDecimal.TWO,
                 BigDecimal.valueOf(5), new BigDecimal("0.2"), BigDecimal.ZERO, 6, BigDecimal.ZERO));
         scenarios.insertTarget(sc, new ch.personalbudget.data.Rows.TargetRow(0, sc, "Säule 3a", BigDecimal.ZERO, false, -1,

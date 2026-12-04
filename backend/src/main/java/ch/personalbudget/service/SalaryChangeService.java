@@ -38,7 +38,7 @@ public class SalaryChangeService {
     public List<ChangeView> views(long userId) {
         List<SalaryChangeRow> rows = new ArrayList<>(repo.list(userId));
         for (var e : people.employers(userId)) {
-            rows.add(new SalaryChangeRow(START_ID, userId, e.id(), e.startDate(), e.baseGrossMonthly()));
+            rows.add(new SalaryChangeRow(START_ID, userId, e.id(), e.startDate(), e.baseGrossMonthly(), null, null));
         }
         rows.sort(Comparator.comparing(SalaryChangeRow::effectiveOn)
                 .thenComparing(r -> r.id() != START_ID).thenComparing(SalaryChangeRow::id));

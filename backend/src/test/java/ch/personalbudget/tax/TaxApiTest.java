@@ -82,6 +82,28 @@ class TaxApiTest {
     }
 
     @Test
+    void theStatusOfUnsavedTaxInputsSaysWhetherTheyWillBeFetched() throws Exception {
+        MockHttpSession s = login();
+        long id = baseId(s);
+        String detail = mvc.perform(get("/api/scenarios/" + id).session(s)).andReturn().getResponse()
+                .getContentAsString();
+        Matcher m = Pattern.compile("\"municipalityId\":(\\d+)").matcher(detail);
+        m.find();
+        String body = """
+                {"municipalityId":%s,"year":%d,"taxCivilStatus":"LEDIG","taxDenomination":"KONFESSIONSLOS",
+                 "taxChildren":0}""";
+        // a year no scenario uses: nothing there and nothing will fetch it before saving
+        mvc.perform(post("/api/scenarios/" + id + "/tax-status/preview").session(s).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(body.formatted(m.group(1), 2031)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.fetched").value(0))
+                .andExpect(jsonPath("$.needed").value(31)).andExpect(jsonPath("$.planned").value(false))
+                .andExpect(jsonPath("$.loading").value(false)).andExpect(jsonPath("$.queued").value(false));
+        mvc.perform(post("/api/scenarios/" + id + "/tax-status/preview").session(s).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(body.formatted("999999", 2031)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void theTaxEndpointsNeedALogin() throws Exception {
         mvc.perform(get("/api/settings")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/wealth/2026")).andExpect(status().isUnauthorized());
@@ -109,10 +131,12 @@ class TaxApiTest {
     void theStatusShowsOkOrAnEstimateWhenTheProfileChanges() throws Exception {
         MockHttpSession s = login();
         long id = baseId(s);
-        saveBirthday(s, "{\"birthday\":null,\"splitItems\":false}");
+        // the demo birthday, which the demo table was seeded with (other tests change it)
+        String seeded = "{\"birthday\":\"1990-05-15\",\"splitItems\":false}";
+        saveBirthday(s, seeded);
         mvc.perform(get("/api/scenarios/" + id + "/tax-status").session(s)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.state").value("OK"));
-        // a birthday changes the profile: the demo table of 2026 now serves as an estimate
+        // another birthday changes the profile: the demo table of 2026 now serves as an estimate
         saveBirthday(s, "{\"birthday\":\"1999-05-05\",\"splitItems\":false}");
         try {
             mvc.perform(get("/api/scenarios/" + id + "/tax-status").session(s))
@@ -125,7 +149,7 @@ class TaxApiTest {
             mvc.perform(post("/api/scenarios/" + id + "/tax-status/retry").session(s).with(csrf()))
                     .andExpect(status().isAccepted());
         } finally {
-            saveBirthday(s, "{\"birthday\":null,\"splitItems\":false}");
+            saveBirthday(s, seeded);
         }
     }
 

@@ -10,7 +10,6 @@ export interface TaskLink { path: string; labelKey: string }
 const LINKS: Record<string, TaskLink[]> = {
   YEAR_END_CHECK: [
     { path: '/diagramme', labelKey: 'tasks.linkLedger' },
-    { path: '/einstellungen', labelKey: 'tasks.linkWealth' },
   ],
   DEDUCTION_CHECK: [
     { path: '/lohn', labelKey: 'tasks.linkSalary' },
