@@ -253,7 +253,7 @@
 @if (savingsOpen() && scenario()) {
   <app-savings-dialog [scenario]="scenario()!" [savedTargets]="detail()!.savingsTargets"
                       [emergencyFromLedger]="calc()?.emergencyFromLedger ?? false" [removeName]="removeName()"
-                      (saved)="removeName.set(null); refreshAfterChange()" (closed)="savingsOpen.set(false); removeName.set(null)" />
+                      (saved)="removeName.set(null); savingsOpen.set(false); refreshAfterChange()" (closed)="savingsOpen.set(false); removeName.set(null)" />
 }
 @if (nameAction()) {
   <app-name-dialog [title]="nameDialogTitle() | translate" [label]="nameDialogLabel() | translate"
