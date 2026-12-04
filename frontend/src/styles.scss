@@ -78,6 +78,9 @@ label { display: flex; flex-direction: column; gap: .25rem; font-size: .9rem; fo
 label.inline { flex-direction: row; align-items: center; gap: .6rem; font-weight: 500; min-height: var(--tap); }
 input, select, textarea {
   font: inherit;
+  /* what is entered looks the same everywhere, also inside a (bold, smaller) label */
+  font-size: 1rem;
+  font-weight: 400;
   min-height: var(--tap);
   padding: .4rem .6rem;
   border: 1px solid #98a3b3;
