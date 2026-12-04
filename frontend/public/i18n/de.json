@@ -260,10 +260,7 @@
     "wealthSource": "Quelle: {{source}}",
     "investmentOverride": "Wert Anlagefonds (CHF)",
     "investmentOverrideRemove": "Überschreibung entfernen",
-    "birthdaySaved": "Geburtstag gespeichert.",
-    "split": "Budgetpositionen auf mehrere Personen aufteilen",
-    "splitHelp": "Zeigt bei jeder Position das Feld «Aufgeteilt auf». Der Betrag wird durch die Anzahl Personen geteilt, so siehst du deinen Anteil. Standard: 1 Person.",
-    "splitSaved": "Einstellung gespeichert."
+    "birthdaySaved": "Geburtstag gespeichert."
   },
   "compare": {
     "title": "Szenarien vergleichen",

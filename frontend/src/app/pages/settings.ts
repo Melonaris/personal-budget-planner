@@ -85,10 +85,6 @@ const round4 = (n: number) => Math.round(n * 10000) / 10000;
         <p class="muted small">{{ 'settings.birthdayHelp' | translate }}</p>
         @if (birthdayMessage(); as m) { <div class="banner ok small" role="status">{{ m }}</div> }
 
-        <label class="switch"><input type="checkbox" [checked]="splitItems()" (change)="saveSplitItems($any($event.target).checked)" />{{ 'settings.split' | translate }}</label>
-        <p class="muted small">{{ 'settings.splitHelp' | translate }}</p>
-        @if (splitMessage(); as m) { <div class="banner ok small" role="status">{{ m }}</div> }
-
         <h3>{{ 'settings.wealthTitle' | translate }}</h3>
         <p class="muted small">{{ 'settings.wealthHelp' | translate }}</p>
         <label>
@@ -161,7 +157,6 @@ export class SettingsPage {
   protected readonly birthday = signal('');
   protected readonly birthdayMessage = signal<string | null>(null);
   protected readonly splitItems = signal(false);
-  protected readonly splitMessage = signal<string | null>(null);
   protected readonly wealthYear = signal(new Date().getFullYear());
   protected readonly wealth = signal<WealthView | null>(null);
   protected readonly investmentInput = signal('');
@@ -217,17 +212,6 @@ export class SettingsPage {
       this.birthdayMessage.set(this.translate.instant('settings.birthdaySaved'));
     } catch (e) {
       this.birthdayMessage.set(this.translate.instant('error.' + errorCode(e)));
-    }
-  }
-
-  protected async saveSplitItems(checked: boolean): Promise<void> {
-    this.splitMessage.set(null);
-    try {
-      await firstValueFrom(this.api.savePersonalSettings(this.birthday() === '' ? null : this.birthday(), checked));
-      this.splitItems.set(checked);
-      this.splitMessage.set(this.translate.instant('settings.splitSaved'));
-    } catch (e) {
-      this.splitMessage.set(this.translate.instant('error.' + errorCode(e)));
     }
   }
 

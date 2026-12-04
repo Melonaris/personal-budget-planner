@@ -54,7 +54,7 @@ const TIMES: Record<Exclude<IntervalChoice, 'CUSTOM'>, number> = { MONTHLY: 12, 
             }
           </div>
         }
-        @if (form.controls.kind.value === 'SHARED' || splitItems()) {
+        @if (form.controls.kind.value === 'SHARED') {
           <label>
             {{ 'item.sharedBy' | translate }}
             <input type="number" min="1" max="20" formControlName="sharedBy" />
@@ -122,8 +122,6 @@ export class ItemDialog implements OnInit {
   private readonly translate = inject(TranslateService);
   protected readonly kinds: Kind[] = ['FIXED', 'SHARED', 'PER_WEEK', 'PER_WORKDAY'];
   protected readonly accounts = signal<Account[]>([]);
-  /** Personal setting: every item offers "Aufgeteilt auf" (default 1). */
-  protected readonly splitItems = signal(false);
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
 
@@ -143,11 +141,7 @@ export class ItemDialog implements OnInit {
   });
 
   async ngOnInit(): Promise<void> {
-    const [personal, accounts] = await Promise.all([
-      firstValueFrom(this.api.personalSettings()), firstValueFrom(this.api.accounts()),
-    ]);
-    this.splitItems.set(personal.splitItems);
-    this.accounts.set(accounts);
+    this.accounts.set(await firstValueFrom(this.api.accounts()));
     const i = this.item();
     if (i) {
       const known = (Object.keys(TIMES) as (keyof typeof TIMES)[]).find((k) => TIMES[k] === i.timesPerYear);
@@ -176,7 +170,7 @@ export class ItemDialog implements OnInit {
       amount: v.amount,
       kind: v.kind,
       timesPerYear: v.interval === 'CUSTOM' ? v.times : TIMES[v.interval],
-      sharedBy: v.kind === 'SHARED' || this.splitItems() ? v.sharedBy : 1,
+      sharedBy: v.kind === 'SHARED' ? v.sharedBy : 1,
       note: v.note.trim() === '' ? null : v.note.trim(),
       active: v.active,
       essential: v.essential,
