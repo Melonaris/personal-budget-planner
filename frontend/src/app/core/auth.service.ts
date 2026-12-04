@@ -31,10 +31,10 @@ export class AuthService {
     this.checked = true;
   }
 
-  /** Demo mode only: log in as the demo user without credentials. */
-  async demoLogin(): Promise<void> {
+  /** Demo mode only: log in as a demo user without credentials (empty budget or with demo data). */
+  async demoLogin(empty: boolean): Promise<void> {
     await this.ensureCsrfCookie();
-    this.me.set(await firstValueFrom(this.api.demoLogin()));
+    this.me.set(await firstValueFrom(this.api.demoLogin(empty)));
     this.checked = true;
   }
 

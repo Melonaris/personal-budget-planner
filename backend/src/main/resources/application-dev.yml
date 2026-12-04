@@ -1,7 +1,13 @@
-# Profile "dev": local development with invented demo data.
-# Demo login (NOT real data): user "demo", password below. Never use this profile in Phase B.
+# Profile "dev": local development with invented demo data, in its OWN database (budget_demo), so the real
+# database is never touched. Create it once:  docker compose exec db psql -U budget -c "create database budget_demo"
+# Demo logins (NOT real data): "demo" has a filled budget, "demo-leer" starts empty. Never use this profile in Phase B.
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/${DEMO_DB:budget_demo}
 app:
   seed-demo: true
   demo:
     username: demo
     password: demo-Password-2026
+    empty-username: demo-leer
+    empty-password: demo-Password-2026

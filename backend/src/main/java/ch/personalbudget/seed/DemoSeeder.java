@@ -21,7 +21,7 @@ import java.util.List;
 import static ch.personalbudget.calc.Money.bd;
 
 /**
- * Creates an invented demo user with demo data (profile "dev" only). All numbers are made up.
+ * Creates two invented demo users (profile "dev" only): "demo" with demo data and "demo-leer" with an empty budget. All numbers are made up.
  * Runs only if the demo user does not exist yet, so it never overwrites anything.
  */
 @Component
@@ -35,21 +35,30 @@ public class DemoSeeder implements ApplicationRunner {
     private final TaxProfileService profiles;
     private final String username;
     private final String password;
+    private final String emptyUsername;
+    private final String emptyPassword;
 
     public DemoSeeder(PeopleRepo people, ScenarioRepo scenarios, PasswordEncoder encoder,
                       TaxProfileService profiles,
-                      @Value("${app.demo.username}") String username, @Value("${app.demo.password}") String password) {
+                      @Value("${app.demo.username}") String username, @Value("${app.demo.password}") String password,
+                      @Value("${app.demo.empty-username}") String emptyUsername,
+                      @Value("${app.demo.empty-password}") String emptyPassword) {
         this.people = people;
         this.scenarios = scenarios;
         this.encoder = encoder;
         this.profiles = profiles;
         this.username = username;
         this.password = password;
+        this.emptyUsername = emptyUsername;
+        this.emptyPassword = emptyPassword;
     }
 
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
+        if (people.findUser(emptyUsername).isEmpty()) {
+            createEmptyUser();
+        }
         if (people.findUser(username).isPresent()) {
             return;
         }
@@ -86,6 +95,14 @@ public class DemoSeeder implements ApplicationRunner {
         item(life, "Essen auswaerts", "20", 12, "PER_WORKDAY", 1, false, 1);
         long other = scenarios.insertGroup(scenario, "Weiteres", true, 2);
         item(other, "Abo", "60", 4, "FIXED", 1, false, 0);
+    }
+
+    /** The second demo user: an empty budget like a real first start (only the Sparen group). */
+    private void createEmptyUser() {
+        long user = people.insertUser(emptyUsername, encoder.encode(emptyPassword));
+        long base = scenarios.insert(user, true, new ScenarioSettings("Monatsbudget", null, 2026, null, "LEDIG",
+                "KONFESSIONSLOS", 0, null, null, bd("0.03"), bd(0), bd(5), bd("0.2"), bd(0), 6, bd(0)));
+        scenarios.insertGroup(base, "Sparen", true, 1000, "SAVINGS");
     }
 
     private void item(long group, String name, String amount, int times, String kind, int sharedBy,

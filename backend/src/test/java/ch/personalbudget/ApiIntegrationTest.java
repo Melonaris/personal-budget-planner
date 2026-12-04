@@ -110,6 +110,13 @@ class ApiIntegrationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.username").value(demoUser)).andReturn();
         MockHttpSession s = (MockHttpSession) result.getRequest().getSession(false);
         mvc.perform(get("/api/scenarios").session(s)).andExpect(status().isOk());
+
+        // the empty demo user has a budget without any group except Sparen
+        MvcResult emptyResult = mvc.perform(post("/api/auth/demo-login").with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"empty\":true}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.username").value("demo-leer")).andReturn();
+        MockHttpSession empty = (MockHttpSession) emptyResult.getRequest().getSession(false);
+        mvc.perform(get("/api/employers").session(empty)).andExpect(jsonPath("$.length()").value(0));
     }
 
     @Test

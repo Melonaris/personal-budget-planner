@@ -23,8 +23,9 @@
     "password": "Passwort",
     "submit": "Anmelden",
     "failed": "Anmeldung fehlgeschlagen. Bitte Benutzername und Passwort prüfen.",
-    "demo": "Demo starten",
-    "demoHint": "Demo-Modus: Meldet dich ohne Passwort mit erfundenen Daten an."
+    "demoHint": "Demo-Modus: Meldet dich ohne Passwort an, entweder mit leerem Budget oder mit erfundenen Testdaten.",
+    "demoEmpty": "Demo (leer)",
+    "demoData": "Demo (Testdaten)"
   },
   "common": {
     "close": "Schliessen",

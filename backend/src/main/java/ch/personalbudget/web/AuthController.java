@@ -34,7 +34,11 @@ public class AuthController {
     public record Me(long id, String username) {
     }
 
-    /** Tells the login page whether the demo button is shown. */
+    /** Which demo user to log in as: the one with demo data (default) or the empty one. */
+    public record DemoRequest(boolean empty) {
+    }
+
+    /** Tells the login page whether the demo buttons are shown. */
     public record Mode(boolean demo) {
     }
 
@@ -44,17 +48,23 @@ public class AuthController {
     private final boolean demoMode;
     private final String demoUsername;
     private final String demoPassword;
+    private final String emptyUsername;
+    private final String emptyPassword;
 
     public AuthController(AuthenticationManager authenticationManager,
                           SecurityContextRepository securityContextRepository,
                           @Value("${app.seed-demo:false}") boolean demoMode,
                           @Value("${app.demo.username:}") String demoUsername,
-                          @Value("${app.demo.password:}") String demoPassword) {
+                          @Value("${app.demo.password:}") String demoPassword,
+                          @Value("${app.demo.empty-username:}") String emptyUsername,
+                          @Value("${app.demo.empty-password:}") String emptyPassword) {
         this.authenticationManager = authenticationManager;
         this.securityContextRepository = securityContextRepository;
         this.demoMode = demoMode;
         this.demoUsername = demoUsername;
         this.demoPassword = demoPassword;
+        this.emptyUsername = emptyUsername;
+        this.emptyPassword = emptyPassword;
     }
 
     @GetMapping("/mode")
@@ -63,15 +73,17 @@ public class AuthController {
     }
 
     /**
-     * Demo mode only (profile "dev", invented data): logs in as the demo user without typing credentials.
+     * Demo mode only (profile "dev", invented data): logs in as one of the two demo users without typing credentials.
      * Outside demo mode this endpoint does not exist (404), so it can never open a real account.
      */
     @PostMapping("/demo-login")
-    public Me demoLogin(HttpServletRequest request, HttpServletResponse response) {
+    public Me demoLogin(@RequestBody(required = false) DemoRequest body, HttpServletRequest request,
+                        HttpServletResponse response) {
         if (!demoMode) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
-        return authenticate(demoUsername, demoPassword, request, response);
+        boolean empty = body != null && body.empty();
+        return authenticate(empty ? emptyUsername : demoUsername, empty ? emptyPassword : demoPassword, request, response);
     }
 
     @PostMapping("/login")

@@ -24,7 +24,10 @@ import { AuthService } from '../core/auth.service';
         @if (failed()) { <div class="banner error" role="alert">{{ 'login.failed' | translate }}</div> }
         <button type="submit" [disabled]="form.invalid || busy()">{{ 'login.submit' | translate }}</button>
         @if (demo()) {
-          <button type="button" class="secondary" (click)="demoLogin()" [disabled]="busy()">{{ 'login.demo' | translate }}</button>
+          <div class="demo">
+            <button type="button" class="secondary" (click)="demoLogin(true)" [disabled]="busy()">{{ 'login.demoEmpty' | translate }}</button>
+            <button type="button" class="secondary" (click)="demoLogin(false)" [disabled]="busy()">{{ 'login.demoData' | translate }}</button>
+          </div>
           <p class="muted small">{{ 'login.demoHint' | translate }}</p>
         }
       </form>
@@ -33,6 +36,7 @@ import { AuthService } from '../core/auth.service';
   styles: `
     .wrap { min-height: 100vh; display: grid; place-items: center; padding: 1rem; }
     form { width: min(380px, 100%); }
+    .demo { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
   `,
 })
 export class LoginPage implements OnInit {
@@ -56,11 +60,11 @@ export class LoginPage implements OnInit {
     }
   }
 
-  async demoLogin(): Promise<void> {
+  async demoLogin(empty: boolean): Promise<void> {
     this.busy.set(true);
     this.failed.set(false);
     try {
-      await this.auth.demoLogin();
+      await this.auth.demoLogin(empty);
       await this.router.navigate(['/budget']);
     } catch {
       this.failed.set(true);

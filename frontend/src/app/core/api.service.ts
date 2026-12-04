@@ -19,8 +19,8 @@ export class ApiService {
   authMode(): Observable<{ demo: boolean }> {
     return this.http.get<{ demo: boolean }>('/api/auth/mode');
   }
-  demoLogin(): Observable<Me> {
-    return this.http.post<Me>('/api/auth/demo-login', {});
+  demoLogin(empty: boolean): Observable<Me> {
+    return this.http.post<Me>('/api/auth/demo-login', { empty });
   }
   logout(): Observable<void> { return this.http.post<void>('/api/auth/logout', {}); }
 

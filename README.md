@@ -88,7 +88,9 @@ copy .env.example .env      # then edit .env and set a password
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --wait db
 ```
 
-2. Start the backend with the demo profile (creates an invented demo user and demo budget on first start):
+2. Start the backend with the demo profile. It uses its own database `budget_demo` (create it once:
+   `docker compose -f docker-compose.yml -f docker-compose.dev.yml exec db psql -U budget -c "create database budget_demo"`)
+   and creates two invented demo users on first start: `demo` (filled budget) and `demo-leer` (empty budget):
 
 ```powershell
 cd backend
@@ -98,8 +100,9 @@ $env:POSTGRES_PASSWORD = "<the password from .env>"
 
 The API runs on `http://127.0.0.1:8080`. The demo login is in `backend/src/main/resources/application-dev.yml`
 (invented credentials for local development only; never use the `dev` profile when the app is reachable from outside).
-In this demo mode the login page also shows a "Demo starten" button that logs in as the demo user without typing
-anything (`POST /api/auth/demo-login`, answers 404 outside the `dev` profile).
+In this demo mode the login page shows two buttons, "Demo (leer)" and "Demo (Testdaten)", that log in without typing
+anything (`POST /api/auth/demo-login`, answers 404 outside the `dev` profile). The normal start never touches
+the demo database.
 
 3. Start the frontend (needs Node 20+; `/api` is proxied to the backend):
 
