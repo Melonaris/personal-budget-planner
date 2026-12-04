@@ -1,4 +1,4 @@
-import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, HostListener, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -9,6 +9,7 @@ import { Calculation, Group, GroupView, Item, ItemBody, RequiredGross, Scenario,
 import { NameDialog } from '../../ui/name-dialog';
 import { ItemDialog } from './item-dialog';
 import { savingsGroupTotal } from '../../core/savings';
+import { PositionDetail } from './position-detail';
 import { SavingsDialog } from './savings-dialog';
 import { ScenarioDialog } from './scenario-dialog';
 import { TaxDialog, toBody } from './tax-dialog';
@@ -21,7 +22,7 @@ const SELECTED_KEY = 'budget.selectedScenario';
 /** Main page: pick a scenario, edit groups and items, see the monthly result. */
 @Component({
   selector: 'app-budget',
-  imports: [RouterLink, DecimalPipe, NgTemplateOutlet, TranslatePipe, ChfPipe, PctPipe, ItemDialog, TaxDialog, ScenarioDialog, SavingsDialog, NameDialog],
+  imports: [RouterLink, NgTemplateOutlet, TranslatePipe, ChfPipe, PctPipe, ItemDialog, TaxDialog, ScenarioDialog, SavingsDialog, PositionDetail, NameDialog],
   templateUrl: './budget.html',
   styleUrl: './budget.scss',
 })
@@ -42,11 +43,16 @@ export class BudgetPage {
   protected readonly taxOpen = signal(false);
   protected readonly scenarioOpen = signal(false);
   protected readonly savingsOpen = signal(false);
+  /** name of the Sparen position whose detail view is open */
+  protected readonly detailName = signal<string | null>(null);
+  protected readonly detailTarget = computed(() => {
+    const name = this.detailName();
+    return name === null || !this.calc() ? null : this.detail()?.savingsTargets.find((t) => t.name === name) ?? null;
+  });
   /** a Sparen position the user wants to remove: the dialog opens without it and shows what is left */
   protected readonly removeName = signal<string | null>(null);
   protected readonly nameAction = signal<NameAction | null>(null);
   protected readonly nameError = signal<string | null>(null);
-  protected readonly editBalance = signal<number | null>(null);
   /** Id of the group whose "⋯" menu is open (at most one). */
   protected readonly openMenu = signal<number | null>(null);
 
@@ -68,12 +74,6 @@ export class BudgetPage {
   });
   protected readonly primaryRows = computed(() => Object.entries(this.result()?.primaryAmounts ?? {}));
   protected readonly allocations = computed(() => Object.entries(this.result()?.allocations ?? {}));
-  protected readonly emergencyPercent = computed(() => {
-    const r = this.result();
-    const balance = this.calc()?.emergencyBalance;
-    if (!r || balance === undefined || r.emergencyTarget <= 0) { return 0; }
-    return Math.min(100, Math.round((balance / r.emergencyTarget) * 100));
-  });
 
   constructor() {
     void this.loadAll();
@@ -212,31 +212,15 @@ export class BudgetPage {
     });
   }
 
-  // ---- savings: quick edit of the emergency fund balance ----
+  // ---- savings positions ----
+
+  protected openDetail(name: string): void {
+    this.detailName.set(name);
+  }
 
   protected removeSavings(name: string): void {
     this.removeName.set(name);
     this.savingsOpen.set(true);
-  }
-
-  protected startEditBalance(): void {
-    this.editBalance.set(this.calc()?.emergencyBalance ?? this.scenario()?.emergencyBalance ?? 0);
-  }
-
-  protected async saveBalance(): Promise<void> {
-    const s = this.scenario();
-    const value = this.editBalance();
-    if (!s || value === null || value < 0) { return; }
-    await this.run(async () => {
-      if (this.calc()?.emergencyFromLedger) {
-        // the ledger is the source: the new stand is booked as a correction
-        await firstValueFrom(this.api.setEmergencyBalance(value));
-      } else {
-        await firstValueFrom(this.api.updateScenario(s.id, { ...toBody(s), emergencyBalance: value }));
-      }
-      this.editBalance.set(null);
-      await this.loadSelected();
-    });
   }
 
   // ---- required gross ----

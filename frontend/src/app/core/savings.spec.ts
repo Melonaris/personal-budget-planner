@@ -29,3 +29,34 @@ describe('percentCheck', () => {
     expect(r.count).toBe(2);
   });
 });
+
+import { changeLabel, monthsToLimit, positionLimit } from './savings';
+
+describe('positionLimit', () => {
+  const r = { essentialMonthly: 2000, pillar3aMonthly: 100, emergencyTarget: 12600 };
+  const t = { emergencyFund: false, limitAmount: null as number | null, limitMonths: null as number | null };
+  it('is an amount, months of costs, the emergency target or nothing', () => {
+    expect(positionLimit({ ...t, limitAmount: 3000 }, r)).toBe(3000);
+    expect(positionLimit({ ...t, limitMonths: 3 }, r)).toBe(6300);
+    expect(positionLimit({ ...t, emergencyFund: true, limitMonths: 6 }, r)).toBe(12600);
+    expect(positionLimit(t, r)).toBeNull();
+  });
+});
+
+describe('monthsToLimit', () => {
+  it('rounds up and handles the edge cases', () => {
+    expect(monthsToLimit(5000, 13730, 1206.54)).toBe(8);
+    expect(monthsToLimit(13730, 13730, 100)).toBe(0);
+    expect(monthsToLimit(5000, 13730, 0)).toBeNull();
+    expect(monthsToLimit(5000, null, 100)).toBeNull();
+  });
+});
+
+describe('changeLabel', () => {
+  const t = (k: string) => ({ 'detail.deposit': 'Einzahlung', 'detail.withdrawal': 'Auszahlung', 'detail.noChange': 'keine Änderung' }[k] ?? k);
+  it('names deposits, withdrawals and no change', () => {
+    expect(changeLabel(60, t)).toBe('Einzahlung +60');
+    expect(changeLabel(-120.5, t)).toBe('Auszahlung -120.5');
+    expect(changeLabel(0, t)).toBe('keine Änderung');
+  });
+});

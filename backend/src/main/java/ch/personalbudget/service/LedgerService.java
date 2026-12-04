@@ -108,9 +108,64 @@ public class LedgerService {
             }
         }
         LocalDate today = today();
+        Map<String, BigDecimal> starts = startBalances(userId);
         for (String fund : funds) {
-            repo.insert(userId, fund, "OPENING", today, balances.getOrDefault(fund, BigDecimal.ZERO), null, false);
+            repo.insert(userId, fund, "OPENING", today,
+                    balances.getOrDefault(fund, starts.getOrDefault(fund, BigDecimal.ZERO)), null, false);
         }
+    }
+
+    /** Start balance of every position of the base budget that has one (the emergency fund falls back to its tracked balance). */
+    private Map<String, BigDecimal> startBalances(long userId) {
+        Map<String, BigDecimal> starts = new LinkedHashMap<>();
+        Optional<ScenarioRow> base = scenarios.findBase(userId);
+        for (TargetRow t : baseTargets(userId)) {
+            if (t.startBalance() != null) {
+                starts.put(t.name(), t.startBalance());
+            } else if (t.emergencyFund() && base.isPresent()) {
+                starts.put(t.name(), base.get().emergencyBalance());
+            }
+        }
+        return starts;
+    }
+
+    /**
+     * After the positions of the base budget were saved: a position that is new to the started ledger and has a
+     * start balance gets that balance as an opening entry (today). Nothing happens before the ledger is started.
+     */
+    public void syncStartBalances(long userId) {
+        if (repo.startedOn(userId).isEmpty()) {
+            return;
+        }
+        Map<String, BigDecimal> existing = repo.balances(userId);
+        for (TargetRow t : baseTargets(userId)) {
+            if (t.startBalance() != null && t.startBalance().signum() > 0 && !existing.containsKey(t.name())) {
+                repo.insert(userId, t.name(), "OPENING", today(), t.startBalance(), null, false);
+            }
+        }
+    }
+
+    /**
+     * Sets a fund to a new balance: the difference is booked as a deposit or a withdrawal (note "Neuer Stand").
+     * Returns the signed amount that was booked (0 = nothing to do).
+     */
+    public BigDecimal setBalance(long userId, String fund, BigDecimal newBalance) {
+        if (repo.startedOn(userId).isEmpty()) {
+            throw error(HttpStatus.CONFLICT, "LEDGER_NOT_STARTED");
+        }
+        if (newBalance.signum() < 0) {
+            throw error(HttpStatus.BAD_REQUEST, "NEGATIVE_BALANCE");
+        }
+        Set<String> known = new LinkedHashSet<>(currentFunds(baseTargets(userId)));
+        known.addAll(repo.balances(userId).keySet());
+        if (!known.contains(fund)) {
+            throw error(HttpStatus.BAD_REQUEST, "UNKNOWN_FUND");
+        }
+        BigDecimal delta = newBalance.subtract(repo.balance(userId, fund).orElse(BigDecimal.ZERO));
+        if (delta.signum() != 0) {
+            repo.insert(userId, fund, delta.signum() > 0 ? "DEPOSIT" : "WITHDRAWAL", today(), delta, "Neuer Stand", false);
+        }
+        return delta;
     }
 
     /** kind is DEPOSIT, WITHDRAWAL (amount > 0 for both) or CORRECTION (signed, not 0). */

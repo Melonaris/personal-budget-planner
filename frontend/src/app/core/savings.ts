@@ -36,3 +36,29 @@ export interface PositionState {
 
 /** Order of the groups in the list: the order they are paid in. */
 export const RULE_ORDER: SavingsRule[] = ['PRIMARY', 'FIXED', 'PERCENT'];
+
+/** Limit of a position in CHF, or null: an amount, months of costs (+ primary savings), or the emergency target. */
+export function positionLimit(
+  t: { emergencyFund: boolean; limitAmount: number | null; limitMonths: number | null },
+  r: { essentialMonthly: number; pillar3aMonthly: number; emergencyTarget: number },
+): number | null {
+  if (t.emergencyFund) { return r.emergencyTarget; }
+  if (t.limitAmount !== null) { return t.limitAmount; }
+  if (t.limitMonths !== null) { return t.limitMonths * (r.essentialMonthly + r.pillar3aMonthly); }
+  return null;
+}
+
+/** Whole months until the limit is reached at the monthly amount; 0 if reached; null without limit or without saving. */
+export function monthsToLimit(balance: number, limit: number | null, monthly: number): number | null {
+  if (limit === null) { return null; }
+  if (balance >= limit) { return 0; }
+  return monthly > 0 ? Math.ceil((limit - balance) / monthly) : null;
+}
+
+/** "Einzahlung +60" / "Auszahlung -120" / "" for the change a booking makes; t translates the two kind keys. */
+export function changeLabel(delta: number, t: (key: string) => string): string {
+  const rounded = Math.round(delta * 100) / 100;
+  if (rounded > 0) { return `${t('detail.deposit')} +${rounded}`; }
+  if (rounded < 0) { return `${t('detail.withdrawal')} ${rounded}`; }
+  return t('detail.noChange');
+}

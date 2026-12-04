@@ -10,6 +10,7 @@ import ch.personalbudget.data.Rows.TargetRow;
 import ch.personalbudget.data.ScenarioRepo;
 import ch.personalbudget.security.AppUser;
 import ch.personalbudget.service.CalculationService;
+import ch.personalbudget.service.LedgerService;
 import ch.personalbudget.tax.TaxFetchService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
@@ -118,10 +119,12 @@ public class BudgetController {
     private final CalculationService calculation;
     private final AccountRepo accounts;
     private final TaxFetchService fetch;
+    private final LedgerService ledger;
 
     public BudgetController(ScenarioRepo scenarios, PeopleRepo people, CalculationService calculation,
-                            AccountRepo accounts, TaxFetchService fetch) {
+                            AccountRepo accounts, TaxFetchService fetch, LedgerService ledger) {
         this.fetch = fetch;
+        this.ledger = ledger;
         this.scenarios = scenarios;
         this.people = people;
         this.calculation = calculation;
@@ -212,6 +215,9 @@ public class BudgetController {
                         t.amount() == null ? BigDecimal.ZERO : t.amount(),
                         t.timesPerYear() == null ? 12 : t.timesPerYear(), t.limitAmount(),
                         t.limitMonths(), t.startBalance())).toList());
+        if (scenarios.find(me.id(), id).map(ScenarioRow::isBase).orElse(false)) {
+            ledger.syncStartBalances(me.id()); // a new position with a start balance gets its opening entry
+        }
         return scenarios.targets(id);
     }
 

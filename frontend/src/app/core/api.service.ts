@@ -77,6 +77,10 @@ export class ApiService {
   setEmergencyBalance(balance: number): Observable<LedgerView> {
     return this.http.put<LedgerView>('/api/ledger/emergency-balance', { balance });
   }
+  /** Sets one fund to a new balance: the difference is booked as a deposit or a withdrawal. */
+  setFundBalance(fund: string, balance: number): Observable<LedgerView> {
+    return this.http.put<LedgerView>('/api/ledger/balance', { fund, balance });
+  }
   savingsChart(scenarioId: number, horizon: Horizon): Observable<SavingsChart> {
     return this.http.get<SavingsChart>(`/api/scenarios/${scenarioId}/savings-chart`, { params: new HttpParams().set('horizon', horizon) });
   }

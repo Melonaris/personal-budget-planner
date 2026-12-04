@@ -463,4 +463,43 @@ class LedgerApiTest {
 
     @SuppressWarnings("unused")
     private static final Map<String, String> UNUSED = Map.of();
+
+    // ---- new balance of one fund ----
+
+    private void setBalance(MockHttpSession s, String fund, String balance, int expected) throws Exception {
+        mvc.perform(put("/api/ledger/balance").session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"fund\":\"%s\",\"balance\":%s}".formatted(fund, balance))).andExpect(status().is(expected));
+    }
+
+    @Test
+    void aNewBalanceIsBookedAsDepositOrWithdrawalDependingOnTheDifference() throws Exception {
+        MockHttpSession s = login();
+        open(s, "{\"Sparkonto\":100}");
+        setBalance(s, "Sparkonto", "160", 200);
+        assertThat(balance(s, "Sparkonto")).isEqualTo(160.0);
+        assertThat(count(s, "@.kind=='DEPOSIT' && @.fund=='Sparkonto' && @.amount==60")).isEqualTo(1);
+        setBalance(s, "Sparkonto", "40", 200);
+        assertThat(balance(s, "Sparkonto")).isEqualTo(40.0);
+        assertThat(count(s, "@.kind=='WITHDRAWAL' && @.fund=='Sparkonto' && @.amount==-120")).isEqualTo(1);
+        // the same balance again books nothing
+        setBalance(s, "Sparkonto", "40", 200);
+        assertThat(count(s, "@.fund=='Sparkonto' && (@.kind=='DEPOSIT' || @.kind=='WITHDRAWAL')")).isEqualTo(2);
+    }
+
+    @Test
+    void aNewBalanceNeedsAStartedLedgerAKnownFundAndNoNegativeAmount() throws Exception {
+        MockHttpSession s = login();
+        setBalance(s, "Sparkonto", "10", 409);
+        open(s, "{}");
+        setBalance(s, "Gibt es nicht", "10", 400);
+        setBalance(s, "Sparkonto", "-1", 400);
+    }
+
+    @Test
+    void positionsWithAStartBalanceOpenWithIt() throws Exception {
+        MockHttpSession s = login();
+        open(s, "{}");   // nothing listed: the emergency fund starts with its tracked balance of the budget (5000)
+        assertThat(balance(s, "Notfallkonto")).isEqualTo(5000.0);
+        assertThat(balance(s, "Sparkonto")).isEqualTo(0.0);
+    }
 }

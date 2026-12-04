@@ -93,25 +93,6 @@
               }
             </tbody>
           </table>
-          <h3 class="emergency-h">{{ 'savings.emergency' | translate }}</h3>
-          <div class="bar" role="progressbar" [attr.aria-valuenow]="emergencyPercent()" aria-valuemin="0" aria-valuemax="100"
-               [attr.aria-label]="'savings.emergency' | translate"><span [style.width.%]="emergencyPercent()"></span></div>
-          <p class="small">
-            {{ calc()!.emergencyBalance | chf }} / {{ r.emergencyTarget | chf }}
-            @if (r.emergencyReached) { <span class="chip ok">{{ 'savings.reached' | translate }}</span> }
-            @else if (r.monthsToEmergencyTarget !== null) { <span class="muted">· {{ 'savings.monthsToGo' | translate: { months: (r.monthsToEmergencyTarget | number: '1.0-1') } }}</span> }
-          </p>
-          @if (editBalance() === null) {
-            <button type="button" class="secondary" (click)="startEditBalance()">{{ 'savings.changeBalance' | translate }}</button>
-          } @else {
-            <form class="row" (submit)="$event.preventDefault(); saveBalance()">
-              <input class="grow" type="number" inputmode="decimal" min="0" step="10" [value]="editBalance()"
-                     (input)="editBalance.set(+$any($event.target).value)" [attr.aria-label]="'savings.balance' | translate" />
-              <button type="submit">{{ 'common.save' | translate }}</button>
-              <button type="button" class="secondary" (click)="editBalance.set(null)">{{ 'common.cancel' | translate }}</button>
-            </form>
-          }
-          <p class="muted small">{{ 'savings.essentialInfo' | translate: { amount: (r.essentialMonthly | chf), months: scenario()!.emergencyMonths } }}</p>
         </section>
         }
       }
@@ -213,7 +194,7 @@
 <ng-template #settingsRow let-name="name" let-amount="amount">
   <li>
     <span class="count-spacer"></span>
-    <button type="button" class="item-main" (click)="savingsOpen.set(true)">
+    <button type="button" class="item-main" (click)="openDetail(name)">
       <span class="name">{{ name }}</span>
     </button>
     <span class="num amount">{{ amount | chf }}</span>
@@ -264,6 +245,10 @@
 @if (scenarioOpen() && scenario()) {
   <app-scenario-dialog [scenario]="scenario()!" [savingsGroup]="savingsGroup()"
                        (saved)="refreshAfterChange()" (closed)="scenarioOpen.set(false)" />
+}
+@if (detailTarget(); as dt) {
+  <app-position-detail [target]="dt" [scenario]="scenario()!" [calc]="calc()!"
+                       (changed)="refreshAfterChange()" (closed)="detailName.set(null)" />
 }
 @if (savingsOpen() && scenario()) {
   <app-savings-dialog [scenario]="scenario()!" [savedTargets]="detail()!.savingsTargets"

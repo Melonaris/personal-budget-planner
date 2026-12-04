@@ -548,6 +548,27 @@
     "every12": "{{amount}} / Mt.",
     "every4": "{{amount}} / Quartal",
     "every2": "{{amount}} / Halbjahr",
-    "every1": "{{amount}} / Jahr"
+    "every1": "{{amount}} / Jahr",
+    "perMonthShort": "pro Monat"
+  },
+  "detail": {
+    "balance": "Stand",
+    "perMonth": "Pro Monat",
+    "limit": "Limite",
+    "chart": "Verlauf des gesparten Betrags",
+    "noHistory": "Noch kein Verlauf. Sobald Monatsabschlüsse gebucht sind, siehst du hier, wie der Betrag gewachsen ist.",
+    "percentOfLimit": "{{percent}} % der Limite",
+    "reached": "Limite erreicht",
+    "monthsToGo": "noch ca. {{months}} Monate",
+    "notStarted": "Der Sparverlauf läuft noch nicht. Starte ihn mit den Startbeträgen deiner Positionen, dann kannst du hier Beträge buchen.",
+    "start": "Sparverlauf starten",
+    "action": "Buchung",
+    "actionADD": "Einzahlen",
+    "actionSUBTRACT": "Auszahlen",
+    "actionABSOLUTE": "Neuer Stand",
+    "amount": "Betrag in CHF",
+    "deposit": "Einzahlung",
+    "withdrawal": "Auszahlung",
+    "noChange": "keine Änderung"
   }
 }
