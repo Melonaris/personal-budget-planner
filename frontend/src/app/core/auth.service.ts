@@ -26,7 +26,20 @@ export class AuthService {
   }
 
   async login(username: string, password: string): Promise<void> {
-    // The server hands out the CSRF cookie on any response. Make sure we have it before the first POST.
+    await this.ensureCsrfCookie();
+    this.me.set(await firstValueFrom(this.api.login(username, password)));
+    this.checked = true;
+  }
+
+  /** Demo mode only: log in as the demo user without credentials. */
+  async demoLogin(): Promise<void> {
+    await this.ensureCsrfCookie();
+    this.me.set(await firstValueFrom(this.api.demoLogin()));
+    this.checked = true;
+  }
+
+  /** The server hands out the CSRF cookie on any response. Make sure we have it before the first POST. */
+  private async ensureCsrfCookie(): Promise<void> {
     if (!document.cookie.includes('XSRF-TOKEN=')) {
       try {
         await firstValueFrom(this.api.me());
@@ -34,8 +47,6 @@ export class AuthService {
         // 401 is expected here; we only need the cookie
       }
     }
-    this.me.set(await firstValueFrom(this.api.login(username, password)));
-    this.checked = true;
   }
 
   async logout(): Promise<void> {

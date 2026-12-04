@@ -125,7 +125,7 @@ class TaxFetchServiceTest {
         userId = people.findUser("demo").orElseThrow().id();
         jdbc.sql("delete from tax_table where user_id=:u and origin='AUTO'").param("u", userId).update();
         jdbc.sql("update municipality set estv_id=null where user_id=:u").param("u", userId).update();
-        jdbc.sql("delete from investment_override where user_id=:u").param("u", userId).update();
+        jdbc.sql("delete from ledger_entry where user_id=:u").param("u", userId).update();
         people.setBirthday(userId, null);
         base = scenarios.findBase(userId).orElseThrow();
     }
@@ -180,8 +180,9 @@ class TaxFetchServiceTest {
 
     @Test
     void withoutBirthdayNothingIsSentAndTheTableWaits() {
-        // a wealth override makes the profile differ from the complete demo table (which has no birthday either)
-        people.setInvestmentOverride(userId, 2026, BigDecimal.valueOf(5000));
+        // a saved balance makes the wealth, and so the profile, differ from the complete demo table (which has no birthday either)
+        new ch.personalbudget.data.LedgerRepo(jdbc).insert(userId, "Sparkonto", "OPENING", LocalDate.of(2025, 12, 31),
+                BigDecimal.valueOf(5000), null, false);
         service().checkUser(userId, false);
         assertThat(estv.requests).isEmpty();
         assertThat(estv.searches).isEmpty();
@@ -434,11 +435,6 @@ class TaxFetchServiceTest {
         assertThat(w.amount()).isEqualByComparingTo("33000");
         assertThat(w.source()).isEqualTo(WealthService.Source.LEDGER);
 
-        // the investment fund can be overridden for the year
-        people.setInvestmentOverride(u, 2026, BigDecimal.valueOf(25000));
-        var o = wealth.wealth(u, 2026, null);
-        assertThat(o.amount()).isEqualByComparingTo("38000");
-        assertThat(o.source()).isEqualTo(WealthService.Source.OVERRIDE);
         // only for that year
         assertThat(wealth.wealth(u, 2027, null).amount()).isEqualByComparingTo("33999"); // 31 Dec 2026 incl. +999
     }
@@ -450,12 +446,5 @@ class TaxFetchServiceTest {
         assertThat(w.amount()).isEqualByComparingTo("5000");
         assertThat(w.source()).isEqualTo(WealthService.Source.MANUAL);
         assertThat(wealth.wealth(u, 2026, null).amount()).isEqualByComparingTo("0");
-    }
-
-    @Test
-    void theOverrideAloneIsEnoughWhenTheLedgerIsEmpty() {
-        long u = people.insertUser("wealth-user-3", "x");
-        people.setInvestmentOverride(u, 2026, BigDecimal.valueOf(12000));
-        assertThat(wealth.wealth(u, 2026, BigDecimal.valueOf(5000)).amount()).isEqualByComparingTo("12000");
     }
 }

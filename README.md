@@ -98,6 +98,8 @@ $env:POSTGRES_PASSWORD = "<the password from .env>"
 
 The API runs on `http://127.0.0.1:8080`. The demo login is in `backend/src/main/resources/application-dev.yml`
 (invented credentials for local development only; never use the `dev` profile when the app is reachable from outside).
+In this demo mode the login page also shows a "Demo starten" button that logs in as the demo user without typing
+anything (`POST /api/auth/demo-login`, answers 404 outside the `dev` profile).
 
 3. Start the frontend (needs Node 20+; `/api` is proxied to the backend):
 
@@ -140,7 +142,7 @@ header: read the `XSRF-TOKEN` cookie and send its value as `X-XSRF-TOKEN`.
 | `GET /api/scenarios/{id}/tax-status`, `POST /api/scenarios/{id}/tax-status/retry` | State of the table (OK / ESTIMATE / MISSING), fetch progress, last error; "retry now" |
 | `GET/PUT /api/settings` | Birthday (age for the tax request) |
 | `GET /api/tasks`, `POST /api/tasks/{id}/done`, `POST /api/tasks/{id}/reopen` | Task list ("Aufgaben"): open and done tasks. Due tasks are created when the list is opened, at startup and every night |
-| `GET /api/wealth/{taxYear}`, `PUT/DELETE /api/wealth/{taxYear}/investment` | Wealth on 31 Dec of the year before and the yearly override of the investment fund value |
+| `GET /api/wealth/{taxYear}` | Wealth on 31 Dec of the year before (from the savings ledger) |
 
 Items and savings targets carry an optional `accountId`. On `PUT /api/items/{id}` a missing `accountId` clears the account.
 
@@ -162,7 +164,6 @@ and household is used and marked as an estimate. Settings (`application.yml` / e
 | `app.tax.max-delay` | `PT5M` | longest pause after "too many requests" |
 | `app.tax.retry-after-failure` | `PT6H` | when a failed table is tried again |
 | `app.tax.retry-year-missing` | `P14D` | re-check while the ESTV has no rates for the year |
-| `app.tax.investment-fund` | `Anlage Fonds` | name of the savings fund whose value can be overridden |
 | `app.estv.base-url` | the ESTV URL | for tests with a fake server |
 
 The ESTV service is internal and undocumented: if it changes, the fetch fails with an error shown in the tax dialog

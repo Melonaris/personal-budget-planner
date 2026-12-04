@@ -206,7 +206,7 @@ export interface TaxStatus {
   lastAttemptAt: string | null;
   age: number | null;
   wealth: number | null;
-  wealthSource: 'LEDGER' | 'OVERRIDE' | 'MANUAL' | null;
+  wealthSource: 'LEDGER' | 'MANUAL' | null;
 }
 
 /** A place found by the search at the Federal Tax Administration. */
@@ -241,8 +241,7 @@ export interface WealthView {
   asOf: string;
   exact: number;
   rounded: number;
-  source: 'LEDGER' | 'OVERRIDE' | 'MANUAL';
-  investmentOverride: number | null;
+  source: 'LEDGER' | 'MANUAL';
 }
 
 export interface TaxRow {

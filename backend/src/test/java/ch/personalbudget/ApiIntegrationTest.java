@@ -104,6 +104,24 @@ class ApiIntegrationTest {
     // ---- login and protection ----
 
     @Test
+    void demoModeOffersALoginWithoutCredentials() throws Exception {
+        mvc.perform(get("/api/auth/mode")).andExpect(status().isOk()).andExpect(jsonPath("$.demo").value(true));
+        MvcResult result = mvc.perform(post("/api/auth/demo-login").with(csrf()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.username").value(demoUser)).andReturn();
+        MockHttpSession s = (MockHttpSession) result.getRequest().getSession(false);
+        mvc.perform(get("/api/scenarios").session(s)).andExpect(status().isOk());
+    }
+
+    @Test
+    void anEmployerNameCanBeUsedOnlyOnce() throws Exception {
+        MockHttpSession s = demo();
+        mvc.perform(post("/api/employers").session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"Zweite AG\"}")).andExpect(status().isCreated());
+        mvc.perform(post("/api/employers").session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\" zweite ag \"}")).andExpect(status().isConflict());
+    }
+
+    @Test
     void apiRequiresLogin() throws Exception {
         mvc.perform(get("/api/scenarios")).andExpect(status().isUnauthorized());
     }

@@ -97,16 +97,6 @@ const round4 = (n: number) => Math.round(n * 10000) / 10000;
             {{ 'settings.wealthTotal' | translate: { amount: w.exact, rounded: w.rounded } }}<br />
             {{ 'settings.wealthSource' | translate: { source: ('tax.source.' + w.source | translate) } }}
           </p>
-          <form class="row" (submit)="$event.preventDefault(); saveInvestment()">
-            <label class="grow">
-              {{ 'settings.investmentOverride' | translate }}
-              <input type="number" min="0" step="100" [value]="investmentInput()" (input)="investmentInput.set($any($event.target).value)" />
-            </label>
-            <button type="submit" class="secondary" [disabled]="investmentInput() === ''">{{ 'common.save' | translate }}</button>
-          </form>
-          @if (w.investmentOverride !== null) {
-            <div class="row"><button type="button" class="secondary" (click)="removeInvestment()">{{ 'settings.investmentOverrideRemove' | translate }}</button></div>
-          }
         }
       </section>
 
@@ -159,7 +149,6 @@ export class SettingsPage {
   protected readonly splitItems = signal(false);
   protected readonly wealthYear = signal(new Date().getFullYear());
   protected readonly wealth = signal<WealthView | null>(null);
-  protected readonly investmentInput = signal('');
 
   protected readonly current = computed(() => this.employers().find((e) => e.employer.id === this.employerId()) ?? null);
 
@@ -201,7 +190,6 @@ export class SettingsPage {
   private async loadWealth(): Promise<void> {
     const w = await firstValueFrom(this.api.wealth(this.wealthYear()));
     this.wealth.set(w);
-    this.investmentInput.set(w.investmentOverride === null ? '' : String(w.investmentOverride));
   }
 
   protected async saveBirthday(value: string): Promise<void> {
@@ -220,17 +208,6 @@ export class SettingsPage {
       this.wealthYear.set(year);
       await this.loadWealth();
     }
-  }
-
-  protected async saveInvestment(): Promise<void> {
-    const value = Number(this.investmentInput());
-    if (!Number.isFinite(value) || value < 0) { return; }
-    this.wealth.set(await firstValueFrom(this.api.setInvestment(this.wealthYear(), value)));
-  }
-
-  protected async removeInvestment(): Promise<void> {
-    this.wealth.set(await firstValueFrom(this.api.deleteInvestment(this.wealthYear())));
-    this.investmentInput.set('');
   }
 
   protected selectEmployer(value: string): void {
@@ -284,9 +261,15 @@ export class SettingsPage {
   }
 
   protected async createEmployer(name: string): Promise<void> {
-    const e = await firstValueFrom(this.api.addEmployer(name));
-    this.newEmployer.set(false);
-    await this.load(e.id);
+    try {
+      const e = await firstValueFrom(this.api.addEmployer(name));
+      this.newEmployer.set(false);
+      await this.load(e.id);
+    } catch (err) {
+      this.newEmployer.set(false);
+      this.messageOk.set(false);
+      this.message.set(this.translate.instant('error.' + errorCode(err)));
+    }
   }
 
   protected async deleteEmployer(id: number, name: string): Promise<void> {

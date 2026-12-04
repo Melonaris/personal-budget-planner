@@ -231,23 +231,6 @@ public class PeopleRepo {
         jdbc.sql("update app_user set split_items=:s where id=:u").param("u", userId).param("s", split).update();
     }
 
-    public Optional<BigDecimal> investmentOverride(long userId, int taxYear) {
-        return jdbc.sql("select value from investment_override where user_id=:u and year=:y")
-                .param("u", userId).param("y", taxYear).query(BigDecimal.class).optional();
-    }
-
-    public void setInvestmentOverride(long userId, int taxYear, BigDecimal value) {
-        jdbc.sql("""
-                insert into investment_override (user_id, year, value) values (:u,:y,:v)
-                on conflict (user_id, year) do update set value=:v""")
-                .param("u", userId).param("y", taxYear).param("v", value).update();
-    }
-
-    public boolean deleteInvestmentOverride(long userId, int taxYear) {
-        return jdbc.sql("delete from investment_override where user_id=:u and year=:y")
-                .param("u", userId).param("y", taxYear).update() > 0;
-    }
-
     /** Replaces the table for (municipality, year, profile). Used by manual import. */
     @Transactional
     public void replaceTaxTable(long userId, long municipalityId, int year, String profileHash,

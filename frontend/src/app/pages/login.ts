@@ -1,7 +1,9 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
+import { firstValueFrom } from 'rxjs';
+import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 
 @Component({
@@ -21,6 +23,10 @@ import { AuthService } from '../core/auth.service';
         </label>
         @if (failed()) { <div class="banner error" role="alert">{{ 'login.failed' | translate }}</div> }
         <button type="submit" [disabled]="form.invalid || busy()">{{ 'login.submit' | translate }}</button>
+        @if (demo()) {
+          <button type="button" class="secondary" (click)="demoLogin()" [disabled]="busy()">{{ 'login.demo' | translate }}</button>
+          <p class="muted small">{{ 'login.demoHint' | translate }}</p>
+        }
       </form>
     </main>
   `,
@@ -29,7 +35,10 @@ import { AuthService } from '../core/auth.service';
     form { width: min(380px, 100%); }
   `,
 })
-export class LoginPage {
+export class LoginPage implements OnInit {
+  private readonly api = inject(ApiService);
+  /** true only when the server runs in demo mode */
+  protected readonly demo = signal(false);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   protected readonly failed = signal(false);
@@ -38,6 +47,27 @@ export class LoginPage {
     username: ['', Validators.required],
     password: ['', Validators.required],
   });
+
+  async ngOnInit(): Promise<void> {
+    try {
+      this.demo.set((await firstValueFrom(this.api.authMode())).demo);
+    } catch {
+      this.demo.set(false);
+    }
+  }
+
+  async demoLogin(): Promise<void> {
+    this.busy.set(true);
+    this.failed.set(false);
+    try {
+      await this.auth.demoLogin();
+      await this.router.navigate(['/budget']);
+    } catch {
+      this.failed.set(true);
+    } finally {
+      this.busy.set(false);
+    }
+  }
 
   async submit(): Promise<void> {
     this.busy.set(true);

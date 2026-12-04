@@ -16,6 +16,12 @@ export class ApiService {
   login(username: string, password: string): Observable<Me> {
     return this.http.post<Me>('/api/auth/login', { username, password });
   }
+  authMode(): Observable<{ demo: boolean }> {
+    return this.http.get<{ demo: boolean }>('/api/auth/mode');
+  }
+  demoLogin(): Observable<Me> {
+    return this.http.post<Me>('/api/auth/demo-login', {});
+  }
   logout(): Observable<void> { return this.http.post<void>('/api/auth/logout', {}); }
 
   // scenarios
@@ -136,12 +142,6 @@ export class ApiService {
     return this.http.put<PersonalSettings>('/api/settings', { birthday, splitItems });
   }
   wealth(taxYear: number): Observable<WealthView> { return this.http.get<WealthView>(`/api/wealth/${taxYear}`); }
-  setInvestment(taxYear: number, value: number): Observable<WealthView> {
-    return this.http.put<WealthView>(`/api/wealth/${taxYear}/investment`, { value });
-  }
-  deleteInvestment(taxYear: number): Observable<WealthView> {
-    return this.http.delete<WealthView>(`/api/wealth/${taxYear}/investment`);
-  }
 }
 
 /** The backend sends a short code in "detail" (e.g. NO_TAX_TABLE). */

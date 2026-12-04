@@ -87,27 +87,6 @@ class TaxApiTest {
     }
 
     @Test
-    void theInvestmentOverrideIsPerYearAndCanBeRemoved() throws Exception {
-        MockHttpSession s = login();
-        mvc.perform(put("/api/wealth/2026/investment").session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"value\":25000}")).andExpect(status().isOk())
-                .andExpect(jsonPath("$.investmentOverride").value(25000))
-                .andExpect(jsonPath("$.source").value("OVERRIDE"))
-                .andExpect(jsonPath("$.rounded").value(25000))
-                .andExpect(jsonPath("$.asOf").value("2025-12-31"));
-        mvc.perform(get("/api/wealth/2027").session(s)).andExpect(jsonPath("$.investmentOverride").doesNotExist());
-        mvc.perform(delete("/api/wealth/2026/investment").session(s).with(csrf())).andExpect(status().isOk())
-                .andExpect(jsonPath("$.investmentOverride").doesNotExist())
-                .andExpect(jsonPath("$.source").value("MANUAL"));
-    }
-
-    @Test
-    void aNegativeOverrideIsRefused() throws Exception {
-        mvc.perform(put("/api/wealth/2026/investment").session(login()).with(csrf())
-                .contentType(MediaType.APPLICATION_JSON).content("{\"value\":-1}")).andExpect(status().isBadRequest());
-    }
-
-    @Test
     void theStatusShowsOkOrAnEstimateWhenTheProfileChanges() throws Exception {
         MockHttpSession s = login();
         long id = baseId(s);

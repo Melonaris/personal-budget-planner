@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -33,21 +34,56 @@ public class AuthController {
     public record Me(long id, String username) {
     }
 
+    /** Tells the login page whether the demo button is shown. */
+    public record Mode(boolean demo) {
+    }
+
     private final AuthenticationManager authenticationManager;
     private final SecurityContextRepository securityContextRepository;
 
+    private final boolean demoMode;
+    private final String demoUsername;
+    private final String demoPassword;
+
     public AuthController(AuthenticationManager authenticationManager,
-                          SecurityContextRepository securityContextRepository) {
+                          SecurityContextRepository securityContextRepository,
+                          @Value("${app.seed-demo:false}") boolean demoMode,
+                          @Value("${app.demo.username:}") String demoUsername,
+                          @Value("${app.demo.password:}") String demoPassword) {
         this.authenticationManager = authenticationManager;
         this.securityContextRepository = securityContextRepository;
+        this.demoMode = demoMode;
+        this.demoUsername = demoUsername;
+        this.demoPassword = demoPassword;
+    }
+
+    @GetMapping("/mode")
+    public Mode mode() {
+        return new Mode(demoMode);
+    }
+
+    /**
+     * Demo mode only (profile "dev", invented data): logs in as the demo user without typing credentials.
+     * Outside demo mode this endpoint does not exist (404), so it can never open a real account.
+     */
+    @PostMapping("/demo-login")
+    public Me demoLogin(HttpServletRequest request, HttpServletResponse response) {
+        if (!demoMode) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+        return authenticate(demoUsername, demoPassword, request, response);
     }
 
     @PostMapping("/login")
     public Me login(@Valid @RequestBody LoginRequest body, HttpServletRequest request, HttpServletResponse response) {
+        return authenticate(body.username(), body.password(), request, response);
+    }
+
+    private Me authenticate(String username, String password, HttpServletRequest request, HttpServletResponse response) {
         Authentication auth;
         try {
             auth = authenticationManager.authenticate(
-                    UsernamePasswordAuthenticationToken.unauthenticated(body.username(), body.password()));
+                    UsernamePasswordAuthenticationToken.unauthenticated(username, password));
         } catch (AuthenticationException e) {
             // same answer for "unknown user" and "wrong password"
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Login fehlgeschlagen",

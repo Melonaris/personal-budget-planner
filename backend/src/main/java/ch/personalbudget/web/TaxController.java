@@ -39,12 +39,8 @@ public class TaxController {
     public record SettingsBody(LocalDate birthday, boolean splitItems) {
     }
 
-    public record InvestmentBody(@NotNull @DecimalMin("0") BigDecimal value) {
-    }
-
     /** exact: the wealth as calculated; rounded: what is sent to the tax calculator (CHF 1'000 steps). */
-    public record WealthView(int taxYear, LocalDate asOf, BigDecimal exact, BigDecimal rounded, String source,
-                             BigDecimal investmentOverride) {
+    public record WealthView(int taxYear, LocalDate asOf, BigDecimal exact, BigDecimal rounded, String source) {
     }
 
     /**
@@ -98,26 +94,7 @@ public class TaxController {
         BigDecimal manual = scenarios.findBase(me.id()).map(ScenarioRow::taxWealth).orElse(null);
         var w = wealth.wealth(me.id(), taxYear, manual);
         return new WealthView(taxYear, LocalDate.of(taxYear - 1, 12, 31), w.amount(),
-                WealthService.roundForTax(w.amount()), w.source().name(),
-                people.investmentOverride(me.id(), taxYear).orElse(null));
-    }
-
-    /** Value of the investment fund on 31 December before the tax year; one value per tax year for the account. */
-    @PutMapping("/wealth/{taxYear}/investment")
-    public WealthView setInvestment(@AuthenticationPrincipal AppUser me, @PathVariable int taxYear,
-                                    @Valid @RequestBody InvestmentBody body) {
-        checkYear(taxYear);
-        people.setInvestmentOverride(me.id(), taxYear, body.value());
-        fetch.requestCheck(me.id(), false);
-        return wealthView(me, taxYear);
-    }
-
-    @DeleteMapping("/wealth/{taxYear}/investment")
-    public WealthView deleteInvestment(@AuthenticationPrincipal AppUser me, @PathVariable int taxYear) {
-        checkYear(taxYear);
-        people.deleteInvestmentOverride(me.id(), taxYear);
-        fetch.requestCheck(me.id(), false);
-        return wealthView(me, taxYear);
+                WealthService.roundForTax(w.amount()), w.source().name());
     }
 
     // ---- state of a scenario's tax table ----

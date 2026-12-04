@@ -16,13 +16,12 @@ import java.util.Optional;
 /**
  * Taxable wealth of a tax year: the balance on 31 December of the year before, summed over the savings funds
  * (emergency fund, investment fund, savings account). The pillar 3a is not counted (pension assets).
- * The value of the investment fund can be overridden by hand, once per tax year, for the whole account.
- * Without ledger data and without override the manual wealth of the scenario is used.
+ * Without ledger data the manual wealth of the scenario is used.
  */
 @Service
 public class WealthService {
 
-    public enum Source { LEDGER, OVERRIDE, MANUAL }
+    public enum Source { LEDGER, MANUAL }
 
     public record Wealth(BigDecimal amount, Source source) {
     }
@@ -30,16 +29,11 @@ public class WealthService {
     private static final BigDecimal ROUND_TO = BigDecimal.valueOf(1000);
 
     private final LedgerRepo ledger;
-    private final PeopleRepo people;
     private final ScenarioRepo scenarios;
-    private final String investmentFund;
 
-    public WealthService(LedgerRepo ledger, PeopleRepo people, ScenarioRepo scenarios,
-                         @Value("${app.tax.investment-fund:Anlage Fonds}") String investmentFund) {
+    public WealthService(LedgerRepo ledger, ScenarioRepo scenarios) {
         this.ledger = ledger;
-        this.people = people;
         this.scenarios = scenarios;
-        this.investmentFund = investmentFund;
     }
 
     /** Exact wealth (not rounded). */
@@ -50,15 +44,11 @@ public class WealthService {
         // primary positions (locked money like Säule 3a) never count as wealth
         scenarios.findBase(userId).ifPresent(b -> scenarios.targets(b.id()).stream()
                 .filter(t -> "PRIMARY".equals(t.kind())).forEach(t -> balances.remove(t.name())));
-        Optional<BigDecimal> override = people.investmentOverride(userId, taxYear);
-        if (override.isPresent()) {
-            balances.put(investmentFund, override.get());
-        }
         if (balances.isEmpty()) {
             return new Wealth(manualWealth == null ? BigDecimal.ZERO : manualWealth, Source.MANUAL);
         }
         BigDecimal sum = balances.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
-        return new Wealth(sum.max(BigDecimal.ZERO), override.isPresent() ? Source.OVERRIDE : Source.LEDGER);
+        return new Wealth(sum.max(BigDecimal.ZERO), Source.LEDGER);
     }
 
     /** The wealth that is sent to the ESTV and goes into the profile hash: rounded to CHF 1'000. */

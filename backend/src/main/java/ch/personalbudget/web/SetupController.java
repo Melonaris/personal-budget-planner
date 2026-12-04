@@ -105,7 +105,11 @@ public class SetupController {
     @PostMapping("/employers")
     @ResponseStatus(HttpStatus.CREATED)
     public EmployerRow addEmployer(@AuthenticationPrincipal AppUser me, @Valid @RequestBody EmployerBody body) {
-        return employer(me, people.insertEmployer(me.id(), body.name().trim()));
+        String name = body.name().trim();
+        if (people.employers(me.id()).stream().anyMatch(e -> e.name().equalsIgnoreCase(name))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "NAME_EXISTS");
+        }
+        return employer(me, people.insertEmployer(me.id(), name));
     }
 
     @DeleteMapping("/employers/{id}")

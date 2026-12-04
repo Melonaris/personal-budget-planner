@@ -22,7 +22,9 @@
     "username": "Benutzername",
     "password": "Passwort",
     "submit": "Anmelden",
-    "failed": "Anmeldung fehlgeschlagen. Bitte Benutzername und Passwort prüfen."
+    "failed": "Anmeldung fehlgeschlagen. Bitte Benutzername und Passwort prüfen.",
+    "demo": "Demo starten",
+    "demoHint": "Demo-Modus: Meldet dich ohne Passwort mit erfundenen Daten an."
   },
   "common": {
     "close": "Schliessen",
@@ -205,7 +207,6 @@
     "statusInputs": "Verwendet: Alter {{age}}, Vermögen CHF {{wealth}} ({{source}}).",
     "source": {
       "LEDGER": "Sparbuch",
-      "OVERRIDE": "von Hand",
       "MANUAL": "Angabe im Szenario"
     },
     "fetchError": {
@@ -257,13 +258,11 @@
     "birthday": "Geburtstag",
     "birthdayHelp": "Für die Steuerberechnung wird das Alter am 31. Dezember des Steuerjahres verwendet.",
     "wealthTitle": "Vermögen für die Steuern",
-    "wealthHelp": "Stand am 31. Dezember des Vorjahres: Notfallkonto, Anlage Fonds und Sparkonto aus dem Sparbuch (ohne Säule 3a). Der Wert des Anlagefonds schwankt und kann pro Jahr von Hand überschrieben werden.",
+    "wealthHelp": "Stand am 31. Dezember des Vorjahres, aus dem Sparverlauf: Notfallkonto, Anlagen und Sparkonto (ohne Säule 3a und andere Fixbeträge). Den aktuellen Stand einer Position setzt du im Budget unter «Sparen».",
     "wealthYear": "Steuerjahr",
     "wealthAsOf": "Stand {{date}}",
     "wealthTotal": "Vermögen: CHF {{amount}} (für die Steuer gerundet: CHF {{rounded}})",
     "wealthSource": "Quelle: {{source}}",
-    "investmentOverride": "Wert Anlagefonds (CHF)",
-    "investmentOverrideRemove": "Überschreibung entfernen",
     "birthdaySaved": "Geburtstag gespeichert."
   },
   "compare": {
@@ -478,10 +477,10 @@
     "markDone": "Erledigt",
     "reopen": "Wieder öffnen",
     "linkLedger": "Sparbuch (Diagramme)",
-    "linkWealth": "Vermögen und Anlagefonds",
+    "linkWealth": "Vermögen",
     "YEAR_END_CHECK": {
       "title": "Jahresabschluss {{year}}: Stände prüfen",
-      "text": "Prüfe im Sparbuch die Kontostände per 31.12.{{year}} (Notfallkonto, Sparkonto, Säule 3a) und trage unter «Einstellungen» den Wert des Anlagefonds für das Steuerjahr {{next}} ein. Daraus berechnet die App das Vermögen für die Steuern {{next}}."
+      "text": "Prüfe die Stände deiner Sparen-Positionen per 31.12.{{year}} (Notfallkonto, Anlagen, Sparkonto) und setze sie im Budget unter «Sparen» auf den richtigen Wert (Neuer Stand). Daraus berechnet die App das Vermögen für die Steuern {{next}}."
     }
   },
   "municipalitySearch": {
