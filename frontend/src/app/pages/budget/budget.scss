@@ -19,6 +19,7 @@
 .card.off { background: var(--excluded); }
 .card header h2 { margin: 0; line-height: 1.3; }
 .card header .total { margin-right: .9rem; }
+.card > header { margin-bottom: .5rem; }
 .total { font-weight: 700; line-height: 1.3; }
 .bad-text { color: var(--danger); }
 .emergency-h { margin-top: 1rem; }
