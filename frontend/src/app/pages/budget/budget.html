@@ -215,7 +215,6 @@
     <span class="count-spacer"></span>
     <button type="button" class="item-main" (click)="savingsOpen.set(true)">
       <span class="name">{{ name }}</span>
-      <span class="meta muted small">{{ 'savings.fromSettings' | translate }}</span>
     </button>
     <span class="num amount">{{ amount | chf }}</span>
     <button type="button" class="icon" (click)="removeSavings(name)" [attr.aria-label]="'common.delete' | translate">×</button>
