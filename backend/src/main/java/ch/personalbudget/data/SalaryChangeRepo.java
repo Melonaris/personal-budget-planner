@@ -24,6 +24,12 @@ public class SalaryChangeRepo {
                 .param("u", userId).query(SalaryChangeRow.class).list();
     }
 
+    /** The raises and cuts of one employer, oldest first. */
+    public List<SalaryChangeRow> forEmployer(long employerId) {
+        return jdbc.sql("select * from salary_change where employer_id=:e order by effective_on, id")
+                .param("e", employerId).query(SalaryChangeRow.class).list();
+    }
+
     public Optional<SalaryChangeRow> find(long userId, long id) {
         return jdbc.sql("select * from salary_change where id=:id and user_id=:u")
                 .param("id", id).param("u", userId).query(SalaryChangeRow.class).optional();

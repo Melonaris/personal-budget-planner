@@ -63,9 +63,10 @@ public class DemoSeeder implements ApplicationRunner {
             return;
         }
         long user = people.insertUser(username, encoder.encode(password));
-        long employer = people.insertEmployer(user, "Demo AG");
-        people.upsertYearSettings(employer, 2026, bd(6000), false, 12, bd("0.053"), bd("0.011"), bd("0.002425"),
-                bd(250), "Demo");
+        java.time.LocalDate entry = java.time.LocalDate.of(2026, 1, 1);
+        long employer = people.insertEmployer(user, new ch.personalbudget.data.Rows.EmployerData("Demo AG", entry,
+                null, bd(6000), false, 12, java.util.List.of()));
+        people.upsertDeduction(employer, entry, bd("0.053"), bd("0.011"), bd("0.002425"), bd(250));
         long mels = people.insertMunicipality(user, "Mels", "SG");
         people.insertMunicipality(user, "Hasle b. B.", "BE");
 

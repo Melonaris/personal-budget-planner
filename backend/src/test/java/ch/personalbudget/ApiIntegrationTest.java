@@ -101,6 +101,15 @@ class ApiIntegrationTest {
                  "emergencyBalance":5000}""".formatted(name, children);
     }
 
+
+    /** A complete employer request body (start salary, pay model and the first deductions). */
+    private static String employerBody(String name) {
+        return """
+                {"name":"%s","startDate":"2026-01-01","baseGrossMonthly":5000,"hasThirteenthSalary":false,
+                 "paymentsPerYear":12,"thirteenthMonths":[],
+                 "deduction":{"ahvRate":0.053,"alvRate":0.011,"nbuRate":0.002425,"pkMonthly":250}}""".formatted(name);
+    }
+
     // ---- login and protection ----
 
     @Test
@@ -119,7 +128,7 @@ class ApiIntegrationTest {
         mvc.perform(get("/api/employers").session(empty)).andExpect(jsonPath("$.length()").value(0));
         // whatever was entered there is gone at the next empty demo login
         mvc.perform(post("/api/employers").session(empty).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"name\":\"Test AG\"}")).andExpect(status().isCreated());
+                .content(employerBody("Test AG"))).andExpect(status().isCreated());
         MvcResult again = mvc.perform(post("/api/auth/demo-login").with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"empty\":true}")).andExpect(status().isOk()).andReturn();
         mvc.perform(get("/api/employers").session((MockHttpSession) again.getRequest().getSession(false)))
@@ -130,9 +139,9 @@ class ApiIntegrationTest {
     void anEmployerNameCanBeUsedOnlyOnce() throws Exception {
         MockHttpSession s = demo();
         mvc.perform(post("/api/employers").session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"name\":\"Zweite AG\"}")).andExpect(status().isCreated());
+                .content(employerBody("Zweite AG"))).andExpect(status().isCreated());
         mvc.perform(post("/api/employers").session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"name\":\" zweite ag \"}")).andExpect(status().isConflict());
+                .content(employerBody(" zweite ag "))).andExpect(status().isConflict());
     }
 
     @Test
@@ -273,21 +282,108 @@ class ApiIntegrationTest {
     // ---- employer settings ----
 
     @Test
-    void thirteenthSalaryChangesYearlyGross() throws Exception {
+    void anEmployerIsUpdatedWithItsPayModel() throws Exception {
         MockHttpSession s = demo();
-        long copy = copyScenario(s, "Mit 13. Lohn");
+        String created = mvc.perform(post("/api/employers").session(s).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(employerBody("Modell AG")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.employer.startDate").value("2026-01-01"))
+                .andExpect(jsonPath("$.employer.thirteenthMonths.length()").value(0))
+                .andExpect(jsonPath("$.deductions.length()").value(1))
+                .andExpect(jsonPath("$.deductions[0].validFrom").value("2026-01-01"))
+                .andReturn().getResponse().getContentAsString();
+        int id = com.jayway.jsonpath.JsonPath.read(created, "$.employer.id");
+
+        // 13th salary paid out in June and December (given in the wrong order and twice)
+        mvc.perform(put("/api/employers/" + id).session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Modell AG","startDate":"2026-01-01","endDate":"2027-06-30",
+                                 "baseGrossMonthly":5200,"hasThirteenthSalary":true,"paymentsPerYear":13,
+                                 "thirteenthMonths":[12,6,6]}"""))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.employer.hasThirteenthSalary").value(true))
+                .andExpect(jsonPath("$.employer.paymentsPerYear").value(13))
+                .andExpect(jsonPath("$.employer.endDate").value("2027-06-30"))
+                .andExpect(jsonPath("$.employer.thirteenthMonths[0]").value(6))
+                .andExpect(jsonPath("$.employer.thirteenthMonths[1]").value(12))
+                .andExpect(jsonPath("$.employer.thirteenthMonths.length()").value(2));
+
+        // without a 13th salary no months are kept
+        mvc.perform(put("/api/employers/" + id).session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Modell AG","startDate":"2026-01-01","baseGrossMonthly":5200,
+                                 "hasThirteenthSalary":false,"paymentsPerYear":12,"thirteenthMonths":[6]}"""))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.employer.thirteenthMonths.length()").value(0));
+    }
+
+    @Test
+    void anEmployerNeedsValidDatesAndDeductions() throws Exception {
+        MockHttpSession s = demo();
+        mvc.perform(post("/api/employers").session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Ohne Abzüge","startDate":"2026-01-01","baseGrossMonthly":5000,
+                                 "hasThirteenthSalary":false,"paymentsPerYear":12}"""))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail").value("DEDUCTION_REQUIRED"));
+        mvc.perform(post("/api/employers").session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(employerBody("Rückwärts AG").replace("\"startDate\":\"2026-01-01\"",
+                                "\"startDate\":\"2026-01-01\",\"endDate\":\"2025-12-31\"")))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail").value("INVALID_PERIOD"));
+    }
+
+    @Test
+    void deductionsAreDatedVersions() throws Exception {
+        MockHttpSession s = demo();
+        String created = mvc.perform(post("/api/employers").session(s).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(employerBody("Versions AG")))
+                .andReturn().getResponse().getContentAsString();
+        int id = com.jayway.jsonpath.JsonPath.read(created, "$.employer.id");
+        int first = com.jayway.jsonpath.JsonPath.read(created, "$.deductions[0].id");
+
+        // the last version cannot be deleted
+        mvc.perform(delete("/api/employers/" + id + "/deductions/" + first).session(s).with(csrf()))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.detail").value("LAST_DEDUCTION"));
+
+        String json = "{\"validFrom\":\"2026-03-14\",\"ahvRate\":0.053,\"alvRate\":0.011,"
+                + "\"nbuRate\":0.002425,\"pkMonthly\":%s}";
+        mvc.perform(post("/api/employers/" + id + "/deductions").session(s).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(json.formatted(300)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.deductions.length()").value(2))
+                .andExpect(jsonPath("$.deductions[0].validFrom").value("2026-03-14")); // newest first
+        // the same date again replaces the version
+        mvc.perform(post("/api/employers/" + id + "/deductions").session(s).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(json.formatted(310)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.deductions.length()").value(2))
+                .andExpect(jsonPath("$.deductions[0].pkMonthly").value(310));
+        mvc.perform(delete("/api/employers/" + id + "/deductions/" + first).session(s).with(csrf()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.deductions.length()").value(1));
+    }
+
+    @Test
+    void aRaiseChangesTheSalaryOfTheBudget() throws Exception {
+        MockHttpSession s = demo();
+        long base = baseScenarioId(s);
+        double before = ((Number) com.jayway.jsonpath.JsonPath.read(mvc.perform(get("/api/scenarios/" + base
+                + "/calculation").session(s)).andReturn().getResponse().getContentAsString(),
+                "$.result.grossMonthly")).doubleValue();
+        org.assertj.core.api.Assertions.assertThat(before).isEqualTo(6000.0);
+
         String employers = mvc.perform(get("/api/employers").session(s)).andReturn().getResponse().getContentAsString();
-        Matcher e = Pattern.compile("\"employer\":\\{\"id\":(\\d+)").matcher(employers);
-        e.find();
-        // 2027 settings with a 13th salary; the copy uses year 2027 and needs a tax table for that year
-        mvc.perform(put("/api/employers/" + e.group(1) + "/years/2027").session(s).with(csrf())
+        java.util.List<Number> found = com.jayway.jsonpath.JsonPath.read(employers, "$[?(@.employer.name=='Demo AG')].employer.id");
+        long employer = found.get(0).longValue();
+        String raise = mvc.perform(post("/api/salary-changes").session(s).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("""
-                        {"baseGrossMonthly":5000,"hasThirteenthSalary":true,"paymentsPerYear":12,"ahvRate":0.053,
-                         "alvRate":0.011,"nbuRate":0.002425,"pkMonthly":250}""")).andExpect(status().isOk())
-                .andExpect(jsonPath("$.hasThirteenthSalary").value(true));
-        mvc.perform(get("/api/employers").session(s)).andExpect(jsonPath("$[0].years.length()").value(2));
-        org.assertj.core.api.Assertions.assertThat(copy).isPositive();
+                .content("{\"employerId\":%d,\"effectiveOn\":\"2026-01-02\",\"grossMonthly\":6500}"
+                        .formatted(employer))).andExpect(status().isCreated()).andReturn().getResponse()
+                .getContentAsString();
+        int raiseId = com.jayway.jsonpath.JsonPath.read(raise, "$.id");
+        try {
+            mvc.perform(get("/api/scenarios/" + base + "/calculation").session(s))
+                    .andExpect(jsonPath("$.result.grossMonthly").value(6500));
+        } finally {
+            // the demo data is shared with the other tests of this class
+            mvc.perform(delete("/api/salary-changes/" + raiseId).session(s).with(csrf()))
+                    .andExpect(status().isNoContent());
+        }
     }
 
     // ---- data separation between users ----

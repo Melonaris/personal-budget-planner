@@ -97,9 +97,9 @@ class SalaryChangeApiTest {
     @Test
     void anEntryCanBeEditedAndDeleted() throws Exception {
         MockHttpSession s = login();
-        long id = createChange(s, "null", "2092-03-01", "4000");
+        long id = createChange(s, String.valueOf(employerId(s)), "2092-03-01", "4000");
         mvc.perform(put("/api/salary-changes/" + id).session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"employerId\":null,\"effectiveOn\":\"2092-04-01\",\"grossMonthly\":4100}"))
+                        .content("{\"employerId\":%d,\"effectiveOn\":\"2092-04-01\",\"grossMonthly\":4100}".formatted(employerId(s))))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.effectiveOn").value("2092-04-01"))
                 .andExpect(jsonPath("$.grossMonthly").value(4100.00));
         mvc.perform(delete("/api/salary-changes/" + id).session(s).with(csrf())).andExpect(status().isNoContent());
@@ -110,11 +110,33 @@ class SalaryChangeApiTest {
     void invalidEntriesAreRejected() throws Exception {
         MockHttpSession s = login();
         mvc.perform(post("/api/salary-changes").session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"employerId\":null,\"effectiveOn\":\"2090-01-01\",\"grossMonthly\":0}"))
+                        .content("{\"employerId\":%d,\"effectiveOn\":\"2090-01-01\",\"grossMonthly\":0}".formatted(employerId(s))))
                 .andExpect(status().isBadRequest());
         mvc.perform(post("/api/salary-changes").session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"employerId\":999999,\"effectiveOn\":\"2090-01-01\",\"grossMonthly\":5000}"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail").value("UNKNOWN_EMPLOYER"));
+        // an entry needs an employer
+        mvc.perform(post("/api/salary-changes").session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"employerId\":null,\"effectiveOn\":\"2090-01-01\",\"grossMonthly\":5000}"))
+                .andExpect(status().isBadRequest());
+        // a change before the entry date is not a raise: the start salary is edited on the employer
+        mvc.perform(post("/api/salary-changes").session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"employerId\":%d,\"effectiveOn\":\"2010-01-01\",\"grossMonthly\":5000}"
+                                .formatted(employerId(s))))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail").value("CHANGE_BEFORE_START"));
+    }
+
+    @Test
+    void theStartSalaryIsTheFirstEntryOfTheHistory() throws Exception {
+        MockHttpSession s = login();
+        String list = json(s, "/api/salary-changes");
+        List<Boolean> starts = JsonPath.read(list, "$[?(@.start==true)].start");
+        assertThat(starts).isNotEmpty();
+        List<Number> ids = JsonPath.read(list, "$[?(@.start==true)].change.id");
+        assertThat(ids.get(0).longValue()).isZero();
+        // the demo employer starts with 6000 on 1 January 2026
+        List<Number> gross = JsonPath.read(list, "$[?(@.start==true && @.change.effectiveOn=='2026-01-01')].change.grossMonthly");
+        assertThat(gross.get(0).doubleValue()).isEqualTo(6000.0);
     }
 
     @Test

@@ -125,15 +125,15 @@ class TaskApiTest {
 
     @Test
     void ruleHasNoTaskBeforeThe31stOfDecember() {
-        assertThat(RULE.wanted(LocalDate.of(2026, 12, 30), LONG_AGO)).extracting(TaskRule.Wanted::year)
+        assertThat(RULE.wanted(LocalDate.of(2026, 12, 30), LONG_AGO, null)).extracting(TaskRule.Wanted::year)
                 .containsExactly(2025);
-        assertThat(RULE.wanted(LocalDate.of(2026, 6, 1), LONG_AGO)).extracting(TaskRule.Wanted::year)
+        assertThat(RULE.wanted(LocalDate.of(2026, 6, 1), LONG_AGO, null)).extracting(TaskRule.Wanted::year)
                 .containsExactly(2025);
     }
 
     @Test
     void ruleHasTheTaskOnThe31stOfDecember() {
-        List<TaskRule.Wanted> w = RULE.wanted(LocalDate.of(2026, 12, 31), LONG_AGO);
+        List<TaskRule.Wanted> w = RULE.wanted(LocalDate.of(2026, 12, 31), LONG_AGO, null);
         assertThat(w).extracting(TaskRule.Wanted::year).containsExactly(2025, 2026);
         assertThat(w.get(1).dueOn()).isEqualTo(LocalDate.of(2026, 12, 31));
         assertThat(w.get(1).kind()).isEqualTo("YEAR_END_CHECK");
@@ -141,14 +141,14 @@ class TaskApiTest {
 
     @Test
     void ruleStillGivesLastYearsTaskAfterTheNewYearStarted() {
-        assertThat(RULE.wanted(LocalDate.of(2027, 1, 15), LONG_AGO)).extracting(TaskRule.Wanted::year)
+        assertThat(RULE.wanted(LocalDate.of(2027, 1, 15), LONG_AGO, null)).extracting(TaskRule.Wanted::year)
                 .containsExactly(2026);
     }
 
     @Test
     void ruleSkipsYearsBeforeTheUserExisted() {
-        assertThat(RULE.wanted(LocalDate.of(2027, 1, 15), LocalDate.of(2027, 1, 10))).isEmpty();
-        assertThat(RULE.wanted(LocalDate.of(2026, 12, 31), LocalDate.of(2026, 12, 31)))
+        assertThat(RULE.wanted(LocalDate.of(2027, 1, 15), LocalDate.of(2027, 1, 10), null)).isEmpty();
+        assertThat(RULE.wanted(LocalDate.of(2026, 12, 31), LocalDate.of(2026, 12, 31), null))
                 .extracting(TaskRule.Wanted::year).containsExactly(2026);
     }
 

@@ -36,7 +36,7 @@ import java.util.List;
 @RequestMapping("/api")
 public class SalaryChangeController {
 
-    public record ChangeBody(Long employerId, @NotNull LocalDate effectiveOn,
+    public record ChangeBody(@NotNull Long employerId, @NotNull LocalDate effectiveOn,
                              @NotNull @DecimalMin(value = "0", inclusive = false) BigDecimal grossMonthly) {
     }
 
@@ -61,7 +61,7 @@ public class SalaryChangeController {
     @PostMapping("/salary-changes")
     @ResponseStatus(HttpStatus.CREATED)
     public SalaryChangeRow create(@AuthenticationPrincipal AppUser me, @Valid @RequestBody ChangeBody b) {
-        checkEmployer(me, b.employerId());
+        checkEmployer(me, b);
         return get(me, repo.insert(me.id(), b.employerId(), b.effectiveOn(), b.grossMonthly()));
     }
 
@@ -69,7 +69,7 @@ public class SalaryChangeController {
     public SalaryChangeRow update(@AuthenticationPrincipal AppUser me, @PathVariable long id,
                                   @Valid @RequestBody ChangeBody b) {
         get(me, id);
-        checkEmployer(me, b.employerId());
+        checkEmployer(me, b);
         repo.update(me.id(), id, b.employerId(), b.effectiveOn(), b.grossMonthly());
         return get(me, id);
     }
@@ -96,9 +96,12 @@ public class SalaryChangeController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "NOT_FOUND"));
     }
 
-    private void checkEmployer(AppUser me, Long employerId) {
-        if (employerId != null && people.findEmployer(me.id(), employerId).isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "UNKNOWN_EMPLOYER");
+    /** The employer must exist and the change must not lie before the entry date (that is the start salary). */
+    private void checkEmployer(AppUser me, ChangeBody b) {
+        var employer = people.findEmployer(me.id(), b.employerId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "UNKNOWN_EMPLOYER"));
+        if (b.effectiveOn().isBefore(employer.startDate())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "CHANGE_BEFORE_START");
         }
     }
 }

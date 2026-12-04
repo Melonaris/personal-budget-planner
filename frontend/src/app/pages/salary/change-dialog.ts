@@ -26,7 +26,6 @@ import { Modal } from '../../ui/modal';
         <label>
           {{ 'salary.employer' | translate }}
           <select formControlName="employerId">
-            <option [ngValue]="null">{{ 'salary.noEmployer' | translate }}</option>
             @for (e of employers(); track e.id) { <option [ngValue]="e.id">{{ e.name }}</option> }
           </select>
         </label>
@@ -46,6 +45,8 @@ import { Modal } from '../../ui/modal';
 export class ChangeDialog implements OnInit {
   readonly change = input<SalaryChange | null>(null);
   readonly employers = input.required<Employer[]>();
+  /** the employer shown on the page: preselected for a new entry */
+  readonly employerId = input<number | null>(null);
   readonly saved = output<void>();
   readonly closed = output<void>();
 
@@ -57,21 +58,21 @@ export class ChangeDialog implements OnInit {
   protected readonly form = inject(FormBuilder).group({
     effectiveOn: ['', [Validators.required]],
     grossMonthly: [null as number | null, [Validators.required, Validators.min(0.01)]],
-    employerId: [null as number | null],
+    employerId: [null as number | null, [Validators.required]],
   });
 
   ngOnInit(): void {
     const c = this.change();
     if (c) {
       this.form.setValue({ effectiveOn: c.effectiveOn, grossMonthly: c.grossMonthly, employerId: c.employerId });
-    } else if (this.employers().length === 1) {
-      this.form.patchValue({ employerId: this.employers()[0].id });
+    } else {
+      this.form.patchValue({ employerId: this.employerId() ?? this.employers()[0]?.id ?? null });
     }
   }
 
   async save(): Promise<void> {
     const v = this.form.getRawValue();
-    const body = { effectiveOn: v.effectiveOn ?? '', grossMonthly: v.grossMonthly ?? 0, employerId: v.employerId ?? null };
+    const body = { effectiveOn: v.effectiveOn ?? '', grossMonthly: v.grossMonthly ?? 0, employerId: v.employerId ?? 0 };
     const existing = this.change();
     await this.run(() => existing
       ? firstValueFrom(this.api.updateSalaryChange(existing.id, body))

@@ -12,13 +12,24 @@ public final class Rows {
     public record UserRow(long id, String username, String passwordHash) {
     }
 
-    public record EmployerRow(long id, long userId, String name, boolean active) {
+    /**
+     * An employer with the entry and exit date, the start salary and the pay model. thirteenthMonths is empty when
+     * the 13th salary is spread over all payments, else the months (1 to 12) in which a part of it is paid out.
+     */
+    public record EmployerRow(long id, long userId, String name, boolean active, LocalDate startDate,
+                              LocalDate endDate, BigDecimal baseGrossMonthly, boolean hasThirteenthSalary,
+                              int paymentsPerYear, java.util.List<Integer> thirteenthMonths) {
     }
 
-    public record YearSettingsRow(long id, long employerId, int year, BigDecimal baseGrossMonthly,
-                                  boolean hasThirteenthSalary, int paymentsPerYear,
-                                  BigDecimal ahvRate, BigDecimal alvRate, BigDecimal nbuRate,
-                                  BigDecimal pkMonthly, String notes) {
+    /** The editable part of an employer. */
+    public record EmployerData(String name, LocalDate startDate, LocalDate endDate, BigDecimal baseGrossMonthly,
+                               boolean hasThirteenthSalary, int paymentsPerYear,
+                               java.util.List<Integer> thirteenthMonths) {
+    }
+
+    /** Deductions of an employer from validFrom until the next version. */
+    public record DeductionRow(long id, long employerId, LocalDate validFrom, BigDecimal ahvRate,
+                               BigDecimal alvRate, BigDecimal nbuRate, BigDecimal pkMonthly) {
     }
 
     public record MunicipalityRow(long id, long userId, String name, String estvId, String canton) {

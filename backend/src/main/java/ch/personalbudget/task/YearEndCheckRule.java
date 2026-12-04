@@ -17,7 +17,7 @@ public class YearEndCheckRule implements TaskRule {
     public static final String KIND = "YEAR_END_CHECK";
 
     @Override
-    public List<Wanted> wanted(LocalDate today, LocalDate userSince) {
+    public List<Wanted> wanted(LocalDate today, LocalDate userSince, LocalDate birthday) {
         List<Wanted> result = new ArrayList<>();
         for (int year = today.getYear() - 1; year <= today.getYear(); year++) {
             LocalDate due = LocalDate.of(year, 12, 31);

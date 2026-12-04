@@ -160,32 +160,50 @@ export interface RequiredGross {
   result: { grossMonthly: number; grossYearly: number; taxYearly: number; settled: boolean };
 }
 
+/** thirteenthMonths is empty when the 13th salary is spread over all payments, else the months (1 to 12) it is paid in. */
 export interface Employer {
   id: number;
   userId: number;
   name: string;
   active: boolean;
-}
-
-export interface YearSettings {
-  id: number;
-  employerId: number;
-  year: number;
+  startDate: string;
+  endDate: string | null;
   baseGrossMonthly: number;
   hasThirteenthSalary: boolean;
   paymentsPerYear: number;
+  thirteenthMonths: number[];
+}
+
+/** One version of the deductions: valid from a date until the next version. Rates are fractions (0.053 = 5.3 %). */
+export interface Deduction {
+  id: number;
+  employerId: number;
+  validFrom: string;
   ahvRate: number;
   alvRate: number;
   nbuRate: number;
   pkMonthly: number;
-  notes: string | null;
 }
 
-export type YearSettingsBody = Omit<YearSettings, 'id' | 'employerId' | 'year'>;
+export type DeductionValues = Pick<Deduction, 'ahvRate' | 'alvRate' | 'nbuRate' | 'pkMonthly'>;
+
+export type DeductionBody = DeductionValues & { validFrom: string };
+
+export interface EmployerBody {
+  name: string;
+  startDate: string;
+  endDate: string | null;
+  baseGrossMonthly: number;
+  hasThirteenthSalary: boolean;
+  paymentsPerYear: number;
+  thirteenthMonths: number[];
+  /** only when an employer is created: the deductions valid from the entry date */
+  deduction?: DeductionValues;
+}
 
 export interface EmployerView {
   employer: Employer;
-  years: YearSettings[];
+  deductions: Deduction[];
 }
 
 export interface Municipality {
@@ -338,13 +356,15 @@ export interface SalaryChange {
 /** A log entry with its change against the previous entry of the same employer (null for the first one). */
 export interface SalaryChangeView {
   change: SalaryChange;
+  /** true for the start salary of an employer (change.id is 0, it is edited with the employer) */
+  start: boolean;
   previousGross: number | null;
   changeChf: number | null;
   changePercent: number | null;
 }
 
 export interface SalaryChangeBody {
-  employerId: number | null;
+  employerId: number;
   effectiveOn: string;
   grossMonthly: number;
 }

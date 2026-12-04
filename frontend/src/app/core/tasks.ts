@@ -12,15 +12,21 @@ const LINKS: Record<string, TaskLink[]> = {
     { path: '/diagramme', labelKey: 'tasks.linkLedger' },
     { path: '/einstellungen', labelKey: 'tasks.linkWealth' },
   ],
+  DEDUCTION_CHECK: [
+    { path: '/lohn', labelKey: 'tasks.linkSalary' },
+  ],
 };
 
 export function taskLinks(kind: string): TaskLink[] {
   return LINKS[kind] ?? [];
 }
 
-/** Translation parameters of a task: its year and the year after (the tax year that uses the year-end values). */
-export function taskParams(task: Task): { year: number; next: number } {
-  return { year: task.year, next: task.year + 1 };
+/**
+ * Translation parameters of a task: its year, the year after (the tax year that uses the year-end values) and the
+ * day it started (dd.mm.yyyy).
+ */
+export function taskParams(task: Task): { year: number; next: number; date: string } {
+  return { year: task.year, next: task.year + 1, date: task.dueOn.split('-').reverse().join('.') };
 }
 
 /** The task list, shared by the task page and the badge in the navigation. */

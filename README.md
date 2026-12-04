@@ -36,6 +36,7 @@ Never committed (see `.gitignore`): `.env`, the original spreadsheet, logs and b
 | Salary-change view (log with change in CHF and %, step chart, what-if calculation): database, API, UI | Done, 14 more backend tests, 4 more frontend tests |
 | Charts page "Diagramme" (cost breakdown, savings over time with booked history + projection, credit balance curve) and the savings ledger: database, API, UI | Done, 20 more backend tests, 6 more frontend tests |
 | Full-stack Docker Compose (db + backend + frontend/nginx, db unpublished, first user from `.env`) | Done, 5 more backend tests; image build and login through nginx checked by hand |
+| Lohn page: employers with entry date, start salary, pay model (13th salary spread or paid in chosen months), salary history (list/graph, raises and cuts, 10 per page), dated deductions, birthday task "Abzüge prüfen" (also in "Aufgaben"); replaces the yearly employer settings (migration V19) | Done, 15 more backend tests, 14 more frontend tests |
 | Task tab "Aufgaben" (task rules, year-end check from 31 December, badge in the navigation) | Done, 9 backend tests, 3 frontend tests |
 | Automatic tax fetching (ESTV, throttled background job, estimate while incomplete, birthday and wealth inputs) | Done, 44 more backend tests (fake ESTV + local fake HTTP server), 2 more frontend tests; checked once against the real ESTV with demo data |
 | Frontend (Angular, German UI, phone layout): login, budget, scenarios, tax dialog, comparison, settings | Done, 7 unit tests |

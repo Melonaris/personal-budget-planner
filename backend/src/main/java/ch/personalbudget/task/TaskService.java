@@ -34,8 +34,9 @@ public class TaskService {
     public void ensureDue(long userId) {
         LocalDate today = LocalDate.now(clock);
         LocalDate since = people.createdOn(userId, clock.getZone());
+        LocalDate birthday = people.birthday(userId);
         for (TaskRule rule : rules) {
-            for (TaskRule.Wanted w : rule.wanted(today, since)) {
+            for (TaskRule.Wanted w : rule.wanted(today, since, birthday)) {
                 tasks.insertIfMissing(userId, w.kind(), w.year(), w.dueOn());
             }
         }

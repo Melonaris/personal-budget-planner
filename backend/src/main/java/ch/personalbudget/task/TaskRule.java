@@ -13,6 +13,9 @@ public interface TaskRule {
     record Wanted(String kind, int year, LocalDate dueOn) {
     }
 
-    /** All tasks that are due on {@code today} for a user who exists since {@code userSince}. */
-    List<Wanted> wanted(LocalDate today, LocalDate userSince);
+    /**
+     * All tasks that are due on {@code today} for a user who exists since {@code userSince}.
+     * birthday is the user's birthday, or null if it is not set.
+     */
+    List<Wanted> wanted(LocalDate today, LocalDate userSince, LocalDate birthday);
 }

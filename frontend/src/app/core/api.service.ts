@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
   Account, AccountBody, AccountTransfer, Calculation, CreditBody, CreditCurve, CreditView, Horizon, LedgerEntry, LedgerEntryBody, LedgerView, SavingsChart, SalaryChange, SalaryChangeBody, SalaryChangeView, Employer, EmployerView, Group, Item, ItemBody, Me, Municipality, RequiredGross, Scenario,
-  ScenarioBody, ScenarioDetail, Target, TargetBody, TaxRow, TaxStatus, PersonalSettings, Task, TaskOverview, EstvLocation, WealthView, YearSettings, YearSettingsBody,
+  ScenarioBody, ScenarioDetail, Target, TargetBody, TaxRow, TaxStatus, PersonalSettings, Task, TaskOverview, EstvLocation, WealthView, DeductionBody, EmployerBody,
 } from './models';
 
 /** One place for every backend call. */
@@ -104,10 +104,16 @@ export class ApiService {
 
   // employers, municipalities, tax
   employers(): Observable<EmployerView[]> { return this.http.get<EmployerView[]>('/api/employers'); }
-  addEmployer(name: string): Observable<Employer> { return this.http.post<Employer>('/api/employers', { name }); }
+  addEmployer(body: EmployerBody): Observable<EmployerView> { return this.http.post<EmployerView>('/api/employers', body); }
+  updateEmployer(id: number, body: EmployerBody): Observable<EmployerView> {
+    return this.http.put<EmployerView>(`/api/employers/${id}`, body);
+  }
   deleteEmployer(id: number): Observable<void> { return this.http.delete<void>(`/api/employers/${id}`); }
-  saveYear(employerId: number, year: number, body: YearSettingsBody): Observable<YearSettings> {
-    return this.http.put<YearSettings>(`/api/employers/${employerId}/years/${year}`, body);
+  saveDeduction(employerId: number, body: DeductionBody): Observable<EmployerView> {
+    return this.http.post<EmployerView>(`/api/employers/${employerId}/deductions`, body);
+  }
+  deleteDeduction(employerId: number, id: number): Observable<EmployerView> {
+    return this.http.delete<EmployerView>(`/api/employers/${employerId}/deductions/${id}`);
   }
   municipalities(): Observable<Municipality[]> { return this.http.get<Municipality[]>('/api/municipalities'); }
   addMunicipality(name: string, canton: string | null, estvId: string | null = null): Observable<Municipality> {

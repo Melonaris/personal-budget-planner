@@ -1,11 +1,13 @@
 package ch.personalbudget.data;
 
+import ch.personalbudget.data.Rows.DeductionRow;
+import ch.personalbudget.data.Rows.EmployerData;
 import ch.personalbudget.data.Rows.EmployerRow;
 import ch.personalbudget.data.Rows.MunicipalityRow;
 import ch.personalbudget.data.Rows.TaxRowEntry;
 import ch.personalbudget.data.Rows.TaxTableRow;
 import ch.personalbudget.data.Rows.UserRow;
-import ch.personalbudget.data.Rows.YearSettingsRow;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,7 +20,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
-/** Users, employers (with yearly salary settings), municipalities and tax tables. */
+/** Users, employers (with dated deductions), municipalities and tax tables. */
 @Repository
 public class PeopleRepo {
 
@@ -61,19 +63,57 @@ public class PeopleRepo {
 
     // ---- employers ----
 
+    private static final String EMPLOYER_COLUMNS = "id, user_id, name, active, start_date, end_date, "
+            + "base_gross_monthly, has_thirteenth_salary, payments_per_year, thirteenth_months";
+
+    private static final RowMapper<EmployerRow> EMPLOYER_MAPPER = (rs, n) -> new EmployerRow(
+            rs.getLong("id"), rs.getLong("user_id"), rs.getString("name"), rs.getBoolean("active"),
+            rs.getObject("start_date", LocalDate.class), rs.getObject("end_date", LocalDate.class),
+            rs.getBigDecimal("base_gross_monthly"), rs.getBoolean("has_thirteenth_salary"),
+            rs.getInt("payments_per_year"), parseMonths(rs.getString("thirteenth_months")));
+
+    private static List<Integer> parseMonths(String csv) {
+        if (csv == null || csv.isBlank()) {
+            return List.of();
+        }
+        return java.util.Arrays.stream(csv.split(",")).map(String::trim).map(Integer::valueOf).toList();
+    }
+
+    private static String monthsCsv(List<Integer> months) {
+        return months == null || months.isEmpty() ? null
+                : months.stream().sorted().map(String::valueOf).collect(java.util.stream.Collectors.joining(","));
+    }
+
     public List<EmployerRow> employers(long userId) {
-        return jdbc.sql("select * from employer where user_id=:u order by name").param("u", userId)
-                .query(EmployerRow.class).list();
+        return jdbc.sql("select " + EMPLOYER_COLUMNS + " from employer where user_id=:u order by name")
+                .param("u", userId).query(EMPLOYER_MAPPER).list();
     }
 
     public Optional<EmployerRow> findEmployer(long userId, long id) {
-        return jdbc.sql("select * from employer where id=:id and user_id=:u").param("id", id).param("u", userId)
-                .query(EmployerRow.class).optional();
+        return jdbc.sql("select " + EMPLOYER_COLUMNS + " from employer where id=:id and user_id=:u")
+                .param("id", id).param("u", userId).query(EMPLOYER_MAPPER).optional();
     }
 
-    public long insertEmployer(long userId, String name) {
-        return jdbc.sql("insert into employer (user_id, name) values (:u,:n) returning id")
-                .param("u", userId).param("n", name).query(Long.class).single();
+    public long insertEmployer(long userId, EmployerData d) {
+        return jdbc.sql("""
+                insert into employer (user_id, name, start_date, end_date, base_gross_monthly, has_thirteenth_salary,
+                  payments_per_year, thirteenth_months)
+                values (:u,:n,:s,:e,:g,:h,:p,:m) returning id""")
+                .param("u", userId).param("n", d.name()).param("s", d.startDate()).param("e", d.endDate())
+                .param("g", d.baseGrossMonthly()).param("h", d.hasThirteenthSalary())
+                .param("p", d.paymentsPerYear()).param("m", monthsCsv(d.thirteenthMonths()))
+                .query(Long.class).single();
+    }
+
+    public boolean updateEmployer(long userId, long id, EmployerData d) {
+        return jdbc.sql("""
+                update employer set name=:n, start_date=:s, end_date=:e, base_gross_monthly=:g,
+                  has_thirteenth_salary=:h, payments_per_year=:p, thirteenth_months=:m
+                where id=:id and user_id=:u""")
+                .param("n", d.name()).param("s", d.startDate()).param("e", d.endDate())
+                .param("g", d.baseGrossMonthly()).param("h", d.hasThirteenthSalary())
+                .param("p", d.paymentsPerYear()).param("m", monthsCsv(d.thirteenthMonths()))
+                .param("id", id).param("u", userId).update() > 0;
     }
 
     public boolean deleteEmployer(long userId, long id) {
@@ -81,28 +121,34 @@ public class PeopleRepo {
                 .update() > 0;
     }
 
-    public List<YearSettingsRow> yearSettings(long employerId) {
-        return jdbc.sql("select * from employer_year_settings where employer_id=:e order by year desc")
-                .param("e", employerId).query(YearSettingsRow.class).list();
+    // ---- deductions (dated versions) ----
+
+    /** Newest version first. */
+    public List<DeductionRow> deductions(long employerId) {
+        return jdbc.sql("select * from employer_deduction where employer_id=:e order by valid_from desc")
+                .param("e", employerId).query(DeductionRow.class).list();
     }
 
-    public Optional<YearSettingsRow> findYearSettings(long employerId, int year) {
-        return jdbc.sql("select * from employer_year_settings where employer_id=:e and year=:y")
-                .param("e", employerId).param("y", year).query(YearSettingsRow.class).optional();
+    public Optional<DeductionRow> findDeduction(long employerId, long id) {
+        return jdbc.sql("select * from employer_deduction where id=:id and employer_id=:e")
+                .param("id", id).param("e", employerId).query(DeductionRow.class).optional();
     }
 
-    /** Insert or update the settings of one employer for one year. */
-    public void upsertYearSettings(long employerId, int year, BigDecimal baseGross, boolean has13th, int payments,
-                                   BigDecimal ahv, BigDecimal alv, BigDecimal nbu, BigDecimal pk, String notes) {
+    /** Insert or update the version that starts on validFrom. */
+    public void upsertDeduction(long employerId, LocalDate validFrom, BigDecimal ahv, BigDecimal alv,
+                                BigDecimal nbu, BigDecimal pk) {
         jdbc.sql("""
-                insert into employer_year_settings (employer_id, year, base_gross_monthly, has_thirteenth_salary,
-                  payments_per_year, ahv_rate, alv_rate, nbu_rate, pk_monthly, notes)
-                values (:e,:y,:g,:h,:p,:ahv,:alv,:nbu,:pk,:n)
-                on conflict (employer_id, year) do update set base_gross_monthly=:g, has_thirteenth_salary=:h,
-                  payments_per_year=:p, ahv_rate=:ahv, alv_rate=:alv, nbu_rate=:nbu, pk_monthly=:pk, notes=:n""")
-                .param("e", employerId).param("y", year).param("g", baseGross).param("h", has13th)
-                .param("p", payments).param("ahv", ahv).param("alv", alv).param("nbu", nbu).param("pk", pk)
-                .param("n", notes).update();
+                insert into employer_deduction (employer_id, valid_from, ahv_rate, alv_rate, nbu_rate, pk_monthly)
+                values (:e,:d,:ahv,:alv,:nbu,:pk)
+                on conflict (employer_id, valid_from) do update set ahv_rate=:ahv, alv_rate=:alv, nbu_rate=:nbu,
+                  pk_monthly=:pk""")
+                .param("e", employerId).param("d", validFrom).param("ahv", ahv).param("alv", alv)
+                .param("nbu", nbu).param("pk", pk).update();
+    }
+
+    public boolean deleteDeduction(long employerId, long id) {
+        return jdbc.sql("delete from employer_deduction where id=:id and employer_id=:e")
+                .param("id", id).param("e", employerId).update() > 0;
     }
 
     // ---- municipalities ----

@@ -21,8 +21,10 @@ import ch.personalbudget.data.Rows.TargetRow;
 import ch.personalbudget.data.Rows.GroupRow;
 import ch.personalbudget.data.Rows.ItemRow;
 import ch.personalbudget.data.Rows.ScenarioRow;
+import ch.personalbudget.data.Rows.DeductionRow;
+import ch.personalbudget.data.Rows.EmployerRow;
 import ch.personalbudget.data.Rows.TaxRowEntry;
-import ch.personalbudget.data.Rows.YearSettingsRow;
+import ch.personalbudget.data.SalaryChangeRepo;
 import ch.personalbudget.data.ScenarioRepo;
 import ch.personalbudget.tax.TaxProfile;
 import ch.personalbudget.tax.TaxProfileService;
@@ -31,6 +33,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -73,7 +77,7 @@ public class CalculationService {
     }
 
     /** estimatedFrom is the year of the table that stands in for a missing one, else null. */
-    private record Input(ScenarioRow scenario, YearSettingsRow salaryRow, TaxTable table, Integer estimatedFrom,
+    private record Input(ScenarioRow scenario, Salary salary, TaxTable table, Integer estimatedFrom,
                          List<Group> groups, List<Group> plainGroups, List<CreditService.CreditView> credits) {
     }
 
@@ -82,9 +86,13 @@ public class CalculationService {
     private final CreditService credits;
     private final LedgerRepo ledger;
     private final TaxProfileService taxProfiles;
+    private final SalaryChangeRepo salaryChanges;
+    private final Clock clock;
 
     public CalculationService(ScenarioRepo scenarios, PeopleRepo people, CreditService credits, LedgerRepo ledger,
-                              TaxProfileService taxProfiles) {
+                              TaxProfileService taxProfiles, SalaryChangeRepo salaryChanges, Clock clock) {
+        this.salaryChanges = salaryChanges;
+        this.clock = clock;
         this.taxProfiles = taxProfiles;
         this.scenarios = scenarios;
         this.people = people;
@@ -103,9 +111,8 @@ public class CalculationService {
     public Calculation calculate(long userId, long scenarioId, BigDecimal grossOverride) {
         Input in = load(userId, scenarioId);
         ScenarioRow s = in.scenario();
-        YearSettingsRow y = in.salaryRow();
 
-        Salary salary = salary(y);
+        Salary salary = in.salary();
         if (grossOverride != null) {
             salary = new Salary(grossOverride, salary.hasThirteenthSalary(), salary.ahvRate(), salary.alvRate(),
                     salary.nbuRate(), salary.pkMonthly());
@@ -169,7 +176,7 @@ public class CalculationService {
     public Projection project(long userId, long scenarioId, java.time.YearMonth first, int months) {
         Input in = load(userId, scenarioId);
         ScenarioRow s = in.scenario();
-        Salary salary = salary(in.salaryRow());
+        Salary salary = in.salary();
         Params params = new Params(s.homeofficeDays(), s.holidayWeeks(), s.savingsThreshold());
         List<TargetRow> targetRows = scenarios.targets(s.id());
         String emergencyName = targetRows.stream().filter(TargetRow::emergencyFund).map(TargetRow::name)
@@ -211,14 +218,14 @@ public class CalculationService {
     public RequiredGross requiredGross(long userId, long scenarioId, BigDecimal target) {
         Input in = load(userId, scenarioId);
         ScenarioRow s = in.scenario();
-        YearSettingsRow y = in.salaryRow();
+        Salary salary = in.salary();
         BigDecimal wanted = target;
         if (wanted == null) {
             BudgetCalculator.Result r = calculate(userId, scenarioId).result();
             wanted = RequiredGrossCalculator.targetFromCosts(r.costsTotal());
         }
-        BigDecimal rate = y.ahvRate().add(y.alvRate()).add(y.nbuRate());
-        var solved = RequiredGrossCalculator.solve(wanted, y.pkMonthly(), rate, s.safetyMargin(), in.table());
+        BigDecimal rate = salary.ahvRate().add(salary.alvRate()).add(salary.nbuRate());
+        var solved = RequiredGrossCalculator.solve(wanted, salary.pkMonthly(), rate, s.safetyMargin(), in.table());
         return new RequiredGross(Money.round(wanted, API_SCALE),
                 new RequiredGrossCalculator.Result(Money.round(solved.grossMonthly(), API_SCALE),
                         Money.round(solved.grossYearly(), API_SCALE), Money.round(solved.taxYearly(), API_SCALE),
@@ -231,8 +238,7 @@ public class CalculationService {
         if (s.employerId() == null) {
             throw unprocessable("NO_EMPLOYER");
         }
-        YearSettingsRow y = people.findYearSettings(s.employerId(), s.year())
-                .orElseThrow(() -> unprocessable("NO_SALARY_SETTINGS"));
+        Salary salary = salaryOf(userId, s);
         if (s.municipalityId() == null) {
             throw unprocessable("NO_MUNICIPALITY");
         }
@@ -254,7 +260,7 @@ public class CalculationService {
                 scenarios.items(g.id()).stream().map(CalculationService::toItem).toList(),
                 "SAVINGS".equals(g.kind()))).toList();
         List<CreditService.CreditView> creditViews = credits.views(s.id());
-        return new Input(s, y, table, estimatedFrom, withCredits(groups, creditViews, CreditService.CreditView::countsNow), groups,
+        return new Input(s, salary, table, estimatedFrom, withCredits(groups, creditViews, CreditService.CreditView::countsNow), groups,
                 creditViews);
     }
 
@@ -278,9 +284,22 @@ public class CalculationService {
         return all;
     }
 
-    private static Salary salary(YearSettingsRow y) {
-        return new Salary(y.baseGrossMonthly(), y.hasThirteenthSalary(), y.ahvRate(), y.alvRate(), y.nbuRate(),
-                y.pkMonthly());
+    /**
+     * Salary and deductions of the scenario's employer on the reference day of the scenario year (see
+     * {@link SalaryTimeline#referenceDay}): the start salary plus every raise or cut in effect.
+     */
+    private Salary salaryOf(long userId, ScenarioRow s) {
+        EmployerRow employer = people.findEmployer(userId, s.employerId())
+                .orElseThrow(() -> unprocessable("NO_EMPLOYER"));
+        LocalDate day = SalaryTimeline.referenceDay(s.year(), LocalDate.now(clock));
+        BigDecimal gross = SalaryTimeline.grossOn(employer, salaryChanges.forEmployer(employer.id()), day);
+        DeductionRow d = SalaryTimeline.deductionOn(people.deductions(employer.id()), day)
+                .orElseThrow(() -> unprocessable("NO_SALARY_SETTINGS"));
+        if (gross.signum() <= 0) {
+            throw unprocessable("NO_SALARY_SETTINGS");
+        }
+        return new Salary(gross, employer.hasThirteenthSalary(), d.ahvRate(), d.alvRate(), d.nbuRate(),
+                d.pkMonthly());
     }
 
     private static Item toItem(ItemRow i) {
