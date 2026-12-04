@@ -61,7 +61,7 @@ public class DemoSeeder implements ApplicationRunner {
         people.insertMunicipality(user, "Hasle b. B.", "BE");
 
         ScenarioSettings settings = new ScenarioSettings("Monatsbudget", employer, 2026, mels, "LEDIG",
-                "KONFESSIONSLOS", 0, null, null, bd("0.03"), bd(2), bd(5), bd("0.2"), bd(1260), 6, bd(5000));
+                "KONFESSIONSLOS", 0, null, null, bd("0.03"), bd(2), bd(5), bd("0.2"), bd(0), 6, bd(5000));
         long scenario = scenarios.insert(user, true, settings);
         scenarios.insertGroup(scenario, "Sparen", true, 1000, "SAVINGS");
         var row = scenarios.find(user, scenario).orElseThrow();
@@ -70,6 +70,8 @@ public class DemoSeeder implements ApplicationRunner {
         people.replaceTaxTable(user, mels, 2026, profile.hash(), profile.householdHash(), "MANUAL",
                 demoTaxTable());
 
+        scenarios.insertTarget(scenario, new ch.personalbudget.data.Rows.TargetRow(0, scenario, "Säule 3a", BigDecimal.ZERO, false, -1, null,
+                "PRIMARY", bd(105), null, null, null), -1);
         scenarios.insertTarget(scenario, "Notfallkonto", bd("0.5"), true, 0, null);
         scenarios.insertTarget(scenario, "Anlage Fonds", bd("0.25"), false, 1, null);
         scenarios.insertTarget(scenario, "Sparkonto", bd("0.25"), false, 2, null);

@@ -83,6 +83,11 @@ export interface Target {
   emergencyFund: boolean;
   sortOrder: number;
   accountId: number | null;
+  kind: 'PRIMARY' | 'FIXED' | 'PERCENT';
+  monthlyAmount: number;
+  limitAmount: number | null;
+  limitMonths: number | null;
+  startBalance: number | null;
 }
 
 export interface TargetBody {
@@ -90,6 +95,11 @@ export interface TargetBody {
   share: number;
   emergencyFund: boolean;
   accountId: number | null;
+  kind: 'PRIMARY' | 'FIXED' | 'PERCENT';
+  monthlyAmount: number;
+  limitAmount: number | null;
+  limitMonths: number | null;
+  startBalance: number | null;
 }
 
 export interface GroupView {
@@ -128,6 +138,8 @@ export interface CalcResult {
   emergencyReached: boolean;
   monthsToEmergencyTarget: number | null;
   allocations: Record<string, number>;
+  /** amounts of the primary positions (Säule 3a etc.) */
+  primaryAmounts: Record<string, number>;
   unallocated: number;
 }
 

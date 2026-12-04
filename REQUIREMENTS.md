@@ -54,14 +54,21 @@ All amounts, including food and dining out, are values **you set and change** in
 - `linked`: taken from a credit (3.4).
 
 ### 3.3 Savings plan (per scenario)
-These settings are edited in the **Sparen** group on the budget page ("Sparen bearbeiten"), not in the scenario settings. The scenario settings only hold the on/off switch for the Sparplan; it cannot be switched off while the Sparen group has positions. The Sparen group header shows the sum of its members (3a + split targets + own positions); this is display only and does not change the calculation.
+Edited in the **Sparen** group on the budget page with the button "Konfigurieren" (modal "Sparen konfigurieren"). The scenario settings only hold the on/off switch for the Sparplan (locked while the Sparen group has positions).
 
-| Field | Notes |
+The plan is a list of **positions** (Säule 3a is one of them, added by the user like any other). Each position has a **rule**:
+| Rule | Meaning |
 |---|---|
-| pillar_3a_yearly | Spreadsheet: 1263 per year, taken off the surplus first |
-| emergency_fund_months | Number of months of essential costs the fund should cover (default 6) |
-| emergency_fund_balance | Tracked by the app. You can also **set it manually** or record a withdrawal (e.g. "took CHF 500 out"); the app then resumes filling the fund until the target is reached again. |
-| split | Percentages of what remains after 3a, per account kind. Spreadsheet: emergency 50 %, fund 25 %, savings account 25 %. You define it. |
+| PRIMARY ("Grundsparen") | Must-save amount per month, paid first and in full, whatever the income (shortfall is warned about). |
+| FIXED | Up to an amount per month, from what is left after the primary positions. Served first, in list order. |
+| PERCENT | Share of what is left after the fixed positions. With two or more percent positions the shares must add up to 100 % (the dialog shows the rest in red otherwise); a single one is automatically 100 %. |
+
+Every position can also have:
+- a **limit**: a CHF amount, or N months of (essential costs + primary savings). From the month after its balance has reached the limit it gets nothing (in the month it crosses the limit it may go past it). Freed money goes only to the other PERCENT positions, in proportion to their shares. FIXED positions never get more than their amount.
+- a **start balance** (to become the ledger opening balance) and an optional **account** (Konto).
+- the emergency flag (one position): its limit is the scenario's "months of essential costs", its balance comes from the ledger.
+
+Primary positions never count as wealth for the tax profile. The Sparen group shows the sum of all its members (display only).
 
 ### 3.4 Credit (replaces the "Darlehen" sheet)
 | Entity | Fields |

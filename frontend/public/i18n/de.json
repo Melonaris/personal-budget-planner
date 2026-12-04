@@ -498,7 +498,27 @@
     "manual": "Ort von Hand erfassen"
   },
   "savingsDialog": {
-    "title": "Sparen bearbeiten",
-    "edit": "Konfigurieren"
+    "title": "Sparen konfigurieren",
+    "edit": "Konfigurieren",
+    "help": "Positionen mit «Grundsparen» werden immer zuerst bezahlt, auch bei kleinem Einkommen (z. B. Säule 3a). Positionen mit festem Betrag und Anteil teilen sich, was danach übrig bleibt: zuerst die festen Beträge, den Rest nach Prozent.",
+    "name": "Name der Position",
+    "rule": "Art",
+    "rulePRIMARY": "Grundsparen (zuerst)",
+    "ruleFIXED": "Fester Betrag",
+    "rulePERCENT": "Anteil in Prozent",
+    "amountPrimary": "Betrag pro Monat (CHF)",
+    "amountFixed": "Bis zu pro Monat (CHF)",
+    "share": "Anteil in Prozent",
+    "limit": "Limite",
+    "limitNONE": "Keine Limite",
+    "limitCHF": "Betrag in CHF",
+    "limitMONTHS": "Monate notwendige Kosten",
+    "limitValueChf": "Limite (CHF)",
+    "limitValueMonths": "Anzahl Monate",
+    "startBalance": "Startbetrag (CHF)",
+    "add": "+ Position hinzufügen",
+    "notHundred": "Die Anteile ergeben nicht 100 %. Bitte anpassen, dann speichern.",
+    "removed": "«{{name}}» wird entfernt. Passe die übrigen Anteile an und speichere.",
+    "emergencyTitle": "Notgroschen"
   }
 }

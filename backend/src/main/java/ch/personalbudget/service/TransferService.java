@@ -67,13 +67,10 @@ public class TransferService {
             }
         }
         for (TargetRow t : scenarios.targets(scenarioId)) {
-            BigDecimal amount = calc.result().allocations().getOrDefault(t.name(), BigDecimal.ZERO);
+            BigDecimal amount = calc.result().allocations().containsKey(t.name())
+                    ? calc.result().allocations().get(t.name())
+                    : calc.result().primaryAmounts().getOrDefault(t.name(), BigDecimal.ZERO);
             add(byAccount, unassigned, t.accountId(), new Line("SAVING", t.name(), amount));
-        }
-        // the pillar 3a payment has no account of its own
-        BigDecimal pillar3a = calc.result().pillar3aMonthly();
-        if (pillar3a.signum() > 0) {
-            unassigned.add(new Line("PILLAR3A", "3a", pillar3a));
         }
 
         List<AccountTransfer> result = new ArrayList<>();

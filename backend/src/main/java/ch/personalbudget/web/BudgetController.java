@@ -101,7 +101,7 @@ public class BudgetController {
      */
     public record TargetBody(@NotBlank String name, @NotNull @DecimalMin("0") @DecimalMax("1") BigDecimal share,
                              boolean emergencyFund, Long accountId,
-                             @Pattern(regexp = "FIXED|PERCENT") String kind, @DecimalMin("0") BigDecimal monthlyAmount,
+                             @Pattern(regexp = "PRIMARY|FIXED|PERCENT") String kind, @DecimalMin("0") BigDecimal monthlyAmount,
                              @DecimalMin("0") BigDecimal limitAmount, @Min(0) @Max(240) Integer limitMonths,
                              @DecimalMin("0") BigDecimal startBalance) {
     }
@@ -194,7 +194,7 @@ public class BudgetController {
                                           @RequestBody List<@Valid TargetBody> body) {
         scenario(me, id);
         body.forEach(t -> checkAccount(me, t.accountId()));
-        List<TargetBody> percent = body.stream().filter(t -> !"FIXED".equals(t.kind())).toList();
+        List<TargetBody> percent = body.stream().filter(t -> t.kind() == null || "PERCENT".equals(t.kind())).toList();
         BigDecimal sum = percent.stream().map(TargetBody::share).reduce(BigDecimal.ZERO, BigDecimal::add);
         if (!percent.isEmpty() && sum.compareTo(BigDecimal.ONE) != 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "SHARES_MUST_BE_100_PERCENT");
@@ -203,7 +203,7 @@ public class BudgetController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ONLY_ONE_EMERGENCY_FUND");
         }
         scenarios.replaceTargets(id, body.stream()
-                .map(t -> new TargetRow(0, id, t.name(), "FIXED".equals(t.kind()) ? BigDecimal.ZERO : t.share(),
+                .map(t -> new TargetRow(0, id, t.name(), t.kind() == null || "PERCENT".equals(t.kind()) ? t.share() : BigDecimal.ZERO,
                         t.emergencyFund(), 0, t.accountId(), t.kind() == null ? "PERCENT" : t.kind(),
                         t.monthlyAmount() == null ? BigDecimal.ZERO : t.monthlyAmount(), t.limitAmount(),
                         t.limitMonths(), t.startBalance())).toList());

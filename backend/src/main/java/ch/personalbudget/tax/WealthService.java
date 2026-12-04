@@ -2,6 +2,7 @@ package ch.personalbudget.tax;
 
 import ch.personalbudget.data.LedgerRepo;
 import ch.personalbudget.data.PeopleRepo;
+import ch.personalbudget.data.ScenarioRepo;
 import ch.personalbudget.service.CalculationService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -30,12 +31,14 @@ public class WealthService {
 
     private final LedgerRepo ledger;
     private final PeopleRepo people;
+    private final ScenarioRepo scenarios;
     private final String investmentFund;
 
-    public WealthService(LedgerRepo ledger, PeopleRepo people,
+    public WealthService(LedgerRepo ledger, PeopleRepo people, ScenarioRepo scenarios,
                          @Value("${app.tax.investment-fund:Anlage Fonds}") String investmentFund) {
         this.ledger = ledger;
         this.people = people;
+        this.scenarios = scenarios;
         this.investmentFund = investmentFund;
     }
 
@@ -44,6 +47,9 @@ public class WealthService {
         LocalDate cutoff = LocalDate.of(taxYear - 1, 12, 31);
         Map<String, BigDecimal> balances = ledger.balancesUntil(userId, cutoff);
         balances.remove(CalculationService.PILLAR_3A);
+        // primary positions (locked money like Säule 3a) never count as wealth
+        scenarios.findBase(userId).ifPresent(b -> scenarios.targets(b.id()).stream()
+                .filter(t -> "PRIMARY".equals(t.kind())).forEach(t -> balances.remove(t.name())));
         Optional<BigDecimal> override = people.investmentOverride(userId, taxYear);
         if (override.isPresent()) {
             balances.put(investmentFund, override.get());

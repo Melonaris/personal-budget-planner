@@ -4,6 +4,7 @@ import ch.personalbudget.calc.Model.AmountKind;
 import ch.personalbudget.calc.Model.Group;
 import ch.personalbudget.calc.Model.Interval;
 import ch.personalbudget.calc.Model.Item;
+import ch.personalbudget.calc.Model.Rule;
 import ch.personalbudget.calc.Model.Salary;
 import ch.personalbudget.calc.Model.SavingsPlan;
 import ch.personalbudget.calc.Model.SavingsTarget;
@@ -234,7 +235,7 @@ class BudgetCalculatorTest {
     @Test
     void aFixedEntryIsServedFirstAndThePercentEntriesShareTheRest() {
         var r = withTargets(
-                new SavingsTarget("Reise", bd(0), false, true, bd("300"), null, null, bd(0)),
+                new SavingsTarget("Reise", bd(0), false, Rule.FIXED, bd("300"), null, null, bd(0)),
                 new SavingsTarget("A", bd("0.5"), false), new SavingsTarget("B", bd("0.5"), false));
         assertThat(r.allocations().get("Reise")).isEqualByComparingTo("300");
         assertThat(r.allocations().get("A")).isCloseTo(r.remainingToSplit().subtract(bd(300)).divide(bd(2)), within(bd("0.000001")));
@@ -243,8 +244,8 @@ class BudgetCalculatorTest {
 
     @Test
     void anEntryAtItsAmountLimitGetsNothingAndTheOthersTakeOver() {
-        var full = new SavingsTarget("A", bd("0.5"), false, false, bd(0), bd("1000"), null, bd("1000"));
-        var open = new SavingsTarget("A", bd("0.5"), false, false, bd(0), bd("1000"), null, bd("999.99"));
+        var full = new SavingsTarget("A", bd("0.5"), false, Rule.PERCENT, bd(0), bd("1000"), null, bd("1000"));
+        var open = new SavingsTarget("A", bd("0.5"), false, Rule.PERCENT, bd(0), bd("1000"), null, bd("999.99"));
         var other = new SavingsTarget("B", bd("0.5"), false);
         assertThat(withTargets(full, other).allocations().get("A")).isEqualByComparingTo("0");
         assertThat(withTargets(full, other).allocations().get("B")).isCloseTo(withTargets(full, other).remainingToSplit(), within(bd("0.000001")));
@@ -255,8 +256,8 @@ class BudgetCalculatorTest {
     @Test
     void aLimitInMonthsOfEssentialCostsIsMeasuredWithPillar3aIncluded() {
         // essential 2183.33 + 3a 105 = 2288.33 per month; 2 months = 4576.67
-        var below = new SavingsTarget("A", bd("0.5"), false, false, bd(0), null, 2, bd("4576"));
-        var reached = new SavingsTarget("A", bd("0.5"), false, false, bd(0), null, 2, bd("4577"));
+        var below = new SavingsTarget("A", bd("0.5"), false, Rule.PERCENT, bd(0), null, 2, bd("4576"));
+        var reached = new SavingsTarget("A", bd("0.5"), false, Rule.PERCENT, bd(0), null, 2, bd("4577"));
         var other = new SavingsTarget("B", bd("0.5"), false);
         assertThat(withTargets(below, other).allocations().get("A")).isGreaterThan(bd(0));
         assertThat(withTargets(reached, other).allocations().get("A")).isEqualByComparingTo("0");
@@ -264,7 +265,7 @@ class BudgetCalculatorTest {
 
     @Test
     void aFullFixedEntryFreesItsMoneyForThePercentEntriesOnly() {
-        var fixedFull = new SavingsTarget("F", bd(0), false, true, bd("300"), bd("500"), null, bd("500"));
+        var fixedFull = new SavingsTarget("F", bd(0), false, Rule.FIXED, bd("300"), bd("500"), null, bd("500"));
         var a = new SavingsTarget("A", bd("1"), false);
         var r = withTargets(fixedFull, a);
         assertThat(r.allocations().get("F")).isEqualByComparingTo("0");
@@ -273,8 +274,42 @@ class BudgetCalculatorTest {
 
     @Test
     void sharesOfFixedEntriesDoNotCountForThe100Percent() {
-        var fixed = new SavingsTarget("F", bd(0), false, true, bd("100"), null, null, bd(0));
+        var fixed = new SavingsTarget("F", bd(0), false, Rule.FIXED, bd("100"), null, null, bd(0));
         var a = new SavingsTarget("A", bd("1"), false);
         assertThat(withTargets(fixed, a).allocations()).containsKeys("F", "A");
+    }
+
+    private BudgetCalculator.Result withoutLegacy3a(SavingsTarget... targets) {
+        return BudgetCalculator.calculate(DemoData.salary(), DemoData.taxTable(), DemoData.groups(), DemoData.params(),
+                new SavingsPlan(bd(0), 6, bd(0), List.of(targets)));
+    }
+
+    @Test
+    void primaryPositionsAreTakenFirstAndReduceWhatIsLeftToSplit() {
+        var pillar = new SavingsTarget("Säule 3a", bd(0), false, Rule.PRIMARY, bd("105"), null, null, bd(0));
+        var buffer = new SavingsTarget("Puffer", bd(0), false, Rule.PRIMARY, bd("50"), null, null, bd(0));
+        var a = new SavingsTarget("A", bd("1"), false);
+        var r = withoutLegacy3a(pillar, buffer, a);
+        assertThat(r.primaryAmounts().get("Säule 3a")).isEqualByComparingTo("105");
+        assertThat(r.primaryAmounts().get("Puffer")).isEqualByComparingTo("50");
+        assertThat(r.pillar3aMonthly()).isEqualByComparingTo("155");
+        assertThat(r.remainingToSplit()).isEqualByComparingTo(r.surplus().subtract(bd(155)));
+    }
+
+    @Test
+    void aPrimaryPositionAtItsLimitIsSkipped() {
+        var pillar = new SavingsTarget("Säule 3a", bd(0), false, Rule.PRIMARY, bd("105"), bd("7000"), null, bd("7000"));
+        var r = withoutLegacy3a(pillar, new SavingsTarget("A", bd("1"), false));
+        assertThat(r.primaryAmounts().get("Säule 3a")).isEqualByComparingTo("0");
+        assertThat(r.remainingToSplit()).isEqualByComparingTo(r.surplus());
+    }
+
+    @Test
+    void primaryPositionsAreMatchedEvenIfTheIncomeDoesNotCoverThem() {
+        var big = new SavingsTarget("Muss", bd(0), false, Rule.PRIMARY, bd("99999"), null, null, bd(0));
+        var r = withoutLegacy3a(big, new SavingsTarget("A", bd("1"), false));
+        assertThat(r.primaryAmounts().get("Muss")).isEqualByComparingTo("99999");
+        assertThat(r.shortfall()).isTrue();
+        assertThat(r.allocations().get("A")).isEqualByComparingTo("0");
     }
 }

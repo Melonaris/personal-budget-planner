@@ -42,6 +42,8 @@ export class BudgetPage {
   protected readonly taxOpen = signal(false);
   protected readonly scenarioOpen = signal(false);
   protected readonly savingsOpen = signal(false);
+  /** a Sparen position the user wants to remove: the dialog opens without it and shows what is left */
+  protected readonly removeName = signal<string | null>(null);
   protected readonly nameAction = signal<NameAction | null>(null);
   protected readonly nameError = signal<string | null>(null);
   protected readonly editBalance = signal<number | null>(null);
@@ -64,6 +66,7 @@ export class BudgetPage {
     if (!r || !g) { return 0; }
     return savingsGroupTotal(r.pillar3aMonthly, r.allocations ?? {}, r.groupTotals[g.group.name] ?? 0);
   });
+  protected readonly primaryRows = computed(() => Object.entries(this.result()?.primaryAmounts ?? {}));
   protected readonly allocations = computed(() => Object.entries(this.result()?.allocations ?? {}));
   protected readonly emergencyPercent = computed(() => {
     const r = this.result();
@@ -210,6 +213,11 @@ export class BudgetPage {
   }
 
   // ---- savings: quick edit of the emergency fund balance ----
+
+  protected removeSavings(name: string): void {
+    this.removeName.set(name);
+    this.savingsOpen.set(true);
+  }
 
   protected startEditBalance(): void {
     this.editBalance.set(this.calc()?.emergencyBalance ?? this.scenario()?.emergencyBalance ?? 0);

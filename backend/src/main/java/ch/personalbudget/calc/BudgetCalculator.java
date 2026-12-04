@@ -6,6 +6,7 @@ import ch.personalbudget.calc.Model.Item;
 import ch.personalbudget.calc.Model.Params;
 import ch.personalbudget.calc.Model.Salary;
 import ch.personalbudget.calc.Model.SavingsPlan;
+import ch.personalbudget.calc.Model.Rule;
 import ch.personalbudget.calc.Model.SavingsTarget;
 import ch.personalbudget.calc.Model.TaxLookup;
 import ch.personalbudget.calc.Model.TaxTable;
@@ -46,7 +47,7 @@ public final class BudgetCalculator {
             BigDecimal pillar3aMonthly, BigDecimal remainingToSplit, boolean shortfall,
             BigDecimal essentialMonthly, BigDecimal emergencyTarget, boolean emergencyReached,
             BigDecimal monthsToEmergencyTarget,
-            Map<String, BigDecimal> allocations, BigDecimal unallocated) {
+            Map<String, BigDecimal> allocations, BigDecimal unallocated, Map<String, BigDecimal> primaryAmounts) {
 
         /** Same result with all amounts rounded to {@code scale} decimals, for display and for the API. */
         public Result rounded(int scale) {
@@ -54,12 +55,14 @@ public final class BudgetCalculator {
             groupTotals.forEach((k, v) -> totals.put(k, r(v, scale)));
             Map<String, BigDecimal> alloc = new LinkedHashMap<>();
             allocations.forEach((k, v) -> alloc.put(k, r(v, scale)));
+            Map<String, BigDecimal> prim = new LinkedHashMap<>();
+            primaryAmounts.forEach((k, v) -> prim.put(k, r(v, scale)));
             return new Result(r(grossYearly, scale), r(grossMonthly, scale), r(ahv, scale), r(alv, scale),
                     r(nbu, scale), r(pk, scale), r(net, scale), r(taxYearly, scale), r(taxMonthly, scale),
                     taxAboveTable, r(disposable, scale), totals, r(costsTotal, scale), r(surplus, scale),
                     surplusPercent, lowSavings, r(pillar3aMonthly, scale), r(remainingToSplit, scale), shortfall,
                     r(essentialMonthly, scale), r(emergencyTarget, scale), emergencyReached,
-                    r(monthsToEmergencyTarget, scale), alloc, r(unallocated, scale));
+                    r(monthsToEmergencyTarget, scale), alloc, r(unallocated, scale), prim);
         }
 
         private static BigDecimal r(BigDecimal v, int scale) {
@@ -145,8 +148,28 @@ public final class BudgetCalculator {
         boolean low = surplus.compareTo(params.savingsThreshold().multiply(disposable)) < 0;
 
         // 5. savings: pillar 3a first, then the user-defined split
-        BigDecimal pillar3a = div(plan.pillar3aYearly(), TWELVE);
-        BigDecimal remainingRaw = surplus.subtract(pillar3a);
+        // primary positions (and the old single pillar 3a amount) are paid in full, whatever the income;
+        // a primary position that has reached its limit is skipped. The planned total (also the full ones)
+        // is what "months of costs" limits are measured with.
+        BigDecimal pillar3aLegacy = div(plan.pillar3aYearly(), TWELVE);
+        BigDecimal pillar3a = pillar3aLegacy;   // planned total
+        BigDecimal primaryPaid = pillar3aLegacy;
+        for (SavingsTarget t : plan.targets()) {
+            if (t.rule() == Rule.PRIMARY) {
+                pillar3a = pillar3a.add(t.monthlyAmount());
+            }
+        }
+        Map<String, BigDecimal> primaryAmounts = new LinkedHashMap<>();
+        for (SavingsTarget t : plan.targets()) {
+            if (t.rule() == Rule.PRIMARY) {
+                BigDecimal limit = limitOf(t, essential, pillar3a);
+                boolean full = limit != null && t.balance().compareTo(limit) >= 0;
+                BigDecimal paid = full ? BigDecimal.ZERO : t.monthlyAmount();
+                primaryAmounts.put(t.name(), paid);
+                primaryPaid = primaryPaid.add(paid);
+            }
+        }
+        BigDecimal remainingRaw = surplus.subtract(primaryPaid);
         boolean shortfall = remainingRaw.signum() < 0;
         BigDecimal remaining = shortfall ? BigDecimal.ZERO : remainingRaw;
 
@@ -157,12 +180,14 @@ public final class BudgetCalculator {
         // rest goes to the other entries (see SavingsAllocator)
         List<SavingsAllocator.Entry> entries = new ArrayList<>();
         for (SavingsTarget t : plan.targets()) {
+            if (t.rule() == Rule.PRIMARY) {
+                continue;
+            }
             // the month it crosses the limit it may go past it; from the next month on it is full
-            BigDecimal limit = t.limitAmount() != null ? t.limitAmount()
-                    : t.limitMonths() != null ? bd(t.limitMonths()).multiply(essential.add(pillar3a)) : null;
+            BigDecimal limit = limitOf(t, essential, pillar3a);
             boolean full = t.emergencyFund() ? reached : limit != null && t.balance().compareTo(limit) >= 0;
             BigDecimal room = full ? BigDecimal.ZERO : null;
-            entries.add(t.fixed() ? SavingsAllocator.Entry.fixed(t.name(), t.monthlyAmount(), room)
+            entries.add(t.rule() == Rule.FIXED ? SavingsAllocator.Entry.fixed(t.name(), t.monthlyAmount(), room)
                     : SavingsAllocator.Entry.percent(t.name(), t.share(), room));
         }
         SavingsAllocator.Allocation split = SavingsAllocator.allocate(remaining, entries);
@@ -170,7 +195,7 @@ public final class BudgetCalculator {
         BigDecimal allocated = remaining.subtract(split.unallocated());
         BigDecimal emergencyContribution = BigDecimal.ZERO;
         for (SavingsTarget t : plan.targets()) {
-            if (t.emergencyFund()) {
+            if (t.emergencyFund() && t.rule() != Rule.PRIMARY) {
                 emergencyContribution = emergencyContribution.add(allocations.get(t.name()));
             }
         }
@@ -185,9 +210,17 @@ public final class BudgetCalculator {
         return new Result(grossYearly, gross, ahv, alv, nbu, salary.pkMonthly(), net,
                 lookup.tax(), taxMonthly, lookup.aboveTable(), disposable,
                 groupTotals, costs, surplus, percent, low,
-                pillar3a, remaining, shortfall,
+                primaryPaid, remaining, shortfall,
                 essential, emergencyTarget, reached, months,
-                allocations, remaining.subtract(allocated));
+                allocations, remaining.subtract(allocated), primaryAmounts);
+    }
+
+    /** Limit of a position in CHF: a fixed amount, or N months of (essential costs + primary savings); null = none. */
+    private static BigDecimal limitOf(SavingsTarget t, BigDecimal essential, BigDecimal primaryPlanned) {
+        if (t.limitAmount() != null) {
+            return t.limitAmount();
+        }
+        return t.limitMonths() != null ? bd(t.limitMonths()).multiply(essential.add(primaryPlanned)) : null;
     }
 
     private static void validateShares(SavingsPlan plan) {
@@ -197,7 +230,7 @@ public final class BudgetCalculator {
         BigDecimal sum = BigDecimal.ZERO;
         boolean any = false;
         for (SavingsTarget t : plan.targets()) {
-            if (!t.fixed()) {
+            if (t.rule() == Rule.PERCENT) {
                 sum = sum.add(t.share());
                 any = true;
             }
