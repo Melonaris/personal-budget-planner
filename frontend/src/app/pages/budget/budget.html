@@ -60,7 +60,7 @@
               <tr class="total"><th scope="row">{{ 'calc.disposable' | translate }}</th><td>{{ r.disposable | chf }}</td></tr>
               @for (gv of detail()!.groups; track gv.group.id) {
                 @if (gv.group.active && !gv.group.hidden) {
-                  <tr class="sub"><th scope="row">@if (gv.group.name === 'Darlehen') { <a routerLink="/kredite">{{ gv.group.name }}</a> } @else { {{ gv.group.name }} }</th><td>−{{ r.groupTotals[gv.group.name] | chf }}</td></tr>
+                  <tr class="sub"><th scope="row">@if (gv.group.name === 'Darlehen') { <a routerLink="/kredite">{{ gv.group.name }}</a> } @else { {{ gv.group.name }} }</th><td>−{{ (gv.group.kind === 'SAVINGS' ? savingsTotal() : r.groupTotals[gv.group.name]) | chf }}</td></tr>
                 }
               }
             </tbody>
@@ -180,9 +180,10 @@
             </ul>
           }
           <div class="row group-footer">
-            <button type="button" class="secondary" (click)="itemDialog.set({ item: null, groupId: gv.group.id, savings: gv.group.kind === 'SAVINGS' })">+ {{ 'item.new' | translate }}</button>
             @if (gv.group.kind === 'SAVINGS') {
               <button type="button" class="secondary" (click)="savingsOpen.set(true)">{{ 'savingsDialog.edit' | translate }}</button>
+            } @else {
+              <button type="button" class="secondary" (click)="itemDialog.set({ item: null, groupId: gv.group.id, savings: false })">+ {{ 'item.new' | translate }}</button>
             }
             <span class="grow"></span>
             <div class="menu">

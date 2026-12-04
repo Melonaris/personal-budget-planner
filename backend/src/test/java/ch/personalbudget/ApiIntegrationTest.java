@@ -314,4 +314,16 @@ class ApiIntegrationTest {
         mvc.perform(get("/api/scenarios/" + copy + "/calculation").session(s)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.result.allocations.Reise").value(200.0));
     }
+
+    @Test
+    void newGroupsAppearAboveTheSparenGroupWhichStaysLast() throws Exception {
+        MockHttpSession s = demo();
+        long copy = copyScenario(s, "Gruppen");
+        mvc.perform(post("/api/scenarios/" + copy + "/groups").session(s).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Hobby\"}")).andExpect(status().isCreated());
+        mvc.perform(post("/api/scenarios/" + copy + "/groups").session(s).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Ferien\",\"sortOrder\":5000}")).andExpect(status().isCreated());
+        mvc.perform(get("/api/scenarios/" + copy).session(s)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.groups[-1:].group.kind").value(org.hamcrest.Matchers.contains("SAVINGS")));
+    }
 }

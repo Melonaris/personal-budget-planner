@@ -220,7 +220,7 @@ public class ScenarioRepo {
     // ---- groups ----
 
     public List<GroupRow> groups(long scenarioId) {
-        return jdbc.sql("select * from budget_group where scenario_id=:s order by sort_order, id")
+        return jdbc.sql("select * from budget_group where scenario_id=:s order by (kind = 'SAVINGS'), sort_order, id")
                 .param("s", scenarioId).query(GroupRow.class).list();
     }
 
