@@ -25,12 +25,12 @@
 /* icon toggle "counted in the budget" (eye) / "not counted" (eye with slash), small and quiet, left of the name */
 .count-toggle {
   flex: none; width: 30px; height: 30px; min-height: 0; padding: 0;
-  background: none; color: var(--muted); border: none; border-radius: 8px;
+  background: none; color: #b8c0cc; border: none; border-radius: 8px;
   display: inline-flex; align-items: center; justify-content: center;
 }
 .count-toggle svg { width: 18px; height: 18px; }
-.count-toggle:hover:not(:disabled) { background: var(--primary-soft); color: var(--primary-dark); }
-.count-toggle[aria-pressed='true'] { color: #8a94a3; }
+.count-toggle:hover:not(:disabled), .count-toggle:focus-visible { background: var(--primary-soft); color: var(--primary-dark); }
+.count-toggle[aria-pressed='true'] { color: #b8c0cc; }
 /* a group that is not counted: its footer button is greyed out too */
 .card.off .group-footer > button.secondary { background: var(--excluded); }
 
