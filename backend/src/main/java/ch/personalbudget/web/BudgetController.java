@@ -86,7 +86,11 @@ public class BudgetController {
             Boolean essential,
             String note,
             Integer sortOrder,
-            Long accountId) {
+            Long accountId,
+            /** Sparen group only: PRIMARY or SECONDARY; null keeps the stored value. */
+            @Pattern(regexp = "PRIMARY|SECONDARY") String savingsSlot,
+            /** Sparen group only: true = Freiverfügbar, false = Gebunden; null keeps the stored value. */
+            Boolean free) {
     }
 
     public record TargetBody(@NotBlank String name, @NotNull @DecimalMin("0") @DecimalMax("1") BigDecimal share,
@@ -232,7 +236,7 @@ public class BudgetController {
         int order = b.sortOrder() != null ? b.sortOrder() : scenarios.items(id).size();
         long iid = scenarios.insertItem(id, b.name().trim(), b.amount(), orElse(b.timesPerYear(), 12),
                 b.kind() == null ? "FIXED" : b.kind(), orElse(b.sharedBy(), 1), flag(b.active(), true),
-                flag(b.essential(), false), b.note(), order, b.accountId());
+                flag(b.essential(), false), b.note(), order, b.accountId(), b.savingsSlot(), flag(b.free(), false));
         return item(me, iid);
     }
 
@@ -244,7 +248,8 @@ public class BudgetController {
         scenarios.updateItem(id, b.name().trim(), b.amount(), orElse(b.timesPerYear(), i.timesPerYear()),
                 b.kind() == null ? i.kind() : b.kind(), orElse(b.sharedBy(), i.sharedBy()),
                 flag(b.active(), i.active()), flag(b.essential(), i.essential()),
-                b.note() == null ? i.note() : b.note(), orElse(b.sortOrder(), i.sortOrder()), b.accountId());
+                b.note() == null ? i.note() : b.note(), orElse(b.sortOrder(), i.sortOrder()), b.accountId(),
+                b.savingsSlot() == null ? i.savingsSlot() : b.savingsSlot(), flag(b.free(), i.free()));
         return item(me, id);
     }
 

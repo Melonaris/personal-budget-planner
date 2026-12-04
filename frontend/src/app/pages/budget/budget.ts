@@ -5,7 +5,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService, errorCode } from '../../core/api.service';
 import { ChfPipe, PctPipe } from '../../core/chf.pipe';
-import { Calculation, Group, Item, ItemBody, RequiredGross, Scenario, ScenarioDetail } from '../../core/models';
+import { Calculation, Group, GroupView, Item, ItemBody, RequiredGross, Scenario, ScenarioDetail } from '../../core/models';
 import { NameDialog } from '../../ui/name-dialog';
 import { ItemDialog } from './item-dialog';
 import { ScenarioDialog } from './scenario-dialog';
@@ -36,7 +36,12 @@ export class BudgetPage {
   protected readonly calcError = signal<string | null>(null);
   protected readonly actionError = signal<string | null>(null);
 
-  protected readonly itemDialog = signal<{ item: Item | null; groupId: number } | null>(null);
+  protected readonly itemDialog = signal<{ item: Item | null; groupId: number; savings: boolean } | null>(null);
+  /** The two subgroups of the Sparen group: primary is paid first, secondary gets what is left. */
+  protected readonly slots = [
+    { key: 'PRIMARY', label: 'savings.primary' },
+    { key: 'SECONDARY', label: 'savings.secondary' },
+  ] as const;
   protected readonly taxOpen = signal(false);
   protected readonly scenarioOpen = signal(false);
   protected readonly nameAction = signal<NameAction | null>(null);
@@ -147,6 +152,10 @@ export class BudgetPage {
   }
 
   // ---- groups and items ----
+
+  protected slotItems(gv: GroupView, slot: 'PRIMARY' | 'SECONDARY'): Item[] {
+    return gv.items.filter((i) => (i.savingsSlot ?? 'PRIMARY') === slot);
+  }
 
   protected toggleMenu(groupId: number): void {
     this.openMenu.set(this.openMenu() === groupId ? null : groupId);

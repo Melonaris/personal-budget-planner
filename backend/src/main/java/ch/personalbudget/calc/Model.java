@@ -37,12 +37,24 @@ public final class Model {
         PER_WORKDAY
     }
 
+    /** Place of a position in the Sparen group: primary is paid first, secondary gets what is left. */
+    public enum Slot { PRIMARY, SECONDARY }
+
+    /**
+     * slot and free are only used in the Sparen group. free = Freiverfügbar (a saving that can be emptied any time,
+     * not a cost); otherwise Gebunden (locked, e.g. Säule 3a, counted as a cost).
+     */
     public record Item(String name, BigDecimal amount, Interval interval, AmountKind kind, int sharedBy,
-                       boolean active, boolean essential) {
+                       boolean active, boolean essential, Slot slot, boolean free) {
         public Item {
             if (sharedBy < 1) {
                 throw new IllegalArgumentException("sharedBy must be >= 1");
             }
+        }
+
+        public Item(String name, BigDecimal amount, Interval interval, AmountKind kind, int sharedBy,
+                    boolean active, boolean essential) {
+            this(name, amount, interval, kind, sharedBy, active, essential, null, false);
         }
 
         public static Item fixed(String name, String amount, Interval interval, boolean essential) {
@@ -50,15 +62,19 @@ public final class Model {
         }
 
         public Item inactive() {
-            return new Item(name, amount, interval, kind, sharedBy, false, essential);
+            return new Item(name, amount, interval, kind, sharedBy, false, essential, slot, free);
         }
 
         public Item withKind(AmountKind newKind, int newSharedBy) {
-            return new Item(name, amount, interval, newKind, newSharedBy, active, essential);
+            return new Item(name, amount, interval, newKind, newSharedBy, active, essential, slot, free);
         }
     }
 
-    public record Group(String name, boolean active, List<Item> items) {
+    /** savings: the Sparen group. Its free items are savings, its bound items are costs. */
+    public record Group(String name, boolean active, List<Item> items, boolean savings) {
+        public Group(String name, boolean active, List<Item> items) {
+            this(name, active, items, false);
+        }
     }
 
     /** Salary settings of one employer for one year. */

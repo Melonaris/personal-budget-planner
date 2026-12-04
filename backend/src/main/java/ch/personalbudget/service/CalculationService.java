@@ -242,7 +242,8 @@ public class CalculationService {
         TaxTable table = new TaxTable(rows.stream().map(r -> new TaxRow(r.income(), r.tax())).toList());
 
         List<Group> groups = scenarios.groups(s.id()).stream().map(g -> new Group(g.name(), g.active(),
-                scenarios.items(g.id()).stream().map(CalculationService::toItem).toList())).toList();
+                scenarios.items(g.id()).stream().map(CalculationService::toItem).toList(),
+                "SAVINGS".equals(g.kind()))).toList();
         List<CreditService.CreditView> creditViews = credits.views(s.id());
         return new Input(s, y, table, estimatedFrom, withCredits(groups, creditViews, CreditService.CreditView::countsNow), groups,
                 creditViews);
@@ -275,7 +276,8 @@ public class CalculationService {
 
     private static Item toItem(ItemRow i) {
         return new Model.Item(i.name(), i.amount(), new Interval(i.timesPerYear()), AmountKind.valueOf(i.kind()),
-                i.sharedBy(), i.active(), i.essential());
+                i.sharedBy(), i.active(), i.essential(),
+                i.savingsSlot() == null ? null : Model.Slot.valueOf(i.savingsSlot()), i.free());
     }
 
     /** 422 with a machine-readable code that the frontend translates. */

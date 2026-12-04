@@ -122,6 +122,10 @@ public final class BudgetCalculator {
                     if (!item.active()) {
                         continue;
                     }
+                    // Freiverfügbar savings are not a cost: they stay in the surplus
+                    if (group.savings() && item.free()) {
+                        continue;
+                    }
                     BigDecimal monthly = monthlyAmount(item, params);
                     total = total.add(monthly);
                     if (item.essential()) {

@@ -63,6 +63,7 @@ public class DemoSeeder implements ApplicationRunner {
         ScenarioSettings settings = new ScenarioSettings("Monatsbudget", employer, 2026, mels, "LEDIG",
                 "KONFESSIONSLOS", 0, null, null, bd("0.03"), bd(2), bd(5), bd("0.2"), bd(1260), 6, bd(5000));
         long scenario = scenarios.insert(user, true, settings);
+        scenarios.insertGroup(scenario, "Sparen", true, 1000, "SAVINGS");
         var row = scenarios.find(user, scenario).orElseThrow();
 
         var profile = profiles.profile(row);

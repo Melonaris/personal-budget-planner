@@ -86,7 +86,7 @@
               <tr class="sub"><th scope="row">{{ 'savings.pillar3a' | translate }}</th><td>−{{ r.pillar3aMonthly | chf }}</td></tr>
               <tr class="total"><th scope="row">{{ 'savings.toSplit' | translate }}</th><td>{{ r.remainingToSplit | chf }}</td></tr>
               @for (a of allocations(); track a[0]) {
-                <tr><th scope="row">{{ a[0] }}</th><td>{{ a[1] | chf }}</td></tr>
+                <tr class="sub"><th scope="row">{{ a[0] }}</th><td>{{ a[1] | chf }}</td></tr>
               }
             </tbody>
           </table>
@@ -149,26 +149,26 @@
             <h2 class="grow">{{ gv.group.name }}</h2>
             <span class="total num">{{ result()?.groupTotals?.[gv.group.name] | chf }}</span>
           </header>
-          <ul class="items">
-            @for (i of gv.items; track i.id) {
-              <!-- struck through when the group or the item itself is not counted; the item keeps its own flag -->
-              <li [class.off]="!gv.group.active || !i.active">
-                <button type="button" class="count-toggle" [attr.aria-pressed]="!i.active" (click)="toggleItem(i, 'active')"
-                        [attr.title]="(i.active ? 'item.countOn' : 'item.countOff') | translate"
-                        [attr.aria-label]="(i.active ? 'item.countOn' : 'item.countOff') | translate">
-                  @if (gv.group.active && i.active) { <ng-container *ngTemplateOutlet="eyeIcon" /> } @else { <ng-container *ngTemplateOutlet="eyeOffIcon" /> }
-                </button>
-                <button type="button" class="item-main" (click)="itemDialog.set({ item: i, groupId: gv.group.id })">
-                  <span class="name">{{ i.name }}</span>
-                  <span class="meta muted small">{{ intervalKey(i) | translate: { n: i.timesPerYear } }}
-                    · {{ i.amount | chf }}{{ i.sharedBy > 1 ? ' ÷ ' + i.sharedBy : '' }}</span>
-                </button>
-                <span class="num amount">{{ calc()?.itemMonthly?.[i.id] | chf }}</span>
-              </li>
+          @if (gv.group.kind === 'SAVINGS') {
+            @for (slot of slots; track slot.key) {
+              <h3 class="slot-h">{{ slot.label | translate }}</h3>
+              <ul class="items">
+                @for (i of slotItems(gv, slot.key); track i.id) {
+                  <ng-container *ngTemplateOutlet="itemRow; context: { $implicit: i, gv: gv }" />
+                } @empty {
+                  <li class="empty muted small">{{ 'savings.slotEmpty' | translate }}</li>
+                }
+              </ul>
             }
-          </ul>
+          } @else {
+            <ul class="items">
+              @for (i of gv.items; track i.id) {
+                <ng-container *ngTemplateOutlet="itemRow; context: { $implicit: i, gv: gv }" />
+              }
+            </ul>
+          }
           <div class="row group-footer">
-            <button type="button" class="secondary" (click)="itemDialog.set({ item: null, groupId: gv.group.id })">+ {{ 'item.new' | translate }}</button>
+            <button type="button" class="secondary" (click)="itemDialog.set({ item: null, groupId: gv.group.id, savings: gv.group.kind === 'SAVINGS' })">+ {{ 'item.new' | translate }}</button>
             <span class="grow"></span>
             <div class="menu">
               <button type="button" class="icon menu-button" aria-haspopup="menu" [attr.aria-expanded]="openMenu() === gv.group.id"
@@ -188,6 +188,25 @@
   </div>
 }
 
+<!-- one item row; gv is the group it belongs to -->
+<ng-template #itemRow let-i let-gv="gv">
+  <!-- struck through when the group or the item itself is not counted; the item keeps its own flag -->
+  <li [class.off]="!gv.group.active || !i.active">
+    <button type="button" class="count-toggle" [attr.aria-pressed]="!i.active" (click)="toggleItem(i, 'active')"
+            [attr.title]="(i.active ? 'item.countOn' : 'item.countOff') | translate"
+            [attr.aria-label]="(i.active ? 'item.countOn' : 'item.countOff') | translate">
+      @if (gv.group.active && i.active) { <ng-container *ngTemplateOutlet="eyeIcon" /> } @else { <ng-container *ngTemplateOutlet="eyeOffIcon" /> }
+    </button>
+    <button type="button" class="item-main" (click)="itemDialog.set({ item: i, groupId: gv.group.id, savings: gv.group.kind === 'SAVINGS' })">
+      <span class="name">{{ i.name }}</span>
+      <span class="meta muted small">{{ intervalKey(i) | translate: { n: i.timesPerYear } }}
+        · {{ i.amount | chf }}{{ i.sharedBy > 1 ? ' ÷ ' + i.sharedBy : '' }}
+        @if (gv.group.kind === 'SAVINGS') { · {{ (i.free ? 'savings.free' : 'savings.bound') | translate }} }</span>
+    </button>
+    <span class="num amount">{{ calc()?.itemMonthly?.[i.id] | chf }}</span>
+  </li>
+</ng-template>
+
 <!-- eye = counted in the budget, eye with a slash = not counted -->
 <ng-template #eyeIcon>
   <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">
@@ -204,7 +223,7 @@
 </ng-template>
 
 @if (itemDialog(); as d) {
-  <app-item-dialog [item]="d.item" [groupId]="d.groupId" (saved)="refreshAfterChange()" (closed)="itemDialog.set(null)" />
+  <app-item-dialog [item]="d.item" [groupId]="d.groupId" [savings]="d.savings"(saved)="refreshAfterChange()" (closed)="itemDialog.set(null)" />
 }
 @if (taxOpen() && scenario()) {
   <app-tax-dialog [scenario]="scenario()!" (changed)="loadSelected()" (closed)="taxOpen.set(false)" />

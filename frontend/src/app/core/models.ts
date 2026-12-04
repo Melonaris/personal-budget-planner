@@ -36,6 +36,8 @@ export interface Group {
   name: string;
   active: boolean;
   sortOrder: number;
+  /** NORMAL, or SAVINGS for the Sparen group. */
+  kind: 'NORMAL' | 'SAVINGS';
 }
 
 export interface Item {
@@ -51,6 +53,10 @@ export interface Item {
   note: string | null;
   sortOrder: number;
   accountId: number | null;
+  /** Sparen group only. */
+  savingsSlot: 'PRIMARY' | 'SECONDARY' | null;
+  /** Sparen group only: true = Freiverfügbar, false = Gebunden. */
+  free: boolean;
 }
 
 export interface ItemBody {
@@ -63,6 +69,8 @@ export interface ItemBody {
   essential: boolean;
   note: string | null;
   accountId: number | null;
+  savingsSlot?: 'PRIMARY' | 'SECONDARY' | null;
+  free?: boolean;
 }
 
 export interface Target {

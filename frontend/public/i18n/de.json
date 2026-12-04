@@ -147,6 +147,14 @@
     "monthsToGo": "noch ca. {{months}} Monate",
     "changeBalance": "Stand ändern",
     "balance": "Stand Notfallkonto (CHF)",
+    "primary": "Primär (zuerst)",
+    "secondary": "Sekundär (der Rest)",
+    "slot": "Reihenfolge",
+    "slotEmpty": "Noch keine Position",
+    "binding": "Verfügbarkeit",
+    "bound": "Gebunden",
+    "free": "Freiverfügbar",
+    "bindingHelp": "Gebunden (z. B. Säule 3a) zählt als Kosten. Freiverfügbar ist Sparen, das du jederzeit beziehen kannst, und zählt nicht als Kosten.",
     "essentialInfo": "Ziel: {{months}} Monate × notwendige Kosten ({{amount}}) plus Säule 3a."
   },
   "required": {

@@ -39,12 +39,13 @@ public final class Rows {
                                    BigDecimal pillar3aYearly, int emergencyMonths, BigDecimal emergencyBalance) {
     }
 
-    public record GroupRow(long id, long scenarioId, String name, boolean active, int sortOrder) {
+    public record GroupRow(long id, long scenarioId, String name, boolean active, int sortOrder, String kind) {
     }
 
+    /** savingsSlot and free are only set in the Sparen group (PRIMARY / SECONDARY, free = Freiverfügbar). */
     public record ItemRow(long id, long groupId, String name, BigDecimal amount, int timesPerYear, String kind,
                           int sharedBy, boolean active, boolean essential, String note, int sortOrder,
-                          Long accountId) {
+                          Long accountId, String savingsSlot, boolean free) {
     }
 
     public record TargetRow(long id, long scenarioId, String name, BigDecimal share, boolean emergencyFund,

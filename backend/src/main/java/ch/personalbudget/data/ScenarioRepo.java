@@ -110,10 +110,10 @@ public class ScenarioRepo {
             insertTarget(newId, t.name(), t.share(), t.emergencyFund(), t.sortOrder(), t.accountId());
         }
         for (GroupRow g : groups(source.id())) {
-            long gid = insertGroup(newId, g.name(), g.active(), g.sortOrder());
+            long gid = insertGroup(newId, g.name(), g.active(), g.sortOrder(), g.kind());
             for (ItemRow i : items(g.id())) {
                 insertItem(gid, i.name(), i.amount(), i.timesPerYear(), i.kind(), i.sharedBy(), i.active(),
-                        i.essential(), i.note(), i.sortOrder(), i.accountId());
+                        i.essential(), i.note(), i.sortOrder(), i.accountId(), i.savingsSlot(), i.free());
             }
         }
         for (CreditRow c : credits(source.id())) {
@@ -223,8 +223,13 @@ public class ScenarioRepo {
     }
 
     public long insertGroup(long scenarioId, String name, boolean active, int order) {
-        return jdbc.sql("insert into budget_group (scenario_id, name, active, sort_order) values (:s,:n,:a,:o) returning id")
-                .param("s", scenarioId).param("n", name).param("a", active).param("o", order)
+        return insertGroup(scenarioId, name, active, order, "NORMAL");
+    }
+
+    /** kind: NORMAL or SAVINGS (the Sparen group). */
+    public long insertGroup(long scenarioId, String name, boolean active, int order, String kind) {
+        return jdbc.sql("insert into budget_group (scenario_id, name, active, sort_order, kind) values (:s,:n,:a,:o,:k) returning id")
+                .param("s", scenarioId).param("n", name).param("a", active).param("o", order).param("k", kind)
                 .query(Long.class).single();
     }
 
@@ -255,21 +260,31 @@ public class ScenarioRepo {
 
     public long insertItem(long groupId, String name, BigDecimal amount, int timesPerYear, String kind, int sharedBy,
                            boolean active, boolean essential, String note, int order, Long accountId) {
+        return insertItem(groupId, name, amount, timesPerYear, kind, sharedBy, active, essential, note, order,
+                accountId, null, false);
+    }
+
+    public long insertItem(long groupId, String name, BigDecimal amount, int timesPerYear, String kind, int sharedBy,
+                           boolean active, boolean essential, String note, int order, Long accountId,
+                           String savingsSlot, boolean free) {
         return jdbc.sql("""
-                insert into budget_item (group_id, name, amount, times_per_year, kind, shared_by, active, essential, note, sort_order, account_id)
-                values (:g,:n,:a,:t,:k,:sb,:ac,:e,:note,:o,:acct) returning id""")
+                insert into budget_item (group_id, name, amount, times_per_year, kind, shared_by, active, essential, note, sort_order, account_id, savings_slot, free)
+                values (:g,:n,:a,:t,:k,:sb,:ac,:e,:note,:o,:acct,:slot,:free) returning id""")
                 .param("g", groupId).param("n", name).param("a", amount).param("t", timesPerYear).param("k", kind)
                 .param("sb", sharedBy).param("ac", active).param("e", essential).param("note", note)
-                .param("o", order).param("acct", accountId).query(Long.class).single();
+                .param("o", order).param("acct", accountId).param("slot", savingsSlot).param("free", free)
+                .query(Long.class).single();
     }
 
     public boolean updateItem(long id, String name, BigDecimal amount, int timesPerYear, String kind, int sharedBy,
-                              boolean active, boolean essential, String note, int order, Long accountId) {
+                              boolean active, boolean essential, String note, int order, Long accountId,
+                              String savingsSlot, boolean free) {
         return jdbc.sql("""
                 update budget_item set name=:n, amount=:a, times_per_year=:t, kind=:k, shared_by=:sb, active=:ac,
-                  essential=:e, note=:note, sort_order=:o, account_id=:acct where id=:id""")
+                  essential=:e, note=:note, sort_order=:o, account_id=:acct, savings_slot=:slot, free=:free where id=:id""")
                 .param("n", name).param("a", amount).param("t", timesPerYear).param("k", kind).param("sb", sharedBy)
-                .param("ac", active).param("e", essential).param("note", note).param("o", order).param("acct", accountId).param("id", id)
+                .param("ac", active).param("e", essential).param("note", note).param("o", order).param("acct", accountId)
+                .param("slot", savingsSlot).param("free", free).param("id", id)
                 .update() > 0;
     }
 

@@ -48,6 +48,10 @@
 .item-main .meta { display: block; line-height: 1.3; }
 .amount { min-width: 5.5rem; line-height: 1.3; }
 
+/* subgroups of the Sparen group */
+.slot-h { margin: .75rem 0 .25rem; font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.items li.empty { min-height: 40px; padding-left: .25rem; }
+
 /* footer of a group: new item on the left, "⋯" menu on the right */
 .group-footer { margin-top: .25rem; }
 .menu { position: relative; }

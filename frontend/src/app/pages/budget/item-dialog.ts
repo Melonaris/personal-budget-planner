@@ -61,6 +61,26 @@ const TIMES: Record<Exclude<IntervalChoice, 'CUSTOM'>, number> = { MONTHLY: 12, 
           </label>
         }
 
+        @if (savings()) {
+          <div class="form-grid">
+            <label>
+              {{ 'savings.slot' | translate }}
+              <select formControlName="savingsSlot">
+                <option value="PRIMARY">{{ 'savings.primary' | translate }}</option>
+                <option value="SECONDARY">{{ 'savings.secondary' | translate }}</option>
+              </select>
+            </label>
+            <label>
+              {{ 'savings.binding' | translate }}
+              <select formControlName="free">
+                <option [ngValue]="false">{{ 'savings.bound' | translate }}</option>
+                <option [ngValue]="true">{{ 'savings.free' | translate }}</option>
+              </select>
+            </label>
+          </div>
+          <p class="muted small">{{ 'savings.bindingHelp' | translate }}</p>
+        }
+
         <label>
           {{ 'item.account' | translate }}
           <select formControlName="accountId">
@@ -93,6 +113,8 @@ const TIMES: Record<Exclude<IntervalChoice, 'CUSTOM'>, number> = { MONTHLY: 12, 
 export class ItemDialog implements OnInit {
   readonly item = input<Item | null>(null);
   readonly groupId = input.required<number>();
+  /** True for the Sparen group: the item gets a slot (primary/secondary) and Gebunden/Freiverfügbar. */
+  readonly savings = input(false);
   readonly saved = output<void>();
   readonly closed = output<void>();
 
@@ -116,6 +138,8 @@ export class ItemDialog implements OnInit {
     accountId: [null as number | null],
     active: [true],
     essential: [false],
+    savingsSlot: ['PRIMARY' as 'PRIMARY' | 'SECONDARY'],
+    free: [false],
   });
 
   async ngOnInit(): Promise<void> {
@@ -130,6 +154,7 @@ export class ItemDialog implements OnInit {
       this.form.setValue({
         name: i.name, amount: i.amount, kind: i.kind, interval: known ?? 'CUSTOM', times: i.timesPerYear,
         sharedBy: i.sharedBy, note: i.note ?? '', accountId: i.accountId, active: i.active, essential: i.essential,
+        savingsSlot: i.savingsSlot ?? 'PRIMARY', free: i.free,
       });
     }
   }
@@ -156,6 +181,8 @@ export class ItemDialog implements OnInit {
       active: v.active,
       essential: v.essential,
       accountId: v.accountId,
+      savingsSlot: this.savings() ? v.savingsSlot : null,
+      free: this.savings() ? v.free : false,
     };
     await this.run(() => {
       const i = this.item();
