@@ -51,6 +51,21 @@ cd backend
 .\mvnw.cmd test
 ```
 
+## Try the demo (one command)
+
+Needs only a running Docker: no `.env`, Java or Node.
+
+```powershell
+docker compose -f docker-compose.demo.yml up -d --build
+```
+
+Open `http://localhost:8091` and click "Demo (leer)" or "Demo (Testdaten)". It uses invented data in its own volume,
+never the real database, and is reachable only from this computer.
+
+- Stop: `docker compose -f docker-compose.demo.yml down`
+- Stop and reset the demo data: `docker compose -f docker-compose.demo.yml down -v`
+- After a code change, run the `up` command again.
+
 ## Run the full stack (Docker Compose)
 
 Starts the database, the backend and the frontend (nginx) as containers.

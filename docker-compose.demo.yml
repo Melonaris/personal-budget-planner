@@ -1,0 +1,61 @@
+# Demo mode with one command (see README "Try the demo"): database + backend (profile "dev") + frontend, with invented data only.
+#
+#   docker compose -f docker-compose.demo.yml up -d --build     start (or update), then open http://localhost:8091
+#   docker compose -f docker-compose.demo.yml down              stop (demo data stays)
+#   docker compose -f docker-compose.demo.yml down -v           stop and throw the demo data away
+#
+# Needs no .env. It is its own Compose project with its own volume, so it never touches the real database
+# and can run next to the full stack (docker-compose.yml).
+# The demo mode logs in without a password: the port is bound to 127.0.0.1 on purpose. Never change that.
+name: budget-demo
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: budget_demo
+      POSTGRES_USER: budget
+      POSTGRES_PASSWORD: demo-db-only   # invented; the database is not published
+    volumes:
+      - demo-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U budget -d budget_demo"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build: ./backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/budget_demo
+      SPRING_DATASOURCE_USERNAME: budget
+      SPRING_DATASOURCE_PASSWORD: demo-db-only
+      SERVER_ADDRESS: 0.0.0.0   # inside the container only; the backend is not published
+      TZ: Europe/Zurich
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8080'"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 20s
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: [/tmp]
+
+  frontend:
+    build: ./frontend
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8091:8080"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  demo-db-data:
