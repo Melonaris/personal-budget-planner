@@ -32,6 +32,7 @@
     "save": "Speichern",
     "cancel": "Abbrechen",
     "delete": "Löschen",
+    "edit": "Bearbeiten",
     "choose": "– wählen –",
     "loading": "Wird geladen …"
   },
@@ -376,7 +377,6 @@
     "confirmDelete": "Diesen Eintrag löschen?",
     "dialogHelp": "Die Änderung wird mit dem vorherigen Eintrag desselben Arbeitgebers verglichen. Der Lohn im Budget richtet sich nach dem Lohn, der im Jahr des Szenarios gilt.",
     "grossShort": "Brutto / Monat",
-    "deleteEmployer": "Arbeitgeber löschen",
     "confirmDeleteEmployer": "Arbeitgeber «{{name}}» mit Lohnverlauf und Abzügen löschen?",
     "period": "{{from}} bis {{to}}",
     "untilToday": "heute",
@@ -576,17 +576,16 @@
     "endDate": "Austrittsdatum (optional)",
     "baseGross": "Basis-Bruttolohn pro Monat (CHF)",
     "payModel": "Lohnmodell",
-    "payments": "Zahlungen pro Jahr",
     "thirteenth": "13. Monatslohn",
-    "distAll": "Gleichmässig auf alle {{count}} Zahlungen verteilt",
+    "distAll": "Gleichmässig auf alle 12 Monate verteilt",
     "distMonths": "In bestimmten Monaten ausgezahlt",
     "monthsHelp": "In welchen Monaten ist ein Teil des 13. Monatslohns enthalten?",
     "monthsShare": "Jeder gewählte Monat enthält 1/{{count}} eines Monatslohns zusätzlich.",
     "monthsRequired": "Wähle mindestens einen Monat für den 13. Monatslohn.",
     "deductions": "Abzüge",
-    "modelNo": "12 Monatslöhne · {{count}} Zahlungen pro Jahr",
-    "modelAll": "13 Monatslöhne, auf {{count}} Zahlungen verteilt",
-    "modelMonths": "13 Monatslöhne · 13. in {{months}} (je 1/{{n}} Monatslohn) · {{count}} Zahlungen pro Jahr",
+    "modelNo": "12 Monatslöhne",
+    "modelAll": "13 Monatslöhne, auf 12 Monate verteilt",
+    "modelMonths": "13 Monatslöhne · 13. in {{months}} (je 1/{{n}} Monatslohn)",
     "month": {
       "1": "Jan",
       "2": "Feb",
@@ -601,7 +600,7 @@
       "11": "Nov",
       "12": "Dez"
     },
-    "modelOneMonth": "13 Monatslöhne · 13. im Monat {{months}} ausgezahlt · {{count}} Zahlungen pro Jahr"
+    "modelOneMonth": "13 Monatslöhne · 13. im Monat {{months}} ausgezahlt"
   },
   "deduction": {
     "title": "Abzüge",

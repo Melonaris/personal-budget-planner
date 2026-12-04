@@ -66,13 +66,13 @@ function localToday(): string {
                     (click)="menuOpen.set(!menuOpen())">⋯</button>
             @if (menuOpen()) {
               <div class="menu" role="menu">
-                <button type="button" role="menuitem" (click)="menuOpen.set(false); employerDialog.set({ employer: cur })">{{ 'employer.edit' | translate }}</button>
-                <button type="button" role="menuitem" class="delete" (click)="menuOpen.set(false); deleteEmployer(cur)">{{ 'salary.deleteEmployer' | translate }}</button>
+                <button type="button" role="menuitem" (click)="menuOpen.set(false); employerDialog.set({ employer: cur })">{{ 'common.edit' | translate }}</button>
+                <button type="button" role="menuitem" class="delete" (click)="menuOpen.set(false); deleteEmployer(cur)">{{ 'common.delete' | translate }}</button>
               </div>
             }
           </div>
         </div>
-        <div class="row">
+        <div class="row details">
           <div class="grow">
             <p class="muted small">{{ 'salary.period' | translate: { from: dateText(cur.employer.startDate), to: cur.employer.endDate ? dateText(cur.employer.endDate) : ('salary.untilToday' | translate) } }}</p>
             <p class="muted small">{{ modelText(cur) }}</p>
@@ -88,7 +88,7 @@ function localToday(): string {
         <div class="row">
           <h2 id="hist-h" class="grow">{{ 'salary.history' | translate }}</h2>
           <button type="button" class="secondary icon-btn" (click)="dialog.set({ change: null })"
-                  [attr.aria-label]="'salary.new' | translate" [title]="'salary.new' | translate">+</button>
+                  [attr.aria-label]="'salary.new' | translate" [title]="'salary.new' | translate"><svg class="plus" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
           <app-segmented [options]="viewOptions" [label]="'salary.viewLabel' | translate" [(value)]="mode" />
         </div>
 
@@ -152,7 +152,7 @@ function localToday(): string {
           @if (deductionNow(); as d) { <span class="chip">{{ 'deduction.validSince' | translate: { date: dateText(d.validFrom) } }}</span> }
           <span class="grow"></span>
           <button type="button" class="secondary icon-btn" (click)="deductionDialog.set(true)" [disabled]="!deductionNow()"
-                  [attr.aria-label]="'deduction.change' | translate" [title]="'deduction.change' | translate">+</button>
+                  [attr.aria-label]="'deduction.change' | translate" [title]="'deduction.change' | translate"><svg class="plus" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
         </div>
         @if (deductionNow(); as d) {
           <dl class="values">
@@ -202,7 +202,11 @@ function localToday(): string {
     .big { font-size: 1.5rem; font-weight: 700; }
     .head h2 { margin: 0; overflow-wrap: anywhere; }
     .head { flex-wrap: nowrap; }
-    .actions { position: relative; }
+    /* the menu button is taller than the title: it must not push the employment period away from the name */
+    .actions { position: relative; margin: -.5rem 0; }
+    .head + .details { margin-top: -.5rem; }
+    .details p { margin: 0; }
+    .details p + p { margin-top: .25rem; }
     .menu { position: absolute; top: 100%; right: 0; z-index: 5; min-width: 220px; display: flex; flex-direction: column; padding: .3rem; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(20, 30, 45, .15); }
     .menu button { justify-content: flex-start; background: none; border: none; color: var(--text); font-weight: 500; white-space: nowrap; }
     .menu button:hover:not(:disabled) { background: var(--primary-soft); color: var(--primary-dark); }
@@ -217,6 +221,7 @@ function localToday(): string {
     .pos { color: var(--ok); } .neg { color: var(--danger); }
     .pager { justify-content: flex-end; }
     .icon-btn { min-width: var(--tap); padding: 0; font-size: 1.3rem; }
+    .plus { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
     .values { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: .75rem; margin: 0; }
     .values dt { color: var(--muted); font-size: .85rem; }
     .values dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -363,14 +368,14 @@ export class SalaryPage {
     return (v.changeChf ?? 0) < 0 ? 'salary.kindCut' : 'salary.kindRaise';
   }
 
-  /** "13 Monatslöhne · 13. in Jun, Dez (je 1/2 Monatslohn) · 12 Zahlungen pro Jahr" and the other forms. */
+  /** "13 Monatslöhne · 13. in Jun, Dez (je 1/2 Monatslohn)" and the other forms. */
   protected modelText(e: EmployerView): string {
     const x = e.employer;
-    if (!x.hasThirteenthSalary) { return this.translate.instant('employer.modelNo', { count: x.paymentsPerYear }); }
-    if (x.thirteenthMonths.length === 0) { return this.translate.instant('employer.modelAll', { count: x.paymentsPerYear }); }
+    if (!x.hasThirteenthSalary) { return this.translate.instant('employer.modelNo'); }
+    if (x.thirteenthMonths.length === 0) { return this.translate.instant('employer.modelAll'); }
     const months = x.thirteenthMonths.map((m) => this.translate.instant('employer.month.' + m)).join(', ');
-    if (x.thirteenthMonths.length === 1) { return this.translate.instant('employer.modelOneMonth', { months, count: x.paymentsPerYear }); }
-    return this.translate.instant('employer.modelMonths', { months, n: x.thirteenthMonths.length, count: x.paymentsPerYear });
+    if (x.thirteenthMonths.length === 1) { return this.translate.instant('employer.modelOneMonth', { months }); }
+    return this.translate.instant('employer.modelMonths', { months, n: x.thirteenthMonths.length });
   }
 
   protected percent(rate: number): string {

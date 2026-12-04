@@ -131,7 +131,7 @@ export function parseTaxRows(text: string): TaxRow[] {
     .municipality { display: flex; align-items: flex-end; gap: .5rem; }
     /* quiet until hovered, so it does not compete with the form fields */
     button.table-button { flex: none; background: #fff; color: var(--muted); border-color: var(--line); font-weight: 500; }
-    button.table-button:hover:not([aria-disabled='true']) { background: var(--primary-soft); color: var(--primary-dark); border-color: var(--primary); text-decoration: underline; }
+    button.table-button:hover:not([aria-disabled='true']) { background: var(--primary-soft); color: var(--primary-dark); border-color: var(--primary); }
     button.table-button[aria-disabled='true'] { opacity: .5; cursor: not-allowed; }
     button.table-button[aria-disabled='true']:hover { background: #fff; }
   `,
