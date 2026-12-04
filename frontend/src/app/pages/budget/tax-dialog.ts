@@ -1,10 +1,11 @@
-import { Component, OnDestroy, OnInit, inject, input, output, signal } from '@angular/core';
+import { Component, OnInit, inject, input, output, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
-import { ApiService, errorCode } from '../../core/api.service';
-import { Municipality, Scenario, ScenarioBody, TaxRow, TaxStatus } from '../../core/models';
+import { ApiService } from '../../core/api.service';
+import { Municipality, Scenario, ScenarioBody, TaxPreviewBody, TaxRow } from '../../core/models';
 import { MunicipalitySearch } from '../../ui/municipality-search';
+import { TaxTableDialog } from './tax-table-dialog';
 
 export const CIVIL_STATUSES = ['LEDIG', 'VERHEIRATET', 'GESCHIEDEN', 'VERWITWET', 'EINGETRAGENE_PARTNERSCHAFT'];
 export const DENOMINATIONS = ['KONFESSIONSLOS', 'REFORMIERT', 'ROEMISCH_KATHOLISCH', 'CHRISTKATHOLISCH', 'ANDERE'];
@@ -31,24 +32,30 @@ export function parseTaxRows(text: string): TaxRow[] {
 }
 
 /**
- * The tax section of the scenario settings: the tax inputs of ONE scenario (municipality, civil status, children, ...)
- * and its tax table. A scenario with different values needs its own table. The inputs are saved together with the
- * rest of the scenario settings (see `values()`); the table status, retry and import work on the saved scenario.
+ * The tax inputs of ONE scenario (municipality, civil status, children, ...). A scenario with different values needs
+ * its own tax table, shown by the "Steuertabelle" button. The inputs are saved together with the rest of the scenario
+ * settings (see `values()`).
  */
 @Component({
   selector: 'app-tax-section',
-  imports: [ReactiveFormsModule, TranslatePipe, MunicipalitySearch],
+  imports: [ReactiveFormsModule, TranslatePipe, MunicipalitySearch, TaxTableDialog],
   template: `
-      <p class="muted small">{{ 'tax.intro' | translate: { scenario: scenario().name } }}</p>
       <div class="stack" [formGroup]="form">
-        <label>
-          {{ 'tax.municipality' | translate }}
-          <select formControlName="municipalityId">
-            <option [ngValue]="null">{{ 'common.choose' | translate }}</option>
-            @for (m of municipalities(); track m.id) { <option [ngValue]="m.id">{{ m.name }}{{ m.canton ? ' (' + m.canton + ')' : '' }}</option> }
-          </select>
-        </label>
-        <app-municipality-search [year]="scenario().year" (added)="municipalityAdded($event)" />
+        @if (!create()) { <p class="muted small">{{ 'tax.intro' | translate: { scenario: scenario().name } }}</p> }
+        <div class="municipality">
+          <label class="grow">
+            {{ 'tax.municipality' | translate }}
+            <select formControlName="municipalityId">
+              <option [ngValue]="null">{{ 'common.choose' | translate }}</option>
+              @for (m of municipalities(); track m.id) { <option [ngValue]="m.id">{{ m.name }}{{ m.canton ? ' (' + m.canton + ')' : '' }}</option> }
+            </select>
+          </label>
+          <!-- aria-disabled instead of disabled: the tooltip must still appear -->
+          <button type="button" class="table-button" [attr.aria-disabled]="form.controls.municipalityId.value === null"
+                  [attr.title]="(form.controls.municipalityId.value === null ? 'tax.chooseMunicipalityFirst' : 'tax.showTable') | translate"
+                  (click)="openTable()">{{ 'tax.tableTitle' | translate }}</button>
+        </div>
+        <app-municipality-search [year]="year()" (added)="municipalityAdded($event)" />
 
         <div class="form-grid">
           <label>
@@ -81,68 +88,33 @@ export function parseTaxRows(text: string): TaxRow[] {
         <p class="muted small">{{ 'tax.profileHint' | translate }}</p>
       </div>
 
-      <hr />
-      <h3>{{ 'tax.tableTitle' | translate }}</h3>
-      @if (tableRows() === null) {
-        <p class="muted small">{{ 'tax.chooseMunicipalityFirst' | translate }}</p>
-      } @else if (tableRows()!.length === 0) {
-        @if (status(); as st) {
-          @if (st.state === 'ESTIMATE') {
-            <div class="banner warn">{{ 'tax.statusEstimate' | translate: { year: st.estimatedFrom } }}</div>
-          } @else {
-            <div class="banner warn">{{ 'tax.noTable' | translate }}</div>
-          }
-          @if (st.fetched > 0) {
-            <p class="small">{{ 'tax.statusFetching' | translate: { fetched: st.fetched, needed: st.needed } }}</p>
-          }
-          @if (st.error) { <div class="banner error small" role="alert">{{ 'tax.fetchError.' + st.error | translate }}</div> }
-          @if (st.age !== null && st.wealth !== null && st.wealthSource !== null) {
-            <p class="muted small">{{ 'tax.statusInputs' | translate: { age: st.age, wealth: st.wealth, source: ('tax.source.' + st.wealthSource | translate) } }}</p>
-          }
-          <div class="row">
-            <button type="button" class="secondary" (click)="retry()" [disabled]="busy()">{{ 'tax.retry' | translate }}</button>
-          </div>
-          @if (retryMessage()) { <div class="banner ok small" role="status">{{ retryMessage() }}</div> }
-        } @else {
-          <div class="banner warn">{{ 'tax.noTable' | translate }}</div>
-        }
-      } @else {
-        <p class="banner ok">{{ 'tax.tableOk' | translate: { count: tableRows()!.length, from: tableRows()![0].income, to: tableRows()![tableRows()!.length - 1].income } }}</p>
-      }
-      @if (tableRows() !== null) {
-        <details [open]="tableRows()!.length === 0">
-          <summary>{{ 'tax.import' | translate }}</summary>
-          <div class="stack">
-            <p class="muted small">{{ 'tax.importHelp' | translate }}</p>
-            <textarea [value]="importText()" (input)="importText.set($any($event.target).value)"
-                      [attr.aria-label]="'tax.import' | translate" placeholder="40000;2621&#10;42500;2944"></textarea>
-            @if (importMessage()) { <div class="banner" [class.ok]="importOk()" [class.error]="!importOk()" role="status">{{ importMessage() }}</div> }
-            <div class="row">
-              <button type="button" class="secondary" (click)="importTable()" [disabled]="importText().trim() === '' || busy()">{{ 'tax.importButton' | translate }}</button>
-            </div>
-          </div>
-        </details>
+      @if (table(); as t) {
+        <app-tax-table-dialog [scenarioId]="scenario().id" [municipalityName]="t.name" [query]="t.query" [saved]="t.saved"
+                              (changed)="changed.emit()" (closed)="table.set(null)" />
       }
   `,
-  styles: `hr { border: none; border-top: 1px solid var(--line); margin: 1rem 0; } summary { cursor: pointer; font-weight: 600; min-height: 32px; }`,
+  styles: `
+    .municipality { display: flex; align-items: flex-end; gap: .5rem; }
+    /* quiet until hovered, so it does not compete with the form fields */
+    button.table-button { flex: none; background: #fff; color: var(--muted); border-color: var(--line); font-weight: 500; }
+    button.table-button:hover:not([aria-disabled='true']) { background: var(--primary-soft); color: var(--primary-dark); border-color: var(--primary); text-decoration: underline; }
+    button.table-button[aria-disabled='true'] { opacity: .5; cursor: not-allowed; }
+    button.table-button[aria-disabled='true']:hover { background: #fff; }
+  `,
 })
-export class TaxSection implements OnInit, OnDestroy {
+export class TaxSection implements OnInit {
   readonly scenario = input.required<Scenario>();
+  /** The tax year as currently entered in the dialog. */
+  readonly year = input.required<number>();
+  /** A new scenario is being set up: `scenario` is the one it is copied from. */
+  readonly create = input(false);
   readonly changed = output<void>();
 
   private readonly api = inject(ApiService);
-  private readonly translate = inject(TranslateService);
   protected readonly civilStatuses = CIVIL_STATUSES;
   protected readonly denominations = DENOMINATIONS;
   protected readonly municipalities = signal<Municipality[]>([]);
-  protected readonly tableRows = signal<TaxRow[] | null>(null);
-  protected readonly status = signal<TaxStatus | null>(null);
-  protected readonly retryMessage = signal<string | null>(null);
-  private timer: ReturnType<typeof setInterval> | null = null;
-  protected readonly importText = signal('');
-  protected readonly importMessage = signal<string | null>(null);
-  protected readonly importOk = signal(false);
-  protected readonly busy = signal(false);
+  protected readonly table = signal<{ name: string; query: TaxPreviewBody; saved: boolean } | null>(null);
 
   readonly form = inject(FormBuilder).group({
     municipalityId: [null as number | null],
@@ -160,32 +132,20 @@ export class TaxSection implements OnInit, OnDestroy {
       taxChildren: s.taxChildren, taxPartnerIncome: s.taxPartnerIncome, taxWealth: s.taxWealth,
     });
     this.municipalities.set(await firstValueFrom(this.api.municipalities()));
-    await this.loadTable();
-    // while the table is fetched in the background, show the progress
-    this.timer = setInterval(() => void this.loadTable(), 10_000);
   }
 
-  ngOnDestroy(): void {
-    if (this.timer !== null) { clearInterval(this.timer); }
-  }
-
-  protected async retry(): Promise<void> {
-    await firstValueFrom(this.api.retryTaxFetch(this.scenario().id));
-    this.retryMessage.set(this.translate.instant('tax.retryAsked'));
-  }
-
-  private async loadTable(): Promise<void> {
+  protected openTable(): void {
+    const v = this.form.getRawValue();
+    const m = this.municipalities().find((x) => x.id === v.municipalityId);
+    if (!m) { return; }
+    const query: TaxPreviewBody = {
+      municipalityId: m.id, year: this.year(), taxCivilStatus: v.taxCivilStatus ?? 'LEDIG',
+      taxDenomination: v.taxDenomination ?? 'KONFESSIONSLOS', taxChildren: v.taxChildren ?? 0,
+      taxPartnerIncome: v.taxPartnerIncome ?? null, taxWealth: v.taxWealth ?? null,
+    };
     const s = this.scenario();
-    if (s.municipalityId === null) {
-      this.tableRows.set(null);
-      return;
-    }
-    try {
-      this.tableRows.set((await firstValueFrom(this.api.taxTable(s.id))).rows);
-      this.status.set(await firstValueFrom(this.api.taxStatus(s.id)));
-    } catch {
-      this.tableRows.set(null);
-    }
+    const saved = !this.create() && (Object.keys(query) as (keyof TaxPreviewBody)[]).every((k) => query[k] === s[k]);
+    this.table.set({ name: m.name, query, saved });
   }
 
   protected municipalityAdded(m: Municipality): void {
@@ -204,28 +164,5 @@ export class TaxSection implements OnInit, OnDestroy {
       taxPartnerIncome: v.taxPartnerIncome ?? null,
       taxWealth: v.taxWealth ?? null,
     };
-  }
-
-  async importTable(): Promise<void> {
-    const rows = parseTaxRows(this.importText());
-    if (rows.length === 0) {
-      this.importOk.set(false);
-      this.importMessage.set(this.translate.instant('tax.importNothing'));
-      return;
-    }
-    this.busy.set(true);
-    try {
-      const r = await firstValueFrom(this.api.importTaxTable(this.scenario().id, rows));
-      this.importOk.set(true);
-      this.importMessage.set(this.translate.instant('tax.importDone', { count: r.imported }));
-      this.importText.set('');
-      await this.loadTable();
-      this.changed.emit();
-    } catch (e) {
-      this.importOk.set(false);
-      this.importMessage.set(this.translate.instant('error.' + errorCode(e)));
-    } finally {
-      this.busy.set(false);
-    }
   }
 }

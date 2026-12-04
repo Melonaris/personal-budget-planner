@@ -100,7 +100,7 @@ Interest accumulates from each draw onward. A credit produces a budget item (`li
 4. Savings plan: 3a, emergency-fund target with automatic redistribution, user-defined split.
 5. Scenarios: create (copy), save, switch, **side-by-side comparison**.
 6. Credits with draws, deferred repayment and calculated monthly payment, switchable on/off.
-7. Required-gross calculator (the old "MIN Budget" and "Budget Calculator" in one feature, 5.5).
+7. Required-gross calculator (the old "MIN Budget" and "Budget Calculator" in one feature, 5.5). Removed again, see 5.5.
 8. Tax tables: automatic fetching about twice a month from the federal tax calculator (swisstaxcalculator.estv.admin.ch), error banner, manual import fallback. Tax profile (civil status, denomination), default places Mels and Hasle b. B.; when you add a place the app tries to find its id.
 9. Per-account monthly transfer summary.
 10. Charts: cost breakdown by group, savings over time, credit balance curve.
@@ -154,6 +154,8 @@ Notation: `Y` = gross per **year** = `base_gross_monthly × 13` with a 13th sala
 - Pillar 3a counts as essential (confirmed by you, as in the spreadsheet). It is part of the target calculation: `emergency_fund_months × (essential items + 3a monthly)`.
 
 ### 5.5 Required gross for a target (old MIN Budget / Budget Calculator)
+
+**Removed from the app on 2026-12-04:** the card on the budget page and its endpoint no longer exist. The text below describes the old behaviour.
 Inputs: target disposable income `T`, PK, deduction rate `r = AHV + ALV + NBU`, safety margin `m` (3 %), municipality.
 - Note on signs: the spreadsheet stores PK as a **negative** number (`E8 = −276.3`), so its `(goal − PK)` really adds the pension contribution. In the app PK is a positive amount and the formulas read `T + PK`. Result is identical; verified against the spreadsheet's cached values.
 - Start: `G₀ = (T + PK) / (1 − r)`.

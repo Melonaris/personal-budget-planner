@@ -71,7 +71,12 @@ public class BudgetController {
         }
     }
 
-    public record NewScenario(@NotBlank @Size(max = 200) String name, Long copyFromId) {
+    /**
+     * settings (optional) replace the copied ones right away, savingsHidden (optional) shows or hides the Sparen
+     * group. Without them the new scenario is a plain copy.
+     */
+    public record NewScenario(@NotBlank @Size(max = 200) String name, Long copyFromId, @Valid ScenarioBody settings,
+                              Boolean savingsHidden) {
     }
 
     /** hidden: only for the Sparen group; null keeps the stored value. */
@@ -158,7 +163,28 @@ public class BudgetController {
         if (scenarios.nameExists(me.id(), name, -1)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "NAME_EXISTS");
         }
-        return Map.of("id", scenarios.copy(me.id(), source, name));
+        // check everything before copying, so a refused request leaves no half-made scenario behind
+        ScenarioSettings settings = null;
+        if (body.settings() != null) {
+            settings = body.settings().toSettings().withName(name);
+            checkReferences(me, settings);
+        }
+        if (Boolean.TRUE.equals(body.savingsHidden()) && scenarios.groups(source.id()).stream()
+                .anyMatch(g -> "SAVINGS".equals(g.kind()) && !scenarios.items(g.id()).isEmpty())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "SAVINGS_NOT_EMPTY");
+        }
+        long id = scenarios.copy(me.id(), source, name);
+        if (settings != null) {
+            scenarios.update(me.id(), id, settings);
+        }
+        if (body.savingsHidden() != null) {
+            scenarios.groups(id).stream().filter(g -> "SAVINGS".equals(g.kind()))
+                    .forEach(g -> scenarios.setGroupHidden(g.id(), body.savingsHidden()));
+        }
+        if (settings != null) {
+            fetch.requestCheck(me.id(), false);
+        }
+        return Map.of("id", id);
     }
 
     @PutMapping("/scenarios/{id}")
@@ -172,12 +198,7 @@ public class BudgetController {
         if (scenarios.nameExists(me.id(), settings.name(), id)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "NAME_EXISTS");
         }
-        if (settings.employerId() != null && people.findEmployer(me.id(), settings.employerId()).isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "UNKNOWN_EMPLOYER");
-        }
-        if (settings.municipalityId() != null && people.findMunicipality(me.id(), settings.municipalityId()).isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "UNKNOWN_MUNICIPALITY");
-        }
+        checkReferences(me, settings);
         scenarios.update(me.id(), id, settings);
         fetch.requestCheck(me.id(), false);
         return scenario(me, id);
@@ -303,14 +324,16 @@ public class BudgetController {
         return calculation.calculate(me.id(), id);
     }
 
-    @GetMapping("/scenarios/{id}/required-gross")
-    public CalculationService.RequiredGross requiredGross(@AuthenticationPrincipal AppUser me,
-                                                          @PathVariable long id,
-                                                          @RequestParam(required = false) BigDecimal target) {
-        return calculation.requiredGross(me.id(), id, target);
-    }
-
     // ---- helpers: 404 for anything that is not the user's own ----
+
+    private void checkReferences(AppUser me, ScenarioSettings settings) {
+        if (settings.employerId() != null && people.findEmployer(me.id(), settings.employerId()).isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "UNKNOWN_EMPLOYER");
+        }
+        if (settings.municipalityId() != null && people.findMunicipality(me.id(), settings.municipalityId()).isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "UNKNOWN_MUNICIPALITY");
+        }
+    }
 
     private ScenarioRow scenario(AppUser me, long id) {
         return scenarios.find(me.id(), id)

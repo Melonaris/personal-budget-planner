@@ -4,6 +4,9 @@
 .toolbar select { font-weight: 600; }
 .toolbar-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
 .toolbar-actions > button { flex: 1 1 auto; }
+/* rarely used: quieter than the other buttons until hovered */
+.toolbar-actions > button.faded { color: var(--muted); border-color: var(--line); font-weight: 500; }
+.toolbar-actions > button.faded:hover:not(:disabled) { color: var(--primary-dark); border-color: var(--primary); }
 @media (min-width: 900px) {
   .toolbar { grid-template-columns: minmax(0, 1fr) 380px; column-gap: 1rem; }
 }

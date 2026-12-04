@@ -48,6 +48,12 @@ public final class Rows {
                                    BigDecimal taxPartnerIncome, BigDecimal taxWealth, BigDecimal safetyMargin,
                                    BigDecimal homeofficeDays, BigDecimal holidayWeeks, BigDecimal savingsThreshold,
                                    BigDecimal pillar3aYearly, int emergencyMonths, BigDecimal emergencyBalance) {
+
+        public ScenarioSettings withName(String newName) {
+            return new ScenarioSettings(newName, employerId, year, municipalityId, taxCivilStatus, taxDenomination,
+                    taxChildren, taxPartnerIncome, taxWealth, safetyMargin, homeofficeDays, holidayWeeks,
+                    savingsThreshold, pillar3aYearly, emergencyMonths, emergencyBalance);
+        }
     }
 
     /** hidden: only the Sparen group can be hidden, and only while it has no positions. */

@@ -63,6 +63,25 @@ class TaxApiTest {
     }
 
     @Test
+    void theTableOfUnsavedTaxInputsCanBePreviewed() throws Exception {
+        MockHttpSession s = login();
+        long id = baseId(s);
+        String detail = mvc.perform(get("/api/scenarios/" + id).session(s)).andReturn().getResponse()
+                .getContentAsString();
+        Matcher m = Pattern.compile("\"municipalityId\":(\\d+)").matcher(detail);
+        m.find();
+        String body = """
+                {"municipalityId":%s,"year":2026,"taxCivilStatus":"LEDIG","taxDenomination":"KONFESSIONSLOS",
+                 "taxChildren":0}""";
+        mvc.perform(post("/api/scenarios/" + id + "/tax-table/preview").session(s).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(body.formatted(m.group(1))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.rows").isArray());
+        mvc.perform(post("/api/scenarios/" + id + "/tax-table/preview").session(s).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(body.formatted("999999")))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void theTaxEndpointsNeedALogin() throws Exception {
         mvc.perform(get("/api/settings")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/wealth/2026")).andExpect(status().isUnauthorized());

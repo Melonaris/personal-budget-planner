@@ -4,6 +4,7 @@ import ch.personalbudget.data.PeopleRepo;
 import ch.personalbudget.data.Rows.ScenarioRow;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 
 /** Builds the {@link TaxProfile} of a scenario from its settings, the salary settings, birthday and wealth. */
@@ -19,9 +20,16 @@ public class TaxProfileService {
     }
 
     public TaxProfile profile(ScenarioRow s) {
-        var w = wealth.wealth(s.userId(), s.year(), s.taxWealth());
-        return new TaxProfile(s.taxCivilStatus(), s.taxDenomination(), s.taxChildren(), s.taxPartnerIncome(),
-                WealthService.roundForTax(w.amount()), ageAtYearEnd(people.birthday(s.userId()), s.year()));
+        return profile(s.userId(), s.year(), s.taxCivilStatus(), s.taxDenomination(), s.taxChildren(),
+                s.taxPartnerIncome(), s.taxWealth());
+    }
+
+    /** Profile of tax inputs that need not be saved on a scenario (preview of a table). */
+    public TaxProfile profile(long userId, int year, String civilStatus, String denomination, int children,
+                              BigDecimal partnerIncome, BigDecimal manualWealth) {
+        var w = wealth.wealth(userId, year, manualWealth);
+        return new TaxProfile(civilStatus, denomination, children, partnerIncome,
+                WealthService.roundForTax(w.amount()), ageAtYearEnd(people.birthday(userId), year));
     }
 
     /** Age on 31 December of the tax year; null without birthday. */

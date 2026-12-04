@@ -5,7 +5,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService, errorCode } from '../../core/api.service';
 import { ChfPipe, PctPipe } from '../../core/chf.pipe';
-import { Calculation, Group, GroupView, Item, ItemBody, RequiredGross, Scenario, ScenarioDetail } from '../../core/models';
+import { Calculation, Group, GroupView, Item, ItemBody, Scenario, ScenarioDetail } from '../../core/models';
 import { NameDialog } from '../../ui/name-dialog';
 import { ItemDialog } from './item-dialog';
 import { savingsGroupTotal } from '../../core/savings';
@@ -15,7 +15,7 @@ import { ScenarioDialog } from './scenario-dialog';
 import { toBody } from './tax-dialog';
 import { warningParts } from '../../core/warnings';
 
-type NameAction = { kind: 'newScenario' } | { kind: 'newGroup' } | { kind: 'renameGroup'; group: Group };
+type NameAction = { kind: 'newGroup' } | { kind: 'renameGroup'; group: Group };
 
 const SELECTED_KEY = 'budget.selectedScenario';
 
@@ -42,8 +42,8 @@ export class BudgetPage {
   protected readonly itemDialog = signal<{ item: Item | null; groupId: number; savings: boolean } | null>(null);
   /** Groups that are folded to their title and sum (all groups start expanded). */
   protected readonly collapsedGroups = signal<ReadonlySet<number>>(new Set());
-  protected readonly scenarioSection = signal<'work' | 'tax' | 'savings'>('work');
-  protected readonly scenarioOpen = signal(false);
+  /** The scenario dialog: settings of the selected scenario, or a new copy of it. */
+  protected readonly scenarioDialog = signal<{ create: boolean; focusTax: boolean } | null>(null);
   protected readonly savingsOpen = signal(false);
   /** name of the Sparen position whose detail view is open */
   protected readonly detailName = signal<string | null>(null);
@@ -57,10 +57,6 @@ export class BudgetPage {
   protected readonly nameError = signal<string | null>(null);
   /** Id of the group whose "⋯" menu is open (at most one). */
   protected readonly openMenu = signal<number | null>(null);
-
-  protected readonly requiredTarget = signal<number | null>(null);
-  protected readonly required = signal<RequiredGross | null>(null);
-  protected readonly requiredError = signal<string | null>(null);
 
   protected readonly scenario = computed(() => this.detail()?.scenario ?? null);
   protected readonly result = computed(() => this.calc()?.result ?? null);
@@ -112,13 +108,12 @@ export class BudgetPage {
     this.detail.set(detail);
     this.calc.set(calc.ok);
     this.calcError.set(calc.error);
-    this.required.set(null);
     this.scenarios.update((list) => list.map((s) => (s.id === detail.scenario.id ? detail.scenario : s)));
   }
 
   protected async refreshAfterChange(): Promise<void> {
     this.itemDialog.set(null);
-    this.scenarioOpen.set(false);
+    this.scenarioDialog.set(null);
     await this.loadAll();
   }
 
@@ -136,11 +131,7 @@ export class BudgetPage {
     if (!action) { return; }
     this.nameError.set(null);
     try {
-      if (action.kind === 'newScenario') {
-        const created = await firstValueFrom(this.api.createScenario(name, this.selectedId()));
-        this.nameAction.set(null);
-        await this.loadAll(created.id);
-      } else if (action.kind === 'newGroup') {
+      if (action.kind === 'newGroup') {
         await firstValueFrom(this.api.addGroup(this.selectedId()!, name));
         this.nameAction.set(null);
         await this.loadSelected();
@@ -152,6 +143,11 @@ export class BudgetPage {
     } catch (e) {
       this.nameError.set(this.translate.instant('error.' + errorCode(e)));
     }
+  }
+
+  protected async onScenarioCreated(id: number): Promise<void> {
+    this.scenarioDialog.set(null);
+    await this.loadAll(id);
   }
 
   protected async deleteScenario(): Promise<void> {
@@ -229,36 +225,20 @@ export class BudgetPage {
   }
 
   protected openScenario(): void {
-    this.scenarioSection.set('work');
-    this.scenarioOpen.set(true);
+    this.scenarioDialog.set({ create: false, focusTax: false });
   }
 
-  /** The scenario settings with the tax section open. */
+  protected newScenario(): void {
+    this.scenarioDialog.set({ create: true, focusTax: false });
+  }
+
+  /** The scenario settings, scrolled to the tax inputs. */
   protected openTax(): void {
-    this.scenarioSection.set('tax');
-    this.scenarioOpen.set(true);
+    this.scenarioDialog.set({ create: false, focusTax: true });
   }
 
   protected openDetail(name: string): void {
     this.detailName.set(name);
-  }
-
-  // ---- required gross ----
-
-  protected async computeRequired(): Promise<void> {
-    const id = this.selectedId();
-    if (id === null) { return; }
-    this.requiredError.set(null);
-    try {
-      this.required.set(await firstValueFrom(this.api.requiredGross(id, this.requiredTarget())));
-    } catch (e) {
-      this.required.set(null);
-      this.requiredError.set(errorCode(e));
-    }
-  }
-
-  protected setRequiredTarget(value: string): void {
-    this.requiredTarget.set(value.trim() === '' ? null : Number(value));
   }
 
   /** Runs a change and shows a readable message if the server refuses it. */
@@ -280,11 +260,7 @@ export class BudgetPage {
 
   protected nameDialogTitle(): string {
     const a = this.nameAction();
-    return a?.kind === 'newScenario' ? 'scenario.new' : a?.kind === 'renameGroup' ? 'group.rename' : 'group.new';
-  }
-
-  protected nameDialogLabel(): string {
-    return this.nameAction()?.kind === 'newScenario' ? 'scenario.name' : 'group.name';
+    return a?.kind === 'renameGroup' ? 'group.rename' : 'group.new';
   }
 
   protected nameDialogInitial(): string {

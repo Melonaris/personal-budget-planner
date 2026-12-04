@@ -31,7 +31,7 @@ Never committed (see `.gitignore`): `.env`, the original spreadsheet, logs and b
 | Calculation engine (`backend/src/main/java/ch/personalbudget/calc`) | Done, 26 unit tests |
 | Database schema (Flyway `V1__init.sql`) and data access | Done |
 | Login (session cookie, CSRF, bcrypt hashes), demo user | Done |
-| REST API: scenarios (copy/save), groups, items, savings targets, employers + yearly settings, municipalities, tax table import, calculation, required gross | Done, 14 integration tests against a real PostgreSQL |
+| REST API: scenarios (copy/save), groups, items, savings targets, employers + yearly settings, municipalities, tax table import, calculation | Done, 14 integration tests against a real PostgreSQL |
 | Credits (draws, deferred repayment, on/off) and bank accounts (assign items, credits, savings targets; monthly transfer summary): database, API, UI | Done, 14 more backend tests |
 | Salary-change view (log with change in CHF and %, step chart, what-if calculation): database, API, UI | Done, 14 more backend tests, 4 more frontend tests |
 | Charts page "Diagramme" (cost breakdown, savings over time with booked history + projection, credit balance curve) and the savings ledger: database, API, UI | Done, 20 more backend tests, 6 more frontend tests |
@@ -145,7 +145,6 @@ header: read the `XSRF-TOKEN` cookie and send its value as `X-XSRF-TOKEN`.
 | `POST /api/scenarios/{id}/groups`, `PUT/DELETE /api/groups/{id}` | Budget groups (can be switched off) |
 | `POST /api/groups/{id}/items`, `PUT/DELETE /api/items/{id}` | Budget items |
 | `GET /api/scenarios/{id}/calculation` | Monthly budget result and warning codes |
-| `GET /api/scenarios/{id}/required-gross?target=` | Gross salary needed for a target (default: costs = 80 %) |
 | `GET/POST /api/employers`, `PUT /api/employers/{id}/years/{year}` | Employers and yearly salary, rates, PK |
 | `GET/POST /api/accounts`, `PUT/DELETE /api/accounts/{id}` | Bank accounts. Deleting one only clears the links. |
 | `GET/POST /api/scenarios/{id}/credits`, `PUT/DELETE /api/credits/{id}` | Credits of a scenario with their draws (the monthly payment is calculated) |

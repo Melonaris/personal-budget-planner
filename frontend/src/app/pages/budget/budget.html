@@ -11,7 +11,7 @@
       </select>
     </label>
     <div class="toolbar-actions">
-      <button type="button" class="secondary" (click)="nameAction.set({ kind: 'newScenario' })">{{ 'scenario.new' | translate }}</button>
+      <button type="button" class="secondary faded" (click)="newScenario()">{{ 'scenario.new' | translate }}</button>
       <button type="button" class="secondary" (click)="openScenario()">{{ 'scenario.settings' | translate }}</button>
       @if (!scenario()!.isBase) {
         <button type="button" class="danger" (click)="deleteScenario()">{{ 'common.delete' | translate }}</button>
@@ -97,28 +97,6 @@
         }
       }
 
-      <section class="card stack">
-        <h2>{{ 'required.title' | translate }}</h2>
-        <p class="muted small">{{ 'required.help' | translate }}</p>
-        <label>
-          {{ 'required.target' | translate }}
-          <input type="number" inputmode="decimal" min="0" step="50" [value]="requiredTarget() ?? ''"
-                 (input)="setRequiredTarget($any($event.target).value)" [placeholder]="'required.placeholder' | translate" />
-        </label>
-        <button type="button" class="secondary" (click)="computeRequired()">{{ 'required.compute' | translate }}</button>
-        @if (requiredError()) { <div class="banner warn">{{ 'error.' + requiredError() | translate }}</div> }
-        @if (required(); as q) {
-          <table class="kv" aria-live="polite">
-            <tbody>
-              <tr><th scope="row">{{ 'required.wanted' | translate }}</th><td>{{ q.targetDisposable | chf }}</td></tr>
-              <tr class="total"><th scope="row">{{ 'required.grossMonthly' | translate }}</th><td>{{ q.result.grossMonthly | chf }}</td></tr>
-              <tr><th scope="row">{{ 'required.grossYearly' | translate }}</th><td>{{ q.result.grossYearly | chf }}</td></tr>
-              <tr><th scope="row">{{ 'required.tax' | translate }}</th><td>{{ q.result.taxYearly | chf }}</td></tr>
-            </tbody>
-          </table>
-          @if (!q.result.settled) { <p class="banner warn small">{{ 'required.notSettled' | translate }}</p> }
-        }
-      </section>
     </aside>
 
     <!-- groups and items -->
@@ -246,9 +224,10 @@
 @if (itemDialog(); as d) {
   <app-item-dialog [item]="d.item" [groupId]="d.groupId" [savings]="d.savings"(saved)="refreshAfterChange()" (closed)="itemDialog.set(null)" />
 }
-@if (scenarioOpen() && scenario()) {
-  <app-scenario-dialog [scenario]="scenario()!" [savingsGroup]="savingsGroup()" [openSection]="scenarioSection()"
-                       (changed)="loadSelected()" (saved)="refreshAfterChange()" (closed)="scenarioOpen.set(false)" />
+@if (scenarioDialog(); as d) {
+  <app-scenario-dialog [scenario]="scenario()!" [savingsGroup]="savingsGroup()" [create]="d.create" [focusTax]="d.focusTax"
+                       (created)="onScenarioCreated($event)" (changed)="loadSelected()" (saved)="refreshAfterChange()"
+                       (closed)="scenarioDialog.set(null)" />
 }
 @if (detailTarget(); as dt) {
   <app-position-detail [target]="dt" [scenario]="scenario()!" [calc]="calc()!"
@@ -260,7 +239,7 @@
                       (saved)="removeName.set(null); savingsOpen.set(false); refreshAfterChange()" (closed)="savingsOpen.set(false); removeName.set(null)" />
 }
 @if (nameAction()) {
-  <app-name-dialog [title]="nameDialogTitle() | translate" [label]="nameDialogLabel() | translate"
+  <app-name-dialog [title]="nameDialogTitle() | translate" [label]="'group.name' | translate"
                    [initial]="nameDialogInitial()" [error]="nameError()"
                    (submitted)="submitName($event)" (cancelled)="nameAction.set(null); nameError.set(null)" />
 }

@@ -193,16 +193,34 @@ class ApiIntegrationTest {
                 .andExpect(jsonPath("$.warnings").isEmpty());
     }
 
-    @Test
-    void requiredGrossEndpointUsesCostsAsTargetByDefault() throws Exception {
-        MockHttpSession s = demo();
-        long id = baseScenarioId(s);
-        mvc.perform(get("/api/scenarios/" + id + "/required-gross").session(s)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.targetDisposable").value(near(3097.9167, 0.001)))
-                .andExpect(jsonPath("$.result.grossMonthly").isNumber());
-    }
-
     // ---- scenarios ----
+
+    @Test
+    void aNewScenarioCanBeCreatedWithItsOwnSettings() throws Exception {
+        MockHttpSession s = demo();
+        String settings = """
+                {"name":"ignored","year":2027,"taxCivilStatus":"VERHEIRATET","taxDenomination":"KONFESSIONSLOS",
+                 "taxChildren":2,"safetyMargin":0.05,"homeofficeDays":3,"holidayWeeks":6,"savingsThreshold":0.1,
+                 "pillar3aYearly":0,"emergencyMonths":3,"emergencyBalance":0%s}""";
+        String body = "{\"name\":\"Neu mit Werten\",\"settings\":" + settings.formatted("") + "}";
+        String created = mvc.perform(post("/api/scenarios").session(s).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        Matcher m = Pattern.compile("\"id\":(\\d+)").matcher(created);
+        m.find();
+        mvc.perform(get("/api/scenarios/" + m.group(1)).session(s))
+                .andExpect(jsonPath("$.scenario.name").value("Neu mit Werten"))
+                .andExpect(jsonPath("$.scenario.year").value(2027))
+                .andExpect(jsonPath("$.scenario.taxChildren").value(2))
+                .andExpect(jsonPath("$.groups.length()").value(4));
+
+        // a refused request leaves no scenario behind
+        String unknown = "{\"name\":\"Kaputt\",\"settings\":" + settings.formatted(",\"employerId\":999999") + "}";
+        mvc.perform(post("/api/scenarios").session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(unknown)).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/scenarios").session(s))
+                .andExpect(jsonPath("$[?(@.name == 'Kaputt')]").isEmpty());
+    }
 
     @Test
     void copiedScenarioChangesIndependentlyFromTheBase() throws Exception {

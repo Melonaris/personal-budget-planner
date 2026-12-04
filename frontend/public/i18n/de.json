@@ -62,10 +62,7 @@
     "sum": "Summe",
     "none": "Es ist noch kein Szenario vorhanden.",
     "confirmDelete": "Szenario «{{name}}» wirklich löschen?",
-    "balanceFromLedger": "Wird im Sparverlauf (Seite «Diagramme») geführt und kann dort geändert werden.",
-    "sectionWork": "Arbeit",
-    "sectionTax": "Steuern",
-    "sectionSavings": "Sparen"
+    "balanceFromLedger": "Wird im Sparverlauf (Seite «Diagramme») geführt und kann dort geändert werden."
   },
   "group": {
     "title": "Budgetgruppen",
@@ -169,18 +166,6 @@
     "bindingHelp": "Gebunden (z. B. Säule 3a) zählt als Kosten. Freiverfügbar ist Sparen, das du jederzeit beziehen kannst, und zählt nicht als Kosten.",
     "essentialInfo": "Ziel: {{months}} Monate × notwendige Kosten ({{amount}}) plus Säule 3a."
   },
-  "required": {
-    "title": "Benötigter Bruttolohn",
-    "help": "Wie hoch muss der Bruttolohn sein, damit nach Abzügen und Steuern (inkl. Sicherheitsmarge) der Zielbetrag bleibt?",
-    "target": "Gewünschtes Netto nach Steuern pro Monat (CHF)",
-    "placeholder": "leer = Kosten ergeben 80 %",
-    "compute": "Berechnen",
-    "wanted": "Ziel",
-    "grossMonthly": "Brutto pro Monat",
-    "grossYearly": "Brutto pro Jahr",
-    "tax": "Steuern pro Jahr",
-    "notSettled": "Die Berechnung hat sich nach 10 Runden nicht ganz eingependelt. Das Ergebnis ist eine Näherung."
-  },
   "tax": {
     "open": "Steuerangaben bearbeiten",
     "title": "Steuerangaben",
@@ -192,10 +177,15 @@
     "denomination": "Konfession",
     "children": "Kinder",
     "partnerIncome": "Einkommen Partner/in (CHF pro Jahr)",
-    "wealth": "Vermögen (CHF), nur falls kein Sparbuch vorhanden",
+    "wealth": "Vermögen (CHF)",
     "profileHint": "Für jede Kombination aus Gemeinde, Jahr und diesen Angaben (dazu Geburtstag und Vermögen) wird eine eigene Steuertabelle benötigt.",
     "tableTitle": "Steuertabelle",
-    "chooseMunicipalityFirst": "Bitte zuerst eine Gemeinde wählen und speichern.",
+    "chooseMunicipalityFirst": "Steuergemeinde muss zuerst ausgewählt werden.",
+    "showTable": "Steuertabelle anzeigen",
+    "tableFor": "Steuertabelle {{name}}",
+    "income": "Netto-Einkommen pro Jahr",
+    "amount": "Steuer pro Jahr",
+    "savedOnly": "Abruf und Import sind erst möglich, wenn diese Angaben gespeichert sind.",
     "noTable": "Für diese Angaben gibt es noch keine Steuertabelle und keine Schätzung.",
     "tableOk": "Steuertabelle vorhanden: {{count}} Stufen von {{from}} bis {{to}}.",
     "import": "Steuertabelle von Hand importieren",
@@ -238,7 +228,7 @@
   "settings": {
     "municipalities": "Steuergemeinden",
     "canton": "Kanton",
-    "municipalitiesHelp": "Die Steuertabelle wählst du pro Szenario unter «Steuern».",
+    "municipalitiesHelp": "Die Steuergemeinde wählst du pro Szenario in den Szenario-Einstellungen.",
     "personal": "Persönliche Angaben",
     "birthday": "Geburtstag",
     "birthdayHelp": "Für die Steuerberechnung wird das Alter am 31. Dezember des Steuerjahres verwendet.",

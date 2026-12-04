@@ -2,8 +2,8 @@ import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http'
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
-  Account, AccountBody, AccountTransfer, Calculation, CreditBody, CreditCurve, CreditView, Horizon, LedgerEntry, LedgerEntryBody, LedgerView, SavingsChart, SalaryChange, SalaryChangeBody, SalaryChangeView, Employer, EmployerView, Group, Item, ItemBody, Me, Municipality, RequiredGross, Scenario,
-  ScenarioBody, ScenarioDetail, Target, TargetBody, TaxRow, TaxStatus, PersonalSettings, Task, TaskOverview, EstvLocation, WealthView, DeductionBody, EmployerBody,
+  Account, AccountBody, AccountTransfer, Calculation, CreditBody, CreditCurve, CreditView, Horizon, LedgerEntry, LedgerEntryBody, LedgerView, SavingsChart, SalaryChange, SalaryChangeBody, SalaryChangeView, Employer, EmployerView, Group, Item, ItemBody, Me, Municipality, Scenario,
+  ScenarioBody, ScenarioDetail, Target, TargetBody, TaxRow, TaxStatus, TaxPreview, TaxPreviewBody, PersonalSettings, Task, TaskOverview, EstvLocation, WealthView, DeductionBody, EmployerBody,
 } from './models';
 
 /** One place for every backend call. */
@@ -27,8 +27,8 @@ export class ApiService {
   // scenarios
   scenarios(): Observable<Scenario[]> { return this.http.get<Scenario[]>('/api/scenarios'); }
   scenario(id: number): Observable<ScenarioDetail> { return this.http.get<ScenarioDetail>(`/api/scenarios/${id}`); }
-  createScenario(name: string, copyFromId: number | null): Observable<{ id: number }> {
-    return this.http.post<{ id: number }>('/api/scenarios', { name, copyFromId });
+  createScenario(name: string, copyFromId: number, settings: ScenarioBody, savingsHidden: boolean | null): Observable<{ id: number }> {
+    return this.http.post<{ id: number }>('/api/scenarios', { name, copyFromId, settings, savingsHidden });
   }
   updateScenario(id: number, body: ScenarioBody): Observable<Scenario> {
     return this.http.put<Scenario>(`/api/scenarios/${id}`, body);
@@ -38,11 +38,6 @@ export class ApiService {
     return this.http.put<Target[]>(`/api/scenarios/${id}/savings-targets`, targets);
   }
   calculation(id: number): Observable<Calculation> { return this.http.get<Calculation>(`/api/scenarios/${id}/calculation`); }
-  requiredGross(id: number, target: number | null): Observable<RequiredGross> {
-    let params = new HttpParams();
-    if (target !== null) { params = params.set('target', target); }
-    return this.http.get<RequiredGross>(`/api/scenarios/${id}/required-gross`, { params });
-  }
 
   // groups and items
   addGroup(scenarioId: number, name: string): Observable<Group> {
@@ -132,6 +127,9 @@ export class ApiService {
   }
   taxStatus(scenarioId: number): Observable<TaxStatus> {
     return this.http.get<TaxStatus>(`/api/scenarios/${scenarioId}/tax-status`);
+  }
+  previewTaxTable(scenarioId: number, body: TaxPreviewBody): Observable<TaxPreview> {
+    return this.http.post<TaxPreview>(`/api/scenarios/${scenarioId}/tax-table/preview`, body);
   }
   retryTaxFetch(scenarioId: number): Observable<void> {
     return this.http.post<void>(`/api/scenarios/${scenarioId}/tax-status/retry`, {});

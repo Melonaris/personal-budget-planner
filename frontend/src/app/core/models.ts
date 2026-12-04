@@ -155,11 +155,6 @@ export interface Calculation {
   emergencyFromLedger: boolean;
 }
 
-export interface RequiredGross {
-  targetDisposable: number;
-  result: { grossMonthly: number; grossYearly: number; taxYearly: number; settled: boolean };
-}
-
 /** thirteenthMonths is empty when the 13th salary is spread over all payments, else the months (1 to 12) it is paid in. */
 export interface Employer {
   id: number;
@@ -260,6 +255,23 @@ export interface WealthView {
   exact: number;
   rounded: number;
   source: 'LEDGER' | 'MANUAL';
+}
+
+/** Tax inputs that need not be saved yet. */
+export interface TaxPreviewBody {
+  municipalityId: number;
+  year: number;
+  taxCivilStatus: string;
+  taxDenomination: string;
+  taxChildren: number;
+  taxPartnerIncome: number | null;
+  taxWealth: number | null;
+}
+
+/** estimatedFrom: year of the table standing in for a missing one. */
+export interface TaxPreview {
+  rows: TaxRow[];
+  estimatedFrom: number | null;
 }
 
 export interface TaxRow {

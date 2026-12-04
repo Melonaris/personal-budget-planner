@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, input, output, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, OnInit, afterNextRender, inject, input, output, signal, viewChild } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
@@ -7,71 +7,67 @@ import { EmployerView, GroupView, Scenario, ScenarioBody } from '../../core/mode
 import { Modal } from '../../ui/modal';
 import { TaxSection, toBody } from './tax-dialog';
 
-/** Settings of one scenario in collapsible sections: work, taxes and showing the Sparen group (the savings details live in the Sparen section). */
+/**
+ * Settings of one scenario: work, taxes and showing the Sparen group (the savings details live in the Sparen section).
+ * With `create` the same form sets up a new scenario, prefilled from `scenario`, which is copied.
+ */
 @Component({
   selector: 'app-scenario-dialog',
   imports: [Modal, ReactiveFormsModule, TranslatePipe, TaxSection],
   template: `
-    <app-modal [title]="'scenario.settings' | translate" (closed)="closed.emit()">
+    <app-modal [title]="(create() ? 'scenario.new' : 'scenario.settings') | translate" (closed)="closed.emit()">
       <div class="stack" [formGroup]="form">
         <label>
           {{ 'scenario.name' | translate }}
           <input formControlName="name" maxlength="200" />
         </label>
 
-        <details class="section" [open]="openSection() === 'work'">
-          <summary>{{ 'scenario.sectionWork' | translate }}</summary>
-          <div class="stack">
-            <div class="form-grid">
-              <label>
-                {{ 'scenario.employer' | translate }}
-                <select formControlName="employerId">
-                  <option [ngValue]="null">{{ 'common.choose' | translate }}</option>
-                  @for (e of employers(); track e.employer.id) { <option [ngValue]="e.employer.id">{{ e.employer.name }}</option> }
-                </select>
-              </label>
-              <label>
-                {{ 'scenario.year' | translate }}
-                <input type="number" min="2000" max="2200" formControlName="year" />
-              </label>
-            </div>
-            <div class="form-grid">
-              <label>
-                {{ 'scenario.homeoffice' | translate }}
-                <input type="number" min="0" max="5" step="0.5" formControlName="homeofficeDays" />
-              </label>
-              <label>
-                {{ 'scenario.holidays' | translate }}
-                <input type="number" min="0" max="52" step="0.5" formControlName="holidayWeeks" />
-              </label>
-            </div>
-            <div class="form-grid">
-              <label>
-                {{ 'scenario.threshold' | translate }}
-                <input type="number" min="0" max="100" step="1" formControlName="thresholdPercent" />
-              </label>
-              <label>
-                {{ 'scenario.margin' | translate }}
-                <input type="number" min="0" max="100" step="0.5" formControlName="marginPercent" />
-              </label>
-            </div>
-          </div>
-        </details>
+        <hr />
+        <div class="form-grid">
+          <label>
+            {{ 'scenario.employer' | translate }}
+            <select formControlName="employerId">
+              <option [ngValue]="null">{{ 'common.choose' | translate }}</option>
+              @for (e of employers(); track e.employer.id) { <option [ngValue]="e.employer.id">{{ e.employer.name }}</option> }
+            </select>
+          </label>
+          <label>
+            {{ 'scenario.year' | translate }}
+            <input type="number" min="2000" max="2200" formControlName="year" />
+          </label>
+        </div>
+        <div class="form-grid">
+          <label>
+            {{ 'scenario.homeoffice' | translate }}
+            <input type="number" min="0" max="5" step="0.5" formControlName="homeofficeDays" />
+          </label>
+          <label>
+            {{ 'scenario.holidays' | translate }}
+            <input type="number" min="0" max="52" step="0.5" formControlName="holidayWeeks" />
+          </label>
+        </div>
+        <div class="form-grid">
+          <label>
+            {{ 'scenario.threshold' | translate }}
+            <input type="number" min="0" max="100" step="1" formControlName="thresholdPercent" />
+          </label>
+          <label>
+            {{ 'scenario.margin' | translate }}
+            <input type="number" min="0" max="100" step="0.5" formControlName="marginPercent" />
+          </label>
+        </div>
 
-        <details class="section" [open]="openSection() === 'tax'">
-          <summary>{{ 'scenario.sectionTax' | translate }}</summary>
-          <app-tax-section [scenario]="scenario()" (changed)="changed.emit()" />
-        </details>
+        <hr #taxStart />
+        <app-tax-section [scenario]="scenario()" [create]="create()" [year]="form.controls.year.value ?? scenario().year"
+                         (changed)="changed.emit()" />
 
         @if (savingsGroup(); as sg) {
-          <details class="section" [open]="openSection() === 'savings'">
-            <summary>{{ 'scenario.sectionSavings' | translate }}</summary>
-            <label class="switch">
-              <input type="checkbox" [checked]="showSavings()" [disabled]="showSavings() && sg.items.length > 0"
-                     (change)="showSavings.set($any($event.target).checked)" />{{ 'scenario.showSavings' | translate }}
-            </label>
-            <p class="muted small">{{ (sg.items.length > 0 ? 'scenario.showSavingsLocked' : 'scenario.showSavingsHelp') | translate }}</p>
-          </details>
+          <hr />
+          <label class="switch">
+            <input type="checkbox" [checked]="showSavings()" [disabled]="showSavings() && sg.items.length > 0"
+                   (change)="showSavings.set($any($event.target).checked)" />{{ 'scenario.showSavings' | translate }}
+          </label>
+          <p class="muted small">{{ (sg.items.length > 0 ? 'scenario.showSavingsLocked' : 'scenario.showSavingsHelp') | translate }}</p>
         }
 
         @if (error()) { <div class="banner error" role="alert">{{ error() }}</div> }
@@ -81,22 +77,23 @@ import { TaxSection, toBody } from './tax-dialog';
       </div>
     </app-modal>
   `,
-  styles: `
-    .section { border-top: 1px solid var(--line); padding-top: .6rem; }
-    .section > summary { cursor: pointer; font-weight: 600; min-height: 32px; display: flex; align-items: center; }
-    .section[open] > summary { margin-bottom: .5rem; }
-  `,
+  styles: `hr { width: 100%; border: none; border-top: 1px solid var(--line); margin: 0; }`,
 })
 export class ScenarioDialog implements OnInit {
   readonly scenario = input.required<Scenario>();
   /** The Sparen group: it can be hidden here while it has no positions. */
   readonly savingsGroup = input<GroupView | null>(null);
-  /** Section that starts open. */
-  readonly openSection = input<'work' | 'tax' | 'savings'>('work');
+  /** Set up a new scenario as a copy of `scenario` instead of changing it. */
+  readonly create = input(false);
+  /** Scroll to the tax inputs when the dialog opens. */
+  readonly focusTax = input(false);
+  /** Id of the newly created scenario. */
+  readonly created = output<number>();
   readonly saved = output<void>();
   /** The tax table changed (import): the page reloads while the dialog stays open. */
   readonly changed = output<void>();
   private readonly tax = viewChild(TaxSection);
+  private readonly taxStart = viewChild.required<ElementRef<HTMLElement>>('taxStart');
   readonly closed = output<void>();
 
   private readonly api = inject(ApiService);
@@ -116,15 +113,22 @@ export class ScenarioDialog implements OnInit {
     marginPercent: [3, [Validators.required, Validators.min(0), Validators.max(100)]],
   });
 
+  constructor() {
+    // after the modal has opened (it does so in its own afterNextRender)
+    afterNextRender(() => setTimeout(() => {
+      if (this.focusTax()) { this.taxStart().nativeElement.scrollIntoView({ block: 'start' }); }
+    }));
+  }
+
   async ngOnInit(): Promise<void> {
     const s = this.scenario();
     this.showSavings.set(!(this.savingsGroup()?.group.hidden ?? false));
     this.form.patchValue({
-      name: s.name, employerId: s.employerId, year: s.year, homeofficeDays: s.homeofficeDays,
+      name: this.create() ? '' : s.name, employerId: s.employerId, year: s.year, homeofficeDays: s.homeofficeDays,
       holidayWeeks: s.holidayWeeks, thresholdPercent: round2(s.savingsThreshold * 100),
       marginPercent: round2(s.safetyMargin * 100),
     });
-    if (s.isBase) {
+    if (s.isBase && !this.create()) {
       this.form.controls.name.disable(); // the base scenario "Monatsbudget" keeps its name
     }
     this.employers.set(await firstValueFrom(this.api.employers()));
@@ -136,7 +140,7 @@ export class ScenarioDialog implements OnInit {
     const body: ScenarioBody = {
       ...toBody(s),
       ...(this.tax()?.values() ?? {}),
-      name: s.isBase ? s.name : (v.name ?? s.name).trim(),
+      name: s.isBase && !this.create() ? s.name : (v.name ?? '').trim(),
       employerId: v.employerId ?? null,
       year: v.year ?? s.year,
       homeofficeDays: v.homeofficeDays ?? 0,
@@ -147,6 +151,12 @@ export class ScenarioDialog implements OnInit {
     this.busy.set(true);
     this.error.set(null);
     try {
+      if (this.create()) {
+        const hidden = this.savingsGroup() ? !this.showSavings() : null;
+        const { id } = await firstValueFrom(this.api.createScenario(body.name, s.id, body, hidden));
+        this.created.emit(id);
+        return;
+      }
       await firstValueFrom(this.api.updateScenario(s.id, body));
       const sg = this.savingsGroup()?.group;
       if (sg && sg.hidden === this.showSavings()) {

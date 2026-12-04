@@ -96,6 +96,16 @@ public class SetupController {
     public record TaxTableBody(@NotEmpty List<@Valid TaxRowBody> rows) {
     }
 
+    public record TaxPreviewBody(@NotNull Long municipalityId, @Min(2000) @Max(2200) int year,
+                                 @NotBlank String taxCivilStatus, @NotBlank String taxDenomination,
+                                 @Min(0) @Max(30) int taxChildren, @DecimalMin("0") BigDecimal taxPartnerIncome,
+                                 @DecimalMin("0") BigDecimal taxWealth) {
+    }
+
+    /** estimatedFrom: year of the table standing in for a missing one, else null. */
+    public record TaxPreview(List<TaxRowEntry> rows, Integer estimatedFrom) {
+    }
+
     private final PeopleRepo people;
     private final SalaryChangeRepo salaryChanges;
     private final ScenarioRepo scenarios;
@@ -264,6 +274,29 @@ public class SetupController {
         TaxProfile profile = profiles.profile(s);
         List<TaxRowEntry> rows = people.taxRows(me.id(), s.municipalityId(), s.year(), profile.hash());
         return Map.of("year", s.year(), "municipalityId", s.municipalityId(), "rows", rows);
+    }
+
+    /**
+     * The table that belongs to tax inputs which may not be saved yet (the scenario dialog shows it before saving).
+     * Like the calculation it falls back to the latest complete table of the municipality and household;
+     * estimatedFrom is then the year of that table. Nothing is saved or fetched.
+     */
+    @PostMapping("/scenarios/{id}/tax-table/preview")
+    public TaxPreview previewTaxTable(@AuthenticationPrincipal AppUser me, @PathVariable long id,
+                                      @Valid @RequestBody TaxPreviewBody body) {
+        scenario(me, id);
+        if (people.findMunicipality(me.id(), body.municipalityId()).isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "UNKNOWN_MUNICIPALITY");
+        }
+        TaxProfile profile = profiles.profile(me.id(), body.year(), body.taxCivilStatus(), body.taxDenomination(),
+                body.taxChildren(), body.taxPartnerIncome(), body.taxWealth());
+        List<TaxRowEntry> rows = people.taxRows(me.id(), body.municipalityId(), body.year(), profile.hash());
+        if (!rows.isEmpty()) {
+            return new TaxPreview(rows, null);
+        }
+        return people.estimateTable(me.id(), body.municipalityId(), profile.householdHash())
+                .map(t -> new TaxPreview(people.taxRowsOf(t.id()), t.year()))
+                .orElseGet(() -> new TaxPreview(List.of(), null));
     }
 
     @PutMapping("/scenarios/{id}/tax-table")

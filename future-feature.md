@@ -12,7 +12,6 @@ for the removed code). The rules that were decided:
 - Every job is deducted on its own (AHV, ALV, NBU rounded to CHF 0.05 per job, PK per job); the results are added up.
 - Tax: ONE lookup on the **sum of the yearly grosses** (the existing rule: the table is looked up on gross).
 - A missing salary setting for any job blocks the calculation (`NO_SALARY_SETTINGS`).
-- "Benötigter Bruttolohn" works for one job only: with several jobs it is open which job carries the difference.
 - What-if (Lohn page) changes the gross of a chosen job, the others stay as saved.
 - API sketch: `extraEmployerIds` on the scenario (left out = unchanged, empty = none) and `employerId` on the what-if.
 

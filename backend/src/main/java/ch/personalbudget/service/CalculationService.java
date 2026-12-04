@@ -14,7 +14,6 @@ import ch.personalbudget.calc.Model.SavingsTarget;
 import ch.personalbudget.calc.Model.TaxRow;
 import ch.personalbudget.calc.Model.TaxTable;
 import ch.personalbudget.calc.Money;
-import ch.personalbudget.calc.RequiredGrossCalculator;
 import ch.personalbudget.data.LedgerRepo;
 import ch.personalbudget.data.PeopleRepo;
 import ch.personalbudget.data.Rows.TargetRow;
@@ -71,9 +70,6 @@ public class CalculationService {
     }
 
     private record EmergencyBalance(BigDecimal amount, boolean fromLedger) {
-    }
-
-    public record RequiredGross(BigDecimal targetDisposable, RequiredGrossCalculator.Result result) {
     }
 
     /** estimatedFrom is the year of the table that stands in for a missing one, else null. */
@@ -212,24 +208,6 @@ public class CalculationService {
             steps.add(step);
         }
         return new Projection(start, steps, target == null ? null : Money.round(target, 2), emergencyName);
-    }
-
-    /** Required gross for a wanted disposable income; without a target, costs are 80 % of it (MIN Budget). */
-    public RequiredGross requiredGross(long userId, long scenarioId, BigDecimal target) {
-        Input in = load(userId, scenarioId);
-        ScenarioRow s = in.scenario();
-        Salary salary = in.salary();
-        BigDecimal wanted = target;
-        if (wanted == null) {
-            BudgetCalculator.Result r = calculate(userId, scenarioId).result();
-            wanted = RequiredGrossCalculator.targetFromCosts(r.costsTotal());
-        }
-        BigDecimal rate = salary.ahvRate().add(salary.alvRate()).add(salary.nbuRate());
-        var solved = RequiredGrossCalculator.solve(wanted, salary.pkMonthly(), rate, s.safetyMargin(), in.table());
-        return new RequiredGross(Money.round(wanted, API_SCALE),
-                new RequiredGrossCalculator.Result(Money.round(solved.grossMonthly(), API_SCALE),
-                        Money.round(solved.grossYearly(), API_SCALE), Money.round(solved.taxYearly(), API_SCALE),
-                        solved.settled()));
     }
 
     private Input load(long userId, long scenarioId) {
