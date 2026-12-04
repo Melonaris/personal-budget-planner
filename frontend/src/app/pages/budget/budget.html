@@ -81,10 +81,9 @@
         <!-- the Sparen card goes away together with the Sparen group (hidden in the scenario settings) -->
         @if (!savingsHidden()) {
         <section class="card" aria-labelledby="sav-h">
-          <h2 id="sav-h">{{ 'savings.title' | translate }}</h2>
+          <h2 id="sav-h" class="row sav-title"><span class="grow">{{ 'savings.title' | translate }}</span><span class="num">{{ r.surplus | chf }}</span></h2>
           <table class="kv">
             <tbody>
-              <tr><th scope="row">{{ 'savings.surplus' | translate }}</th><td>{{ r.surplus | chf }}</td></tr>
               <tr class="sub"><th scope="row">{{ 'savings.pillar3a' | translate }}</th><td>−{{ r.pillar3aMonthly | chf }}</td></tr>
               <tr class="total"><th scope="row">{{ 'savings.toSplit' | translate }}</th><td>{{ r.remainingToSplit | chf }}</td></tr>
               @for (a of allocations(); track a[0]) {
