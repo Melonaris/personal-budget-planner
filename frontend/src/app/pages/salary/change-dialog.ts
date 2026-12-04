@@ -1,4 +1,5 @@
 import { Component, OnInit, inject, input, output, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
@@ -31,10 +32,12 @@ import { Modal } from '../../ui/modal';
               @for (t of types; track t) { <option [ngValue]="t">{{ 'salary.types.' + t | translate }}</option> }
             </select>
           </label>
-          <label>
-            {{ 'salary.position' | translate }}
-            <input type="text" maxlength="100" formControlName="position" [placeholder]="'salary.positionPlaceholder' | translate" />
-          </label>
+          @if (form.controls.position.enabled) {
+            <label>
+              {{ 'salary.position' | translate }}
+              <input type="text" maxlength="100" formControlName="position" [placeholder]="'salary.positionPlaceholder' | translate" />
+            </label>
+          }
         </div>
         <label>
           {{ 'salary.employer' | translate }}
@@ -63,7 +66,7 @@ export class ChangeDialog implements OnInit {
   readonly saved = output<void>();
   readonly closed = output<void>();
 
-  protected readonly types: SalaryChangeType[] = ['PROMOTION', 'DEMOTION', 'RAISE'];
+  protected readonly types: SalaryChangeType[] = ['PROMOTION', 'DEMOTION', 'RAISE', 'CUT'];
   private readonly api = inject(ApiService);
   private readonly translate = inject(TranslateService);
   protected readonly busy = signal(false);
@@ -74,8 +77,13 @@ export class ChangeDialog implements OnInit {
     grossMonthly: [null as number | null, [Validators.required, Validators.min(0.01)]],
     employerId: [null as number | null, [Validators.required]],
     changeType: [null as SalaryChangeType | null],
-    position: ['', [Validators.maxLength(100)]],
+    // only a promotion or demotion has a position, and needs one; disabled (and hidden) for the other types
+    position: [{ value: '', disabled: true }, [Validators.required, Validators.pattern(/\S/), Validators.maxLength(100)]],
   });
+
+  constructor() {
+    this.form.controls.changeType.valueChanges.pipe(takeUntilDestroyed()).subscribe((t) => this.togglePosition(t));
+  }
 
   ngOnInit(): void {
     const c = this.change();
@@ -89,11 +97,20 @@ export class ChangeDialog implements OnInit {
     }
   }
 
+  private togglePosition(type: SalaryChangeType | null): void {
+    const position = this.form.controls.position;
+    if (type === 'PROMOTION' || type === 'DEMOTION') {
+      position.enable();
+    } else {
+      position.disable();
+    }
+  }
+
   async save(): Promise<void> {
     const v = this.form.getRawValue();
     const body = {
       effectiveOn: v.effectiveOn ?? '', grossMonthly: v.grossMonthly ?? 0, employerId: v.employerId ?? 0,
-      changeType: v.changeType, position: v.position?.trim() || null,
+      changeType: v.changeType, position: this.form.controls.position.enabled ? v.position?.trim() || null : null,
     };
     const existing = this.change();
     await this.run(() => existing

@@ -118,11 +118,23 @@ class SalaryChangeApiTest {
                 .andExpect(jsonPath("$.changeType").value("PROMOTION"))
                 .andReturn().getResponse().getContentAsString();
         long id = ((Number) JsonPath.read(created, "$.id")).longValue();
-        // both are optional and a blank position is none
+        // a promotion or demotion needs a position, a blank one is none
+        for (String type : new String[] {"PROMOTION", "DEMOTION"}) {
+            mvc.perform(put("/api/salary-changes/" + id).session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                            .content(body.formatted(emp, "\"position\":\"  \",\"changeType\":\"" + type + "\"")))
+                    .andExpect(status().isBadRequest());
+        }
+        // a raise or cut has no position
+        for (String type : new String[] {"RAISE", "CUT"}) {
+            mvc.perform(put("/api/salary-changes/" + id).session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                            .content(body.formatted(emp, "\"position\":\"Lead\",\"changeType\":\"" + type + "\"")))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.changeType").value(type))
+                    .andExpect(jsonPath("$.position").doesNotExist());
+        }
+        // the type itself is optional
         mvc.perform(put("/api/salary-changes/" + id).session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                        .content(body.formatted(emp, "\"position\":\"  \",\"changeType\":null")))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.position").doesNotExist())
-                .andExpect(jsonPath("$.changeType").doesNotExist());
+                        .content(body.formatted(emp, "\"changeType\":null")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.changeType").doesNotExist());
         mvc.perform(put("/api/salary-changes/" + id).session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content(body.formatted(emp, "\"changeType\":\"OTHER\"")))
                 .andExpect(status().isBadRequest());

@@ -399,7 +399,8 @@
     "types": {
       "PROMOTION": "Beförderung",
       "DEMOTION": "Herabstufung",
-      "RAISE": "Lohnerhöhung"
+      "RAISE": "Lohnerhöhung",
+      "CUT": "Lohnreduktion"
     },
     "position": "Position",
     "positionPlaceholder": "z. B. Junior Developer",
@@ -593,7 +594,6 @@
     "monthsShare": "Jeder gewählte Monat enthält 1/{{count}} eines Monatslohns zusätzlich.",
     "monthsRequired": "Wähle mindestens einen Monat für den 13. Monatslohn.",
     "deductions": "Abzüge",
-    "deductionsHelp": "Die Werte der letzten Lohnabrechnung. Sie gelten ab dem Eintrittsdatum; spätere Änderungen erfasst du auf der Lohn-Seite.",
     "modelNo": "Kein 13. Monatslohn · {{count}} Zahlungen pro Jahr",
     "modelAll": "13. Monatslohn auf alle {{count}} Zahlungen verteilt",
     "modelMonths": "13. Monatslohn in {{months}} (je 1/{{n}} Monatslohn) · {{count}} Zahlungen pro Jahr",
@@ -618,7 +618,7 @@
     "ahv": "AHV (%)",
     "alv": "ALV (%)",
     "nbu": "NBU (%)",
-    "pk": "Pensionskasse pro Monat (CHF)",
+    "pk": "Pensionskasse (CHF)",
     "validSince": "gilt ab {{date}}",
     "validFrom": "Gültig ab",
     "validFromHelp": "Vorschlag: dein letzter Geburtstag. Die Abzüge können sich mit dem Alter ändern.",

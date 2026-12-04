@@ -373,7 +373,7 @@ export interface SalaryChange {
   changeType: SalaryChangeType | null;
 }
 
-export type SalaryChangeType = 'PROMOTION' | 'DEMOTION' | 'RAISE';
+export type SalaryChangeType = 'PROMOTION' | 'DEMOTION' | 'RAISE' | 'CUT';
 
 /** A log entry with its change against the previous entry of the same employer (null for the first one). */
 export interface SalaryChangeView {

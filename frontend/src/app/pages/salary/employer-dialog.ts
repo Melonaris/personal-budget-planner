@@ -80,12 +80,11 @@ const round6 = (n: number) => Math.round(n * 1_000_000) / 1_000_000;
 
         @if (!employer()) {
           <h3>{{ 'employer.deductions' | translate }}</h3>
-          <p class="muted small">{{ 'employer.deductionsHelp' | translate }}</p>
           <div class="form-grid">
             <label>{{ 'deduction.ahv' | translate }}<input type="number" min="0" max="100" step="0.001" formControlName="ahvPercent" /></label>
             <label>{{ 'deduction.alv' | translate }}<input type="number" min="0" max="100" step="0.001" formControlName="alvPercent" /></label>
             <label>{{ 'deduction.nbu' | translate }}<input type="number" min="0" max="100" step="0.0001" formControlName="nbuPercent" /></label>
-            <label>{{ 'deduction.pk' | translate }}<input type="number" inputmode="decimal" min="0" step="1" formControlName="pkMonthly" /></label>
+            <label>{{ 'deduction.pk' | translate }}<input type="number" inputmode="decimal" min="0" step="0.05" formControlName="pkMonthly" /></label>
           </div>
         }
 
@@ -131,7 +130,7 @@ export class EmployerDialog implements OnInit {
     ahvPercent: [5.3, [Validators.required, Validators.min(0), Validators.max(100)]],
     alvPercent: [1.1, [Validators.required, Validators.min(0), Validators.max(100)]],
     nbuPercent: [0.2425, [Validators.required, Validators.min(0), Validators.max(100)]],
-    pkMonthly: [0, [Validators.required, Validators.min(0)]],
+    pkMonthly: [null as number | null, [Validators.required, Validators.min(0.01)]],
   });
 
   ngOnInit(): void {
@@ -143,6 +142,7 @@ export class EmployerDialog implements OnInit {
         distribution: e.thirteenthMonths.length > 0 ? 'MONTHS' : 'ALL',
       });
       this.chosen.set([...e.thirteenthMonths]);
+      this.form.controls.pkMonthly.disable(); // no deduction fields when editing
     }
   }
 
@@ -166,7 +166,7 @@ export class EmployerDialog implements OnInit {
     if (!existing) {
       body.deduction = {
         ahvRate: round6(v.ahvPercent / 100), alvRate: round6(v.alvPercent / 100),
-        nbuRate: round6(v.nbuPercent / 100), pkMonthly: v.pkMonthly,
+        nbuRate: round6(v.nbuPercent / 100), pkMonthly: v.pkMonthly ?? 0,
       };
     }
     this.busy.set(true);

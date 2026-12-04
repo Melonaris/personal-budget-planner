@@ -8,6 +8,7 @@ import ch.personalbudget.service.CalculationService;
 import ch.personalbudget.service.SalaryChangeService;
 import ch.personalbudget.service.SalaryChangeService.ChangeView;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -41,11 +42,20 @@ public class SalaryChangeController {
     public record ChangeBody(@NotNull Long employerId, @NotNull LocalDate effectiveOn,
                              @NotNull @DecimalMin(value = "0", inclusive = false) BigDecimal grossMonthly,
                              @Size(max = 100) String position,
-                             @Pattern(regexp = "PROMOTION|DEMOTION|RAISE") String changeType) {
+                             @Pattern(regexp = "PROMOTION|DEMOTION|RAISE|CUT") String changeType) {
 
-        /** A blank position is no position. */
+        /** Only a promotion or demotion has a position; a blank one is no position. */
         public ChangeBody {
-            position = position == null || position.isBlank() ? null : position.strip();
+            position = hasPosition(changeType) && position != null && !position.isBlank() ? position.strip() : null;
+        }
+
+        @AssertTrue
+        public boolean isPositionGiven() {
+            return !hasPosition(changeType) || position != null;
+        }
+
+        private static boolean hasPosition(String type) {
+            return "PROMOTION".equals(type) || "DEMOTION".equals(type);
         }
     }
 
