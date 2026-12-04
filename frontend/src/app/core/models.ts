@@ -38,6 +38,8 @@ export interface Group {
   sortOrder: number;
   /** NORMAL, or SAVINGS for the Sparen group. */
   kind: 'NORMAL' | 'SAVINGS';
+  /** Only the Sparen group can be hidden, and only while it has no positions. */
+  hidden: boolean;
 }
 
 export interface Item {

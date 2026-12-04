@@ -54,6 +54,8 @@ All amounts, including food and dining out, are values **you set and change** in
 - `linked`: taken from a credit (3.4).
 
 ### 3.3 Savings plan (per scenario)
+These settings are edited in the **Sparen** group on the budget page ("Sparen bearbeiten"), not in the scenario settings. The scenario settings only hold the on/off switch for the Sparplan; it cannot be switched off while the Sparen group has positions. The Sparen group header shows the sum of its members (3a + split targets + own positions); this is display only and does not change the calculation.
+
 | Field | Notes |
 |---|---|
 | pillar_3a_yearly | Spreadsheet: 1263 per year, taken off the surplus first |

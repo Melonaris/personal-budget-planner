@@ -43,6 +43,9 @@
     "threshold": "Mindest-Sparanteil (%)",
     "margin": "Sicherheitsmarge auf Steuern (%)",
     "savingsPlan": "Sparplan",
+    "showSavings": "Gruppe «Sparen» und Sparen-Karte anzeigen",
+    "showSavingsHelp": "Ausblenden entfernt die Gruppe «Sparen» und die Sparen-Karte. Die Einstellungen zum Sparen findest du in der Gruppe «Sparen» selbst.",
+    "showSavingsLocked": "Die Gruppe «Sparen» enthält Positionen und kann erst ausgeblendet werden, wenn sie leer ist.",
     "pillar3a": "Säule 3a pro Jahr (CHF)",
     "emergencyMonths": "Notgroschen: Monate",
     "emergencyBalance": "Notfallkonto: aktueller Stand (CHF)",
@@ -150,7 +153,7 @@
     "primary": "Primär (zuerst)",
     "secondary": "Sekundär (der Rest)",
     "slot": "Reihenfolge",
-    "slotEmpty": "Noch keine Position",
+    "fromSettings": "aus den Sparen-Einstellungen",
     "binding": "Verfügbarkeit",
     "bound": "Gebunden",
     "free": "Freiverfügbar",
@@ -292,6 +295,9 @@
     "UNKNOWN_EMPLOYER": "Diesen Arbeitgeber gibt es nicht.",
     "UNKNOWN_MUNICIPALITY": "Diese Gemeinde existiert nicht.",
     "SHARES_MUST_BE_100_PERCENT": "Die Anteile müssen zusammen 100 % ergeben.",
+    "SAVINGS_NOT_EMPTY": "Die Gruppe «Sparen» enthält Positionen und kann nicht ausgeblendet werden.",
+    "SAVINGS_GROUP_REQUIRED": "Die Gruppe «Sparen» kann nicht gelöscht werden. Sie lässt sich in den Szenario-Einstellungen ausblenden.",
+    "ONLY_SAVINGS_CAN_BE_HIDDEN": "Nur die Gruppe «Sparen» kann ausgeblendet werden.",
     "ONLY_ONE_EMERGENCY_FUND": "Es darf nur ein Notfallkonto geben.",
     "NOT_FOUND": "Nicht gefunden.",
     "DUPLICATE_INCOME_STEP": "Eine Einkommensstufe kommt doppelt vor.",
@@ -490,5 +496,9 @@
     "search": "Suchen",
     "none": "Nichts gefunden. Bitte PLZ oder Ortsnamen prüfen.",
     "manual": "Ort von Hand erfassen"
+  },
+  "savingsDialog": {
+    "title": "Sparen bearbeiten",
+    "edit": "Sparen bearbeiten"
   }
 }

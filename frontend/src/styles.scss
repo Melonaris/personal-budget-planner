@@ -88,6 +88,8 @@ input[type='checkbox'] { width: 22px; height: 22px; min-height: 0; accent-color:
 textarea { min-height: 120px; font-family: ui-monospace, Consolas, monospace; }
 .field-error { color: var(--danger); font-size: .85rem; font-weight: 500; }
 .form-grid { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+/* a label that wraps to two lines must not push its input lower than its neighbour's: inputs share one baseline */
+.form-grid > label { justify-content: flex-end; }
 
 .banner { border-radius: 10px; padding: .75rem 1rem; border: 1px solid; }
 .banner.warn { background: var(--warn-soft); border-color: #e6c36a; color: var(--warn); }

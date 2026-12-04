@@ -39,7 +39,9 @@ public final class Rows {
                                    BigDecimal pillar3aYearly, int emergencyMonths, BigDecimal emergencyBalance) {
     }
 
-    public record GroupRow(long id, long scenarioId, String name, boolean active, int sortOrder, String kind) {
+    /** hidden: only the Sparen group can be hidden, and only while it has no positions. */
+    public record GroupRow(long id, long scenarioId, String name, boolean active, int sortOrder, String kind,
+                           boolean hidden) {
     }
 
     /** savingsSlot and free are only set in the Sparen group (PRIMARY / SECONDARY, free = Freiverfügbar). */

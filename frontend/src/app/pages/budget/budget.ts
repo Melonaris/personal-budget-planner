@@ -8,6 +8,8 @@ import { ChfPipe, PctPipe } from '../../core/chf.pipe';
 import { Calculation, Group, GroupView, Item, ItemBody, RequiredGross, Scenario, ScenarioDetail } from '../../core/models';
 import { NameDialog } from '../../ui/name-dialog';
 import { ItemDialog } from './item-dialog';
+import { savingsGroupTotal } from '../../core/savings';
+import { SavingsDialog } from './savings-dialog';
 import { ScenarioDialog } from './scenario-dialog';
 import { TaxDialog, toBody } from './tax-dialog';
 import { warningParts } from '../../core/warnings';
@@ -19,7 +21,7 @@ const SELECTED_KEY = 'budget.selectedScenario';
 /** Main page: pick a scenario, edit groups and items, see the monthly result. */
 @Component({
   selector: 'app-budget',
-  imports: [RouterLink, DecimalPipe, NgTemplateOutlet, TranslatePipe, ChfPipe, PctPipe, ItemDialog, TaxDialog, ScenarioDialog, NameDialog],
+  imports: [RouterLink, DecimalPipe, NgTemplateOutlet, TranslatePipe, ChfPipe, PctPipe, ItemDialog, TaxDialog, ScenarioDialog, SavingsDialog, NameDialog],
   templateUrl: './budget.html',
   styleUrl: './budget.scss',
 })
@@ -37,13 +39,9 @@ export class BudgetPage {
   protected readonly actionError = signal<string | null>(null);
 
   protected readonly itemDialog = signal<{ item: Item | null; groupId: number; savings: boolean } | null>(null);
-  /** The two subgroups of the Sparen group: primary is paid first, secondary gets what is left. */
-  protected readonly slots = [
-    { key: 'PRIMARY', label: 'savings.primary' },
-    { key: 'SECONDARY', label: 'savings.secondary' },
-  ] as const;
   protected readonly taxOpen = signal(false);
   protected readonly scenarioOpen = signal(false);
+  protected readonly savingsOpen = signal(false);
   protected readonly nameAction = signal<NameAction | null>(null);
   protected readonly nameError = signal<string | null>(null);
   protected readonly editBalance = signal<number | null>(null);
@@ -56,6 +54,16 @@ export class BudgetPage {
 
   protected readonly scenario = computed(() => this.detail()?.scenario ?? null);
   protected readonly result = computed(() => this.calc()?.result ?? null);
+  /** The Sparen group of this scenario; hidden = also no Sparen card. */
+  protected readonly savingsGroup = computed(() => this.detail()?.groups.find((g) => g.group.kind === 'SAVINGS') ?? null);
+  protected readonly savingsHidden = computed(() => this.savingsGroup()?.group.hidden ?? false);
+  /** Sum of the members of the Sparen group: pillar 3a, the split targets and its own positions (display only). */
+  protected readonly savingsTotal = computed(() => {
+    const r = this.result();
+    const g = this.savingsGroup();
+    if (!r || !g) { return 0; }
+    return savingsGroupTotal(r.pillar3aMonthly, r.allocations ?? {}, r.groupTotals[g.group.name] ?? 0);
+  });
   protected readonly allocations = computed(() => Object.entries(this.result()?.allocations ?? {}));
   protected readonly emergencyPercent = computed(() => {
     const r = this.result();

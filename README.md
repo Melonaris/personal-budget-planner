@@ -14,7 +14,7 @@ Stack: Java 21 + Spring Boot 4 (backend), Angular 22 (frontend), PostgreSQL. The
 
 ```powershell
 git flow feature start <name>      # branch off develop
-git flow feature finish <name>     # merge back into develop (no fast-forward) and delete the branch
+git flow feature finish <name>     # merge back into develop (linear history) and delete the branch
 git flow release start 1.0.0       # when develop is ready: stabilise, then
 git flow release finish 1.0.0      # merge into main, tag v1.0.0, merge back into develop
 git flow hotfix start 1.0.1        # urgent fix of what is on main

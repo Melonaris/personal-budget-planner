@@ -73,7 +73,9 @@ public class BudgetController {
     public record NewScenario(@NotBlank @Size(max = 200) String name, Long copyFromId) {
     }
 
-    public record GroupBody(@NotBlank @Size(max = 200) String name, Boolean active, Integer sortOrder) {
+    /** hidden: only for the Sparen group; null keeps the stored value. */
+    public record GroupBody(@NotBlank @Size(max = 200) String name, Boolean active, Integer sortOrder,
+                            Boolean hidden) {
     }
 
     public record ItemBody(
@@ -215,13 +217,25 @@ public class BudgetController {
         GroupRow g = group(me, id);
         scenarios.updateGroup(id, body.name().trim(), body.active() == null ? g.active() : body.active(),
                 body.sortOrder() == null ? g.sortOrder() : body.sortOrder());
+        if (body.hidden() != null && body.hidden() != g.hidden()) {
+            if (!"SAVINGS".equals(g.kind())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ONLY_SAVINGS_CAN_BE_HIDDEN");
+            }
+            if (body.hidden() && !scenarios.items(id).isEmpty()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "SAVINGS_NOT_EMPTY");
+            }
+            scenarios.setGroupHidden(id, body.hidden());
+        }
         return group(me, id);
     }
 
     @DeleteMapping("/groups/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteGroup(@AuthenticationPrincipal AppUser me, @PathVariable long id) {
-        group(me, id);
+        if ("SAVINGS".equals(group(me, id).kind())) {
+            // the Sparen group always exists; it can only be hidden in the scenario settings
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "SAVINGS_GROUP_REQUIRED");
+        }
         scenarios.deleteGroup(id);
     }
 

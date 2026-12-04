@@ -42,8 +42,8 @@ export class ApiService {
   addGroup(scenarioId: number, name: string): Observable<Group> {
     return this.http.post<Group>(`/api/scenarios/${scenarioId}/groups`, { name });
   }
-  updateGroup(id: number, name: string, active: boolean): Observable<Group> {
-    return this.http.put<Group>(`/api/groups/${id}`, { name, active });
+  updateGroup(id: number, name: string, active: boolean, hidden?: boolean): Observable<Group> {
+    return this.http.put<Group>(`/api/groups/${id}`, { name, active, hidden });
   }
   deleteGroup(id: number): Observable<void> { return this.http.delete<void>(`/api/groups/${id}`); }
   addItem(groupId: number, body: ItemBody): Observable<Item> { return this.http.post<Item>(`/api/groups/${groupId}/items`, body); }

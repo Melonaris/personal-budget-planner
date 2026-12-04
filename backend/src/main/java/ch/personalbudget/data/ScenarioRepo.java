@@ -110,7 +110,7 @@ public class ScenarioRepo {
             insertTarget(newId, t.name(), t.share(), t.emergencyFund(), t.sortOrder(), t.accountId());
         }
         for (GroupRow g : groups(source.id())) {
-            long gid = insertGroup(newId, g.name(), g.active(), g.sortOrder(), g.kind());
+            long gid = insertGroup(newId, g.name(), g.active(), g.sortOrder(), g.kind(), g.hidden());
             for (ItemRow i : items(g.id())) {
                 insertItem(gid, i.name(), i.amount(), i.timesPerYear(), i.kind(), i.sharedBy(), i.active(),
                         i.essential(), i.note(), i.sortOrder(), i.accountId(), i.savingsSlot(), i.free());
@@ -228,14 +228,22 @@ public class ScenarioRepo {
 
     /** kind: NORMAL or SAVINGS (the Sparen group). */
     public long insertGroup(long scenarioId, String name, boolean active, int order, String kind) {
-        return jdbc.sql("insert into budget_group (scenario_id, name, active, sort_order, kind) values (:s,:n,:a,:o,:k) returning id")
+        return insertGroup(scenarioId, name, active, order, kind, false);
+    }
+
+    public long insertGroup(long scenarioId, String name, boolean active, int order, String kind, boolean hidden) {
+        return jdbc.sql("insert into budget_group (scenario_id, name, active, sort_order, kind, hidden) values (:s,:n,:a,:o,:k,:h) returning id")
                 .param("s", scenarioId).param("n", name).param("a", active).param("o", order).param("k", kind)
-                .query(Long.class).single();
+                .param("h", hidden).query(Long.class).single();
     }
 
     public boolean updateGroup(long id, String name, boolean active, int order) {
         return jdbc.sql("update budget_group set name=:n, active=:a, sort_order=:o where id=:id")
                 .param("n", name).param("a", active).param("o", order).param("id", id).update() > 0;
+    }
+
+    public void setGroupHidden(long id, boolean hidden) {
+        jdbc.sql("update budget_group set hidden=:h where id=:id").param("h", hidden).param("id", id).update();
     }
 
     public boolean deleteGroup(long id) {
