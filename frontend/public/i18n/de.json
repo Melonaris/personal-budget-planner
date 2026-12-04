@@ -500,7 +500,7 @@
   "savingsDialog": {
     "title": "Sparen konfigurieren",
     "edit": "Konfigurieren",
-    "help": "Positionen mit «Grundsparen» werden immer zuerst bezahlt, auch bei kleinem Einkommen (z. B. Säule 3a). Positionen mit festem Betrag und Anteil teilen sich, was danach übrig bleibt: zuerst die festen Beträge, den Rest nach Prozent.",
+    "help": "Grundsparen wird immer zuerst bezahlt, auch bei kleinem Einkommen (z. B. Säule 3a). Danach kommen die festen Beträge, den Rest teilen die Prozent-Positionen untereinander auf.",
     "name": "Name der Position",
     "rule": "Art",
     "rulePRIMARY": "Grundsparen (zuerst)",
@@ -512,13 +512,29 @@
     "limit": "Limite",
     "limitNONE": "Keine Limite",
     "limitCHF": "Betrag in CHF",
-    "limitMONTHS": "Monate notwendige Kosten",
+    "limitMONTHS": "Monate Kosten",
     "limitValueChf": "Limite (CHF)",
     "limitValueMonths": "Anzahl Monate",
     "startBalance": "Startbetrag (CHF)",
     "add": "+ Position hinzufügen",
     "notHundred": "Die Anteile ergeben nicht 100 %. Bitte anpassen, dann speichern.",
     "removed": "«{{name}}» wird entfernt. Passe die übrigen Anteile an und speichere.",
-    "emergencyTitle": "Notgroschen"
+    "emergencyTitle": "Notgroschen",
+    "groupPRIMARY": "1. Grundsparen",
+    "groupFIXED": "2. Fester Betrag",
+    "groupPERCENT": "3. Prozent"
+  },
+  "position": {
+    "addTitle": "Position hinzufügen",
+    "editTitle": "Position bearbeiten",
+    "add": "+ Position hinzufügen",
+    "limited": "Limitiert",
+    "limitedPill": "Limitiert",
+    "percentHelp": "Den Anteil legst du danach in der Liste fest, sobald es mindestens zwei Prozent-Positionen gibt.",
+    "upTo": "bis zu {{amount}}",
+    "perMonth": "{{amount}} / Mt.",
+    "nameMissing": "Bitte einen Namen eingeben.",
+    "nameTaken": "Diesen Namen gibt es schon.",
+    "limitMissing": "Bitte eine Limite grösser als 0 eingeben."
   }
 }

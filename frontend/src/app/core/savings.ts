@@ -14,3 +14,23 @@ export function percentCheck(rows: { rule: SavingsRule; sharePercent: number }[]
   const sum = Math.round(percent.reduce((s, r) => s + (Number(r.sharePercent) || 0), 0) * 100) / 100;
   return { sum, count: percent.length, ok: percent.length <= 1 || sum === 100 };
 }
+
+export type LimitKind = 'NONE' | 'CHF' | 'MONTHS';
+
+/** One savings position as the dialogs edit it. */
+export interface PositionState {
+  name: string;
+  rule: SavingsRule;
+  /** CHF per month (primary and fixed positions) */
+  amount: number;
+  /** share in percent (percent positions); filled in the list, not in the add window */
+  sharePercent: number;
+  limitKind: LimitKind;
+  limitValue: number;
+  startBalance: number | null;
+  emergencyFund: boolean;
+  accountId: number | null;
+}
+
+/** Order of the groups in the list: the order they are paid in. */
+export const RULE_ORDER: SavingsRule[] = ['PRIMARY', 'FIXED', 'PERCENT'];

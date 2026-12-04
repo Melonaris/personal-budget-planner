@@ -1,28 +1,12 @@
 import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
-import { ReactiveFormsModule } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService, errorCode } from '../../core/api.service';
 import { Account, Scenario, ScenarioBody, Target, TargetBody } from '../../core/models';
-import { SavingsRule, percentCheck } from '../../core/savings';
+import { PositionState, RULE_ORDER, SavingsRule, percentCheck } from '../../core/savings';
 import { Modal } from '../../ui/modal';
+import { PositionDialog } from './position-dialog';
 import { toBody } from './tax-dialog';
-
-type LimitKind = 'NONE' | 'CHF' | 'MONTHS';
-
-interface PositionState {
-  name: string;
-  rule: SavingsRule;
-  /** CHF per month (primary and fixed positions) */
-  amount: number;
-  /** share in percent (percent positions) */
-  sharePercent: number;
-  limitKind: LimitKind;
-  limitValue: number;
-  startBalance: number | null;
-  emergencyFund: boolean;
-  accountId: number | null;
-}
 
 /**
  * "Sparen konfigurieren": the positions of the Sparen group and how they are filled.
@@ -31,92 +15,76 @@ interface PositionState {
  */
 @Component({
   selector: 'app-savings-dialog',
-  imports: [Modal, ReactiveFormsModule, TranslatePipe],
+  imports: [Modal, TranslatePipe, PositionDialog],
   template: `
     <app-modal [title]="'savingsDialog.title' | translate" (closed)="closed.emit()">
-      <form class="stack" (ngSubmit)="save()">
+      <form class="stack" (submit)="$event.preventDefault(); save()">
         @if (removedName()) {
           <div class="banner warn" role="status">{{ 'savingsDialog.removed' | translate: { name: removedName() } }}</div>
         }
         <p class="muted small">{{ 'savingsDialog.help' | translate }}</p>
 
-        @for (p of positions(); track $index) {
-          <fieldset class="position stack">
-            <div class="row">
-              <input class="grow" [value]="p.name" (input)="set($index, 'name', $any($event.target).value)"
-                     [attr.aria-label]="'savingsDialog.name' | translate" [placeholder]="'savingsDialog.name' | translate" />
-              <select [attr.aria-label]="'savingsDialog.rule' | translate" (change)="set($index, 'rule', $any($event.target).value)">
-                <option value="PRIMARY" [selected]="p.rule === 'PRIMARY'">{{ 'savingsDialog.rulePRIMARY' | translate }}</option>
-                <option value="FIXED" [selected]="p.rule === 'FIXED'">{{ 'savingsDialog.ruleFIXED' | translate }}</option>
-                <option value="PERCENT" [selected]="p.rule === 'PERCENT'">{{ 'savingsDialog.rulePERCENT' | translate }}</option>
-              </select>
-              <button type="button" class="icon" (click)="remove($index)" [attr.aria-label]="'common.delete' | translate">×</button>
-            </div>
-            <div class="form-grid">
-              @if (p.rule === 'PERCENT') {
-                <label>
-                  {{ 'savingsDialog.share' | translate }}
-                  @if (check().count === 1) {
-                    <input type="number" value="100" disabled />
+        @for (r of ruleOrder; track r) {
+          @if (inGroup(r).length > 0) {
+            <section class="group" [attr.aria-label]="'savingsDialog.group' + r | translate">
+              <p class="sec">
+                <span>{{ 'savingsDialog.group' + r | translate }}</span>
+                @if (r === 'PERCENT' && check().count >= 2) {
+                  <span class="chip" [class.ok]="check().ok" [class.bad]="!check().ok">{{ check().sum }} %</span>
+                }
+              </p>
+              @for (e of inGroup(r); track e.p.name) {
+                <div class="pos">
+                  <button type="button" class="name" (click)="editIndex.set(e.i)">{{ e.p.name }}</button>
+                  @if (e.p.limitKind !== 'NONE') { <span class="pill">{{ 'position.limitedPill' | translate }}</span> }
+                  <span class="grow"></span>
+                  @if (r === 'PERCENT') {
+                    <span class="pct">
+                      @if (check().count === 1) {
+                        <span class="num">100</span>
+                      } @else {
+                        <input class="share" type="number" min="0" max="100" step="any" [value]="e.p.sharePercent"
+                               [class.bad-input]="!check().ok" [attr.aria-label]="'savingsDialog.share' | translate"
+                               (input)="setShare(e.i, +$any($event.target).value)" />
+                      }
+                      <span>%</span>
+                    </span>
                   } @else {
-                    <input type="number" min="0" max="100" step="1" [value]="p.sharePercent" [class.bad-input]="!check().ok"
-                           (input)="set($index, 'sharePercent', +$any($event.target).value)" />
+                    <span class="num amt">{{ (r === 'FIXED' ? 'position.upTo' : 'position.perMonth') | translate: { amount: e.p.amount } }}</span>
                   }
-                </label>
-              } @else {
-                <label>
-                  {{ (p.rule === 'PRIMARY' ? 'savingsDialog.amountPrimary' : 'savingsDialog.amountFixed') | translate }}
-                  <input type="number" min="0" step="10" [value]="p.amount" (input)="set($index, 'amount', +$any($event.target).value)" />
-                </label>
+                  <button type="button" class="icon" (click)="remove(e.i)" [attr.aria-label]="'common.delete' | translate">×</button>
+                </div>
               }
-              <label>
-                {{ 'savingsDialog.limit' | translate }}
-                <select (change)="set($index, 'limitKind', $any($event.target).value)">
-                  <option value="NONE" [selected]="p.limitKind === 'NONE'">{{ 'savingsDialog.limitNONE' | translate }}</option>
-                  <option value="CHF" [selected]="p.limitKind === 'CHF'">{{ 'savingsDialog.limitCHF' | translate }}</option>
-                  <option value="MONTHS" [selected]="p.limitKind === 'MONTHS'">{{ 'savingsDialog.limitMONTHS' | translate }}</option>
-                </select>
-              </label>
-              @if (p.limitKind !== 'NONE') {
-                <label>
-                  {{ (p.limitKind === 'CHF' ? 'savingsDialog.limitValueChf' : 'savingsDialog.limitValueMonths') | translate }}
-                  <input type="number" min="0" step="1" [value]="p.limitValue" (input)="set($index, 'limitValue', +$any($event.target).value)" />
-                </label>
-              }
-              <label>
-                {{ 'savingsDialog.startBalance' | translate }}
-                <input type="number" min="0" step="10" [value]="p.startBalance ?? ''"
-                       (input)="set($index, 'startBalance', $any($event.target).value === '' ? null : +$any($event.target).value)" />
-              </label>
-              <label>
-                {{ 'item.account' | translate }}
-                <select (change)="set($index, 'accountId', $any($event.target).value === '' ? null : +$any($event.target).value)">
-                  <option value="" [selected]="p.accountId === null">{{ 'item.noAccount' | translate }}</option>
-                  @for (a of accounts(); track a.id) { <option [value]="a.id" [selected]="p.accountId === a.id">{{ a.name }}</option> }
-                </select>
-              </label>
-            </div>
-          </fieldset>
+            </section>
+          }
         }
 
         <div class="row">
-          <button type="button" class="secondary" (click)="add()">{{ 'savingsDialog.add' | translate }}</button>
-          <span class="grow"></span>
-          @if (check().count >= 2) {
-            <span class="chip" [class.ok]="check().ok" [class.bad]="!check().ok">{{ 'scenario.sum' | translate }}: {{ check().sum }} %</span>
-          }
+          <button type="button" class="secondary" (click)="adding.set(true)">{{ 'position.add' | translate }}</button>
         </div>
         @if (!check().ok) { <div class="banner error" role="alert">{{ 'savingsDialog.notHundred' | translate }}</div> }
 
         @if (error()) { <div class="banner error" role="alert">{{ error() }}</div> }
         <div class="row">
-          <button type="submit" [disabled]="busy() || !check().ok || !namesOk()">{{ 'common.save' | translate }}</button>
+          <button type="submit" [disabled]="busy() || !check().ok">{{ 'common.save' | translate }}</button>
         </div>
       </form>
     </app-modal>
+    @if (adding()) {
+      <app-position-dialog [accounts]="accounts()" [takenNames]="names()" (done)="added($event)" (cancelled)="adding.set(false)" />
+    }
+    @if (editing(); as ed) {
+      <app-position-dialog [initial]="ed" [accounts]="accounts()" [takenNames]="otherNames()" (done)="edited($event)" (cancelled)="editIndex.set(null)" />
+    }
   `,
   styles: `
-    .position { border: 1px solid var(--line); border-radius: 8px; padding: .6rem; margin: 0; }
+    .sec { display: flex; justify-content: space-between; align-items: center; margin: .6rem 0 .1rem; font-size: .75rem; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+    .pos { display: flex; align-items: center; gap: .5rem; padding: .45rem 0; border-bottom: 1px solid var(--line); }
+    .name { background: none; border: 0; padding: 0; min-height: 0; font: inherit; font-weight: 600; color: inherit; text-align: left; cursor: pointer; }
+    .pill { font-size: .72rem; padding: .1rem .5rem; border-radius: 999px; background: var(--warn-bg, #fdf0d5); color: var(--warn-text, #7a5200); }
+    .amt { color: var(--muted); white-space: nowrap; }
+    .pct { display: inline-flex; align-items: center; gap: .25rem; }
+    .share { width: 4.5rem; text-align: right; }
     .bad-input { border-color: var(--bad, #b3261e); outline: 2px solid var(--bad, #b3261e); }
   `,
 })
@@ -139,14 +107,6 @@ export class SavingsDialog implements OnInit {
   protected readonly error = signal<string | null>(null);
 
   protected readonly check = computed(() => percentCheck(this.positions()));
-  /** The emergency fund is the first non-primary position whose limit is given in months of costs. */
-  private readonly emergencyIndex = computed(() =>
-    this.positions().findIndex((p) => p.rule !== 'PRIMARY' && p.limitKind === 'MONTHS'));
-  protected readonly namesOk = computed(() => {
-    const names = this.positions().map((p) => p.name.trim().toLowerCase());
-    return names.every((n) => n !== '') && new Set(names).size === names.length;
-  });
-
 
   async ngOnInit(): Promise<void> {
     const s = this.scenario();
@@ -165,17 +125,34 @@ export class SavingsDialog implements OnInit {
     this.accounts.set(await firstValueFrom(this.api.accounts()));
   }
 
-  protected set<K extends keyof PositionState>(index: number, key: K, value: PositionState[K]): void {
-    this.positions.update((list) => list.map((p, i) => {
-      return i === index ? { ...p, [key]: value } : p;
-    }));
+  protected readonly ruleOrder: SavingsRule[] = RULE_ORDER;
+  protected readonly adding = signal(false);
+  protected readonly editIndex = signal<number | null>(null);
+  protected readonly editing = computed(() => {
+    const i = this.editIndex();
+    return i === null ? null : this.positions()[i] ?? null;
+  });
+  protected readonly names = computed(() => this.positions().map((p) => p.name));
+  protected readonly otherNames = computed(() => this.positions().filter((_, i) => i !== this.editIndex()).map((p) => p.name));
+
+  /** The positions of one group with their index in the flat list. */
+  protected inGroup(rule: SavingsRule): { p: PositionState; i: number }[] {
+    return this.positions().map((p, i) => ({ p, i })).filter((e) => e.p.rule === rule);
   }
 
-  protected add(): void {
-    this.positions.update((list) => [...list, {
-      name: '', rule: list.length === 0 ? 'PERCENT' : 'FIXED', amount: 0, sharePercent: 0, limitKind: 'NONE', limitValue: 0,
-      startBalance: null, emergencyFund: false, accountId: null,
-    }]);
+  protected setShare(index: number, value: number): void {
+    this.positions.update((list) => list.map((p, i) => (i === index ? { ...p, sharePercent: value } : p)));
+  }
+
+  protected added(p: PositionState): void {
+    this.positions.update((list) => [...list, p]);
+    this.adding.set(false);
+  }
+
+  protected edited(p: PositionState): void {
+    const index = this.editIndex();
+    this.positions.update((list) => list.map((old, i) => (i === index ? p : old)));
+    this.editIndex.set(null);
   }
 
   protected remove(index: number): void {
@@ -184,15 +161,16 @@ export class SavingsDialog implements OnInit {
 
   async save(): Promise<void> {
     const s = this.scenario();
-    const emergency = this.emergencyIndex();
+    const list = RULE_ORDER.flatMap((r) => this.positions().filter((p) => p.rule === r));
+    const emergency = list.findIndex((p) => p.rule !== 'PRIMARY' && p.limitKind === 'MONTHS');
     const single = this.check().count === 1;
     const body: ScenarioBody = {
       ...toBody(s),
-      emergencyMonths: emergency >= 0 ? Math.round(Number(this.positions()[emergency].limitValue) || 0) : s.emergencyMonths,
+      emergencyMonths: emergency >= 0 ? Math.round(Number(list[emergency].limitValue) || 0) : s.emergencyMonths,
       emergencyBalance: emergency >= 0 && !this.emergencyFromLedger()
-        ? this.positions()[emergency].startBalance ?? s.emergencyBalance : s.emergencyBalance,
+        ? list[emergency].startBalance ?? s.emergencyBalance : s.emergencyBalance,
     };
-    const targets: TargetBody[] = this.positions().map((p, i) => ({
+    const targets: TargetBody[] = list.map((p, i) => ({
       name: p.name.trim(),
       kind: p.rule,
       share: p.rule === 'PERCENT' ? (single ? 1 : round6((Number(p.sharePercent) || 0) / 100)) : 0,
