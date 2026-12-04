@@ -220,6 +220,12 @@ export interface TaxStatus {
   age: number | null;
   wealth: number | null;
   wealthSource: 'LEDGER' | 'MANUAL' | null;
+  /** rows are being fetched right now */
+  loading: boolean;
+  /** waiting for the background fetch */
+  queued: boolean;
+  /** a saved scenario uses these inputs, so they get fetched */
+  planned: boolean;
 }
 
 /** A place found by the search at the Federal Tax Administration. */
@@ -363,7 +369,11 @@ export interface SalaryChange {
   employerId: number | null;
   effectiveOn: string;
   grossMonthly: number;
+  position: string | null;
+  changeType: SalaryChangeType | null;
 }
+
+export type SalaryChangeType = 'PROMOTION' | 'DEMOTION' | 'RAISE';
 
 /** A log entry with its change against the previous entry of the same employer (null for the first one). */
 export interface SalaryChangeView {
@@ -379,6 +389,8 @@ export interface SalaryChangeBody {
   employerId: number;
   effectiveOn: string;
   grossMonthly: number;
+  position: string | null;
+  changeType: SalaryChangeType | null;
 }
 
 export type LedgerKind = 'OPENING' | 'MONTHLY' | 'DEPOSIT' | 'WITHDRAWAL' | 'CORRECTION';

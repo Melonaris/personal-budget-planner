@@ -3,7 +3,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService, errorCode } from '../../core/api.service';
-import { Employer, SalaryChange } from '../../core/models';
+import { Employer, SalaryChange, SalaryChangeType } from '../../core/models';
 import { Modal } from '../../ui/modal';
 
 /** One entry of the salary-change log: effective date, new monthly gross, employer. */
@@ -21,6 +21,19 @@ import { Modal } from '../../ui/modal';
           <label>
             {{ 'salary.gross' | translate }}
             <input type="number" inputmode="decimal" min="0" step="50" formControlName="grossMonthly" />
+          </label>
+        </div>
+        <div class="form-grid">
+          <label>
+            {{ 'salary.type' | translate }}
+            <select formControlName="changeType">
+              <option [ngValue]="null">{{ 'common.choose' | translate }}</option>
+              @for (t of types; track t) { <option [ngValue]="t">{{ 'salary.types.' + t | translate }}</option> }
+            </select>
+          </label>
+          <label>
+            {{ 'salary.position' | translate }}
+            <input type="text" maxlength="100" formControlName="position" [placeholder]="'salary.positionPlaceholder' | translate" />
           </label>
         </div>
         <label>
@@ -50,6 +63,7 @@ export class ChangeDialog implements OnInit {
   readonly saved = output<void>();
   readonly closed = output<void>();
 
+  protected readonly types: SalaryChangeType[] = ['PROMOTION', 'DEMOTION', 'RAISE'];
   private readonly api = inject(ApiService);
   private readonly translate = inject(TranslateService);
   protected readonly busy = signal(false);
@@ -59,12 +73,17 @@ export class ChangeDialog implements OnInit {
     effectiveOn: ['', [Validators.required]],
     grossMonthly: [null as number | null, [Validators.required, Validators.min(0.01)]],
     employerId: [null as number | null, [Validators.required]],
+    changeType: [null as SalaryChangeType | null],
+    position: ['', [Validators.maxLength(100)]],
   });
 
   ngOnInit(): void {
     const c = this.change();
     if (c) {
-      this.form.setValue({ effectiveOn: c.effectiveOn, grossMonthly: c.grossMonthly, employerId: c.employerId });
+      this.form.setValue({
+        effectiveOn: c.effectiveOn, grossMonthly: c.grossMonthly, employerId: c.employerId,
+        changeType: c.changeType, position: c.position ?? '',
+      });
     } else {
       this.form.patchValue({ employerId: this.employerId() ?? this.employers()[0]?.id ?? null });
     }
@@ -72,7 +91,10 @@ export class ChangeDialog implements OnInit {
 
   async save(): Promise<void> {
     const v = this.form.getRawValue();
-    const body = { effectiveOn: v.effectiveOn ?? '', grossMonthly: v.grossMonthly ?? 0, employerId: v.employerId ?? 0 };
+    const body = {
+      effectiveOn: v.effectiveOn ?? '', grossMonthly: v.grossMonthly ?? 0, employerId: v.employerId ?? 0,
+      changeType: v.changeType, position: v.position?.trim() || null,
+    };
     const existing = this.change();
     await this.run(() => existing
       ? firstValueFrom(this.api.updateSalaryChange(existing.id, body))

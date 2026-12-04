@@ -35,19 +35,24 @@ public class SalaryChangeRepo {
                 .param("id", id).param("u", userId).query(SalaryChangeRow.class).optional();
     }
 
-    public long insert(long userId, Long employerId, LocalDate date, BigDecimal gross) {
+    public long insert(long userId, Long employerId, LocalDate date, BigDecimal gross, String position,
+                       String changeType) {
         return jdbc.sql("""
-                insert into salary_change (user_id, employer_id, effective_on, gross_monthly)
-                values (:u,:e,:d,:g) returning id""")
+                insert into salary_change (user_id, employer_id, effective_on, gross_monthly, position, change_type)
+                values (:u,:e,:d,:g,:p,:t) returning id""")
                 .param("u", userId).param("e", employerId).param("d", date).param("g", gross)
+                .param("p", position).param("t", changeType)
                 .query(Long.class).single();
     }
 
-    public boolean update(long userId, long id, Long employerId, LocalDate date, BigDecimal gross) {
+    public boolean update(long userId, long id, Long employerId, LocalDate date, BigDecimal gross, String position,
+                          String changeType) {
         return jdbc.sql("""
-                update salary_change set employer_id=:e, effective_on=:d, gross_monthly=:g
+                update salary_change set employer_id=:e, effective_on=:d, gross_monthly=:g, position=:p,
+                    change_type=:t
                 where id=:id and user_id=:u""")
                 .param("e", employerId).param("d", date).param("g", gross).param("id", id).param("u", userId)
+                .param("p", position).param("t", changeType)
                 .update() > 0;
     }
 

@@ -74,7 +74,7 @@ public final class Rows {
     }
 
     public record SalaryChangeRow(long id, long userId, Long employerId, LocalDate effectiveOn,
-                                  BigDecimal grossMonthly) {
+                                  BigDecimal grossMonthly, String position, String changeType) {
     }
 
     public record LedgerEntryRow(long id, long userId, String fund, String kind, LocalDate entryDate,

@@ -107,6 +107,29 @@ class SalaryChangeApiTest {
     }
 
     @Test
+    void anEntryCanCarryAPositionAndAType() throws Exception {
+        MockHttpSession s = login();
+        long emp = employerId(s);
+        String body = "{\"employerId\":%d,\"effectiveOn\":\"2093-01-01\",\"grossMonthly\":7000,%s}";
+        String created = mvc.perform(post("/api/salary-changes").session(s).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body.formatted(emp, "\"position\":\" Senior Developer \",\"changeType\":\"PROMOTION\"")))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.position").value("Senior Developer"))
+                .andExpect(jsonPath("$.changeType").value("PROMOTION"))
+                .andReturn().getResponse().getContentAsString();
+        long id = ((Number) JsonPath.read(created, "$.id")).longValue();
+        // both are optional and a blank position is none
+        mvc.perform(put("/api/salary-changes/" + id).session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(body.formatted(emp, "\"position\":\"  \",\"changeType\":null")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.position").doesNotExist())
+                .andExpect(jsonPath("$.changeType").doesNotExist());
+        mvc.perform(put("/api/salary-changes/" + id).session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(body.formatted(emp, "\"changeType\":\"OTHER\"")))
+                .andExpect(status().isBadRequest());
+        mvc.perform(delete("/api/salary-changes/" + id).session(s).with(csrf())).andExpect(status().isNoContent());
+    }
+
+    @Test
     void invalidEntriesAreRejected() throws Exception {
         MockHttpSession s = login();
         mvc.perform(post("/api/salary-changes").session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)

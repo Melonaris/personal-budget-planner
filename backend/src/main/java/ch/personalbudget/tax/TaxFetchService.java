@@ -24,8 +24,10 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -80,6 +82,9 @@ public class TaxFetchService {
         return t;
     });
     private boolean firstRequestDone;
+    /** Checks per user that are waiting for the worker or running, and the table being filled right now. */
+    private final Map<Long, Integer> pendingChecks = new ConcurrentHashMap<>();
+    private volatile Long activeTableId;
 
     @Autowired
     public TaxFetchService(EstvClient client, PeopleRepo people, ScenarioRepo scenarios, TaxProfileService profiles,
@@ -164,13 +169,27 @@ public class TaxFetchService {
         if (!enabled) {
             return;
         }
+        pendingChecks.merge(userId, 1, Integer::sum);
         worker.submit(() -> {
             try {
                 checkUser(userId, force);
             } catch (RuntimeException e) {
                 log.error("Tax table check for user {} failed", userId, e);
+            } finally {
+                pendingChecks.computeIfPresent(userId, (id, n) -> n > 1 ? n - 1 : null);
             }
         });
+    }
+
+    /** True while the rows of this table are being fetched. */
+    public boolean isLoading(long tableId) {
+        Long active = activeTableId;
+        return active != null && active == tableId;
+    }
+
+    /** True while a check of this user's tables is waiting or running. */
+    public boolean isCheckPending(long userId) {
+        return pendingChecks.containsKey(userId);
     }
 
     /** Fetches every missing table of the user that is due. Runs in the calling thread. */
@@ -218,6 +237,7 @@ public class TaxFetchService {
             return true;
         }
         int failures = 0;
+        activeTableId = tableId;
         try {
             Located located = locationId(municipality, s.year());
             if (located.id() == null) {
@@ -264,6 +284,8 @@ public class TaxFetchService {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return false;
+        } finally {
+            activeTableId = null;
         }
     }
 

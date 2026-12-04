@@ -38,6 +38,8 @@ export class BudgetPage {
   protected readonly calc = signal<Calculation | null>(null);
   protected readonly calcError = signal<string | null>(null);
   protected readonly actionError = signal<string | null>(null);
+  /** The calculation failed because there is nothing to calculate the taxes with. */
+  protected readonly taxDataMissing = computed(() => ['NO_TAX_TABLE', 'NO_MUNICIPALITY'].includes(this.calcError() ?? ''));
 
   protected readonly itemDialog = signal<{ item: Item | null; groupId: number; savings: boolean } | null>(null);
   /** Groups that are folded to their title and sum (all groups start expanded). */

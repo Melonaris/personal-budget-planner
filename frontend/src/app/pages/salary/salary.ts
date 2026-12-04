@@ -117,7 +117,10 @@ function localToday(): string {
                 @for (v of paged().items; track v.change.employerId + '/' + v.change.id) {
                   <tr>
                     <td><button type="button" class="link" (click)="edit(v, cur)" [attr.aria-label]="('salary.edit' | translate) + ' ' + dateText(v.change.effectiveOn)">{{ dateText(v.change.effectiveOn) }}</button></td>
-                    <td>{{ kindKey(v) | translate }}</td>
+                    <td>
+                      {{ kindKey(v) | translate }}
+                      @if (v.change.position) { <div class="muted small">{{ v.change.position }}</div> }
+                    </td>
                     <td [class.pos]="(v.changeChf ?? 0) > 0" [class.neg]="(v.changeChf ?? 0) < 0">
                       @if (v.changeChf !== null && v.changePercent !== null) {
                         {{ signed(v.changeChf) || '0.00' }} ({{ signed(v.changePercent) || '0.00' }} %)
@@ -406,6 +409,7 @@ export class SalaryPage {
 
   protected kindKey(v: SalaryChangeView): string {
     if (v.start) { return 'salary.kindStart'; }
+    if (v.change.changeType) { return 'salary.types.' + v.change.changeType; }
     return (v.changeChf ?? 0) < 0 ? 'salary.kindCut' : 'salary.kindRaise';
   }
 

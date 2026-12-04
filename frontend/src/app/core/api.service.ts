@@ -131,6 +131,9 @@ export class ApiService {
   previewTaxTable(scenarioId: number, body: TaxPreviewBody): Observable<TaxPreview> {
     return this.http.post<TaxPreview>(`/api/scenarios/${scenarioId}/tax-table/preview`, body);
   }
+  previewTaxStatus(scenarioId: number, body: TaxPreviewBody): Observable<TaxStatus> {
+    return this.http.post<TaxStatus>(`/api/scenarios/${scenarioId}/tax-status/preview`, body);
+  }
   retryTaxFetch(scenarioId: number): Observable<void> {
     return this.http.post<void>(`/api/scenarios/${scenarioId}/tax-status/retry`, {});
   }

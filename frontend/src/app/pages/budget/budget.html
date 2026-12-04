@@ -117,8 +117,11 @@
                 <span class="chev" aria-hidden="true">{{ isCollapsed(gv.group.id) ? '▸' : '▾' }}</span>{{ gv.group.name }}
               </button>
             </h2>
-            <span class="total num">{{ (gv.group.kind === 'SAVINGS' ? savingsTotal() : result()?.groupTotals?.[gv.group.name]) | chf }}</span>
+            <span class="total num">{{ (gv.group.kind === 'SAVINGS' ? (result() ? savingsTotal() : null) : result()?.groupTotals?.[gv.group.name]) | chf }}</span>
           </header>
+          @if (gv.group.kind === 'SAVINGS' && taxDataMissing()) {
+            <div class="banner warn small" role="status">{{ 'savings.noTaxData' | translate }}</div>
+          }
           @if (!isCollapsed(gv.group.id)) {
           @if (gv.group.kind === 'SAVINGS') {
             <!-- primary: Säule 3a first, then own positions -->

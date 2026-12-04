@@ -10,6 +10,8 @@ import ch.personalbudget.service.SalaryChangeService.ChangeView;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -37,7 +39,14 @@ import java.util.List;
 public class SalaryChangeController {
 
     public record ChangeBody(@NotNull Long employerId, @NotNull LocalDate effectiveOn,
-                             @NotNull @DecimalMin(value = "0", inclusive = false) BigDecimal grossMonthly) {
+                             @NotNull @DecimalMin(value = "0", inclusive = false) BigDecimal grossMonthly,
+                             @Size(max = 100) String position,
+                             @Pattern(regexp = "PROMOTION|DEMOTION|RAISE") String changeType) {
+
+        /** A blank position is no position. */
+        public ChangeBody {
+            position = position == null || position.isBlank() ? null : position.strip();
+        }
     }
 
     private final SalaryChangeRepo repo;
@@ -62,7 +71,8 @@ public class SalaryChangeController {
     @ResponseStatus(HttpStatus.CREATED)
     public SalaryChangeRow create(@AuthenticationPrincipal AppUser me, @Valid @RequestBody ChangeBody b) {
         checkEmployer(me, b);
-        return get(me, repo.insert(me.id(), b.employerId(), b.effectiveOn(), b.grossMonthly()));
+        return get(me, repo.insert(me.id(), b.employerId(), b.effectiveOn(), b.grossMonthly(), b.position(),
+                b.changeType()));
     }
 
     @PutMapping("/salary-changes/{id}")
@@ -70,7 +80,8 @@ public class SalaryChangeController {
                                   @Valid @RequestBody ChangeBody b) {
         get(me, id);
         checkEmployer(me, b);
-        repo.update(me.id(), id, b.employerId(), b.effectiveOn(), b.grossMonthly());
+        repo.update(me.id(), id, b.employerId(), b.effectiveOn(), b.grossMonthly(), b.position(),
+                b.changeType());
         return get(me, id);
     }
 
