@@ -117,6 +117,8 @@ export interface ScenarioDetail {
   scenario: Scenario;
   groups: GroupView[];
   savingsTargets: Target[];
+  /** without the ones that are paid off */
+  credits: BudgetCredit[];
 }
 
 export interface CalcResult {
@@ -156,6 +158,8 @@ export interface Calculation {
   /** the balance the budget works with: the ledger's if there is one, else the scenario's */
   emergencyBalance: number;
   emergencyFromLedger: boolean;
+  /** sum of the credit payments that count today */
+  creditsTotal: number;
 }
 
 /** thirteenthMonths is empty when the 13th salary is spread over all payments, else the months (1 to 12) it is paid in. */
@@ -302,16 +306,18 @@ export interface AccountBody {
 
 export interface Credit {
   id: number;
-  scenarioId: number;
+  userId: number;
   name: string;
   /** a fraction: 0.007 = 0.7 % */
   yearlyRate: number;
+  /** null: interest from the first draw */
+  interestFrom: string | null;
   repaymentStart: string;
   runtimeMonths: number;
-  active: boolean;
-  autoActivate: boolean;
   essential: boolean;
   accountId: number | null;
+  /** the day it was marked as paid off by hand */
+  paidOffOn: string | null;
 }
 
 export interface Draw {
@@ -334,18 +340,30 @@ export interface CreditSummary {
 export interface CreditView {
   credit: Credit;
   draws: Draw[];
+  /** marked as paid off, or the month of the last payment is over: no budget shows it any more */
+  finished: boolean;
+  /** month, e.g. 2033-12 */
+  lastPayment: string;
+  summary: CreditSummary;
+}
+
+/** A credit that was added to a scenario. */
+export interface BudgetCredit {
+  credit: Credit;
+  /** null: counts from its repayment start on; true or false: switched by hand */
+  active: boolean | null;
   /** true if the payment is part of the budget today */
   countsNow: boolean;
+  lastPayment: string;
   summary: CreditSummary;
 }
 
 export interface CreditBody {
   name: string;
   yearlyRate: number;
+  interestFrom: string | null;
   repaymentStart: string;
   runtimeMonths: number;
-  active: boolean;
-  autoActivate: boolean;
   essential: boolean;
   accountId: number | null;
   draws: { date: string; amount: number }[];

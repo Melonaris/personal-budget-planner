@@ -10,14 +10,15 @@ import { TaxSection, toBody } from './tax-dialog';
 
 /**
  * Settings of one scenario: work, taxes and showing the Sparen group (the savings details live in the Sparen section).
- * With `create` the same form sets up a new scenario, prefilled from `scenario`, which is copied.
+ * With `create` the same form sets up a copy of `scenario`, prefilled with all its values.
  */
 @Component({
   selector: 'app-scenario-dialog',
   imports: [Modal, ReactiveFormsModule, TranslatePipe, TaxSection],
   template: `
-    <app-modal [title]="(create() ? 'scenario.new' : 'scenario.settings') | translate" (closed)="closed.emit()">
+    <app-modal [title]="(create() ? 'scenario.duplicate' : 'scenario.settings') | translate" (closed)="closed.emit()">
       <div class="stack" [formGroup]="form">
+        @if (create()) { <p class="muted small intro">{{ 'scenario.duplicateHelp' | translate: { name: scenario().name } }}</p> }
         <label>
           {{ 'scenario.name' | translate }}
           <input formControlName="name" maxlength="200" />
@@ -87,7 +88,7 @@ import { TaxSection, toBody } from './tax-dialog';
       </div>
     </app-modal>
   `,
-  styles: `hr { width: 100%; border: none; border-top: 1px solid var(--line); margin: 0; }`,
+  styles: `hr { width: 100%; border: none; border-top: 1px solid var(--line); margin: 0; } .intro { margin: 0; }`,
 })
 export class ScenarioDialog implements OnInit {
   readonly scenario = input.required<Scenario>();
@@ -128,9 +129,8 @@ export class ScenarioDialog implements OnInit {
     const s = this.scenario();
     this.showSavings.set(!(this.savingsGroup()?.group.hidden ?? false));
     this.form.patchValue({
-      name: this.create() ? '' : s.name, employerId: s.employerId,
-      yearFollowsCurrent: this.create() || s.yearFollowsCurrent,
-      year: this.create() ? this.currentYear : s.year, homeofficeDays: s.homeofficeDays,
+      name: this.create() ? this.translate.instant('scenario.copyName', { name: s.name }) : s.name,
+      employerId: s.employerId, yearFollowsCurrent: s.yearFollowsCurrent, year: s.year, homeofficeDays: s.homeofficeDays,
       holidayWeeks: s.holidayWeeks, thresholdPercent: round2(s.savingsThreshold * 100),
       marginPercent: round2(s.safetyMargin * 100),
     });

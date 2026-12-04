@@ -10,6 +10,8 @@ import ch.personalbudget.data.Rows.TargetRow;
 import ch.personalbudget.data.ScenarioRepo;
 import ch.personalbudget.security.AppUser;
 import ch.personalbudget.service.CalculationService;
+import ch.personalbudget.service.CreditService;
+import ch.personalbudget.service.CreditService.BudgetCredit;
 import ch.personalbudget.service.LedgerService;
 import ch.personalbudget.tax.TaxFetchService;
 import jakarta.validation.Valid;
@@ -120,7 +122,9 @@ public class BudgetController {
     public record GroupView(GroupRow group, List<ItemRow> items) {
     }
 
-    public record ScenarioDetail(ScenarioRow scenario, List<GroupView> groups, List<TargetRow> savingsTargets) {
+    /** credits: the ones added to this scenario that are not paid off yet. */
+    public record ScenarioDetail(ScenarioRow scenario, List<GroupView> groups, List<TargetRow> savingsTargets,
+                                 List<BudgetCredit> credits) {
     }
 
     private final ScenarioRepo scenarios;
@@ -129,9 +133,12 @@ public class BudgetController {
     private final AccountRepo accounts;
     private final TaxFetchService fetch;
     private final LedgerService ledger;
+    private final CreditService credits;
 
     public BudgetController(ScenarioRepo scenarios, PeopleRepo people, CalculationService calculation,
-                            AccountRepo accounts, TaxFetchService fetch, LedgerService ledger) {
+                            AccountRepo accounts, TaxFetchService fetch, LedgerService ledger,
+                            CreditService credits) {
+        this.credits = credits;
         this.fetch = fetch;
         this.ledger = ledger;
         this.scenarios = scenarios;
@@ -152,7 +159,7 @@ public class BudgetController {
         ScenarioRow s = scenario(me, id);
         List<GroupView> groups = scenarios.groups(id).stream()
                 .map(g -> new GroupView(g, scenarios.items(g.id()))).toList();
-        return new ScenarioDetail(s, groups, scenarios.targets(id));
+        return new ScenarioDetail(s, groups, scenarios.targets(id), credits.ofScenario(me.id(), id));
     }
 
     /** Creates a scenario as a full copy of another one (default: the base scenario "Monatsbudget"). */
@@ -253,6 +260,7 @@ public class BudgetController {
     public GroupRow addGroup(@AuthenticationPrincipal AppUser me, @PathVariable long id,
                              @Valid @RequestBody GroupBody body) {
         scenario(me, id);
+        checkSwitch(me, id, true, body.active());
         int order = body.sortOrder() != null ? body.sortOrder() : scenarios.groups(id).size();
         long gid = scenarios.insertGroup(id, body.name().trim(), body.active() == null || body.active(), order);
         return group(me, gid);
@@ -262,6 +270,7 @@ public class BudgetController {
     public GroupRow updateGroup(@AuthenticationPrincipal AppUser me, @PathVariable long id,
                                 @Valid @RequestBody GroupBody body) {
         GroupRow g = group(me, id);
+        checkSwitch(me, g.scenarioId(), g.active(), body.active());
         scenarios.updateGroup(id, body.name().trim(), body.active() == null ? g.active() : body.active(),
                 body.sortOrder() == null ? g.sortOrder() : body.sortOrder());
         if (body.hidden() != null && body.hidden() != g.hidden()) {
@@ -292,7 +301,7 @@ public class BudgetController {
     @ResponseStatus(HttpStatus.CREATED)
     public ItemRow addItem(@AuthenticationPrincipal AppUser me, @PathVariable long id,
                            @Valid @RequestBody ItemBody b) {
-        group(me, id);
+        checkSwitch(me, group(me, id).scenarioId(), true, b.active());
         checkAccount(me, b.accountId());
         int order = b.sortOrder() != null ? b.sortOrder() : scenarios.items(id).size();
         long iid = scenarios.insertItem(id, b.name().trim(), b.amount(), orElse(b.timesPerYear(), 12),
@@ -305,6 +314,7 @@ public class BudgetController {
     public ItemRow updateItem(@AuthenticationPrincipal AppUser me, @PathVariable long id,
                               @Valid @RequestBody ItemBody b) {
         ItemRow i = item(me, id);
+        checkSwitch(me, group(me, i.groupId()).scenarioId(), i.active(), b.active());
         checkAccount(me, b.accountId());
         scenarios.updateItem(id, b.name().trim(), b.amount(), orElse(b.timesPerYear(), i.timesPerYear()),
                 b.kind() == null ? i.kind() : b.kind(), orElse(b.sharedBy(), i.sharedBy()),
@@ -358,6 +368,16 @@ public class BudgetController {
     private ItemRow item(AppUser me, long id) {
         return scenarios.findItem(me.id(), id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "NOT_FOUND"));
+    }
+
+    /**
+     * The base scenario shows what is real: nothing in it can be switched off, only deleted. What was already off
+     * can be switched on again.
+     */
+    private void checkSwitch(AppUser me, long scenarioId, boolean current, Boolean wanted) {
+        if (current && Boolean.FALSE.equals(wanted) && scenario(me, scenarioId).isBase()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "BASE_SCENARIO_HAS_NO_SWITCHES");
+        }
     }
 
     /** An account id, if given, must belong to the user. */

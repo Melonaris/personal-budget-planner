@@ -1,7 +1,5 @@
 package ch.personalbudget.data;
 
-import ch.personalbudget.data.Rows.CreditRow;
-import ch.personalbudget.data.Rows.DrawRow;
 import ch.personalbudget.data.Rows.GroupRow;
 import ch.personalbudget.data.Rows.ItemRow;
 import ch.personalbudget.data.Rows.ScenarioRow;
@@ -115,7 +113,7 @@ public class ScenarioRepo {
         return s.yearFollowsCurrent() ? s.withYear(LocalDate.now(clock).getYear()) : s;
     }
 
-    /** Deep copy: settings, savings targets, groups and items. */
+    /** Deep copy: settings, savings targets, groups and items. The credits are not copied, only which ones are in it. */
     @Transactional
     public long copy(long userId, ScenarioRow source, String newName) {
         long newId = insert(userId, false, new ScenarioSettings(newName, source.employerId(), source.year(),
@@ -133,73 +131,11 @@ public class ScenarioRepo {
                         i.essential(), i.note(), i.sortOrder(), i.accountId(), i.savingsSlot(), i.free());
             }
         }
-        for (CreditRow c : credits(source.id())) {
-            long cid = insertCredit(newId, c);
-            for (DrawRow d : draws(c.id())) {
-                insertDraw(cid, d.drawDate(), d.amount());
-            }
-        }
-        return newId;
-    }
-
-    // ---- credits ----
-
-    public List<CreditRow> credits(long scenarioId) {
-        return jdbc.sql("select * from credit where scenario_id=:s order by name, id")
-                .param("s", scenarioId).query(CreditRow.class).list();
-    }
-
-    public Optional<CreditRow> findCredit(long userId, long id) {
-        return jdbc.sql("""
-                select c.* from credit c join scenario s on s.id = c.scenario_id
-                where c.id=:id and s.user_id=:u""").param("id", id).param("u", userId)
-                .query(CreditRow.class).optional();
-    }
-
-    public boolean creditNameExists(long scenarioId, String name, long exceptId) {
-        return jdbc.sql("select count(*) from credit where scenario_id=:s and name=:n and id <> :id")
-                .param("s", scenarioId).param("n", name).param("id", exceptId).query(Long.class).single() > 0;
-    }
-
-    public long insertCredit(long scenarioId, CreditRow c) {
-        return jdbc.sql("""
-                insert into credit (scenario_id, name, yearly_rate, repayment_start, runtime_months, active,
-                  auto_activate, essential, account_id)
-                values (:s,:n,:r,:d,:m,:a,:aa,:e,:acct) returning id""")
-                .param("s", scenarioId).param("n", c.name()).param("r", c.yearlyRate()).param("d", c.repaymentStart())
-                .param("m", c.runtimeMonths()).param("a", c.active()).param("aa", c.autoActivate())
-                .param("e", c.essential()).param("acct", c.accountId()).query(Long.class).single();
-    }
-
-    public void updateCredit(long id, CreditRow c) {
         jdbc.sql("""
-                update credit set name=:n, yearly_rate=:r, repayment_start=:d, runtime_months=:m, active=:a,
-                  auto_activate=:aa, essential=:e, account_id=:acct where id=:id""")
-                .param("n", c.name()).param("r", c.yearlyRate()).param("d", c.repaymentStart())
-                .param("m", c.runtimeMonths()).param("a", c.active()).param("aa", c.autoActivate())
-                .param("e", c.essential()).param("acct", c.accountId()).param("id", id).update();
-    }
-
-    public void deleteCredit(long id) {
-        jdbc.sql("delete from credit where id=:id").param("id", id).update();
-    }
-
-    public List<DrawRow> draws(long creditId) {
-        return jdbc.sql("select * from credit_draw where credit_id=:c order by draw_date, id")
-                .param("c", creditId).query(DrawRow.class).list();
-    }
-
-    public void insertDraw(long creditId, LocalDate date, BigDecimal amount) {
-        jdbc.sql("insert into credit_draw (credit_id, draw_date, amount) values (:c,:d,:a)")
-                .param("c", creditId).param("d", date).param("a", amount).update();
-    }
-
-    @Transactional
-    public void replaceDraws(long creditId, List<DrawRow> draws) {
-        jdbc.sql("delete from credit_draw where credit_id=:c").param("c", creditId).update();
-        for (DrawRow d : draws) {
-            insertDraw(creditId, d.drawDate(), d.amount());
-        }
+                insert into scenario_credit (scenario_id, credit_id, active)
+                select :n, credit_id, active from scenario_credit where scenario_id=:s""")
+                .param("n", newId).param("s", source.id()).update();
+        return newId;
     }
 
     // ---- savings targets ----

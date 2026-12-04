@@ -32,7 +32,7 @@ Never committed (see `.gitignore`): `.env`, the original spreadsheet, logs and b
 | Database schema (Flyway `V1__init.sql`) and data access | Done |
 | Login (session cookie, CSRF, bcrypt hashes), demo user | Done |
 | REST API: scenarios (copy/save), groups, items, savings targets, employers + yearly settings, municipalities, tax table import, calculation | Done, 14 integration tests against a real PostgreSQL |
-| Credits (draws, deferred repayment, on/off) and bank accounts (assign items, credits, savings targets; monthly transfer summary): database, API, UI | Done, 14 more backend tests |
+| Credits (of the user, added to scenarios; draws, yearly interest, deferred repayment, paid off) and bank accounts (assign items, credits, savings targets; monthly transfer summary): database, API, UI | Done, 14 more backend tests |
 | Salary-change view (log with change in CHF and %, step chart): database, API, UI | Done, 14 more backend tests, 4 more frontend tests |
 | Charts page "Diagramme" (cost breakdown, savings over time with booked history + projection, credit balance curve) and the savings ledger: database, API, UI | Done, 20 more backend tests, 6 more frontend tests |
 | Full-stack Docker Compose (db + backend + frontend/nginx, db unpublished, first user from `.env`) | Done, 5 more backend tests; image build and login through nginx checked by hand |
@@ -142,17 +142,19 @@ header: read the `XSRF-TOKEN` cookie and send its value as `X-XSRF-TOKEN`.
 | `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me` | Session login |
 | `GET/POST /api/scenarios`, `GET/PUT/DELETE /api/scenarios/{id}` | Scenarios. POST copies the base scenario "Monatsbudget" (or `copyFromId`). |
 | `PUT /api/scenarios/{id}/savings-targets` | Savings split (shares must add up to 100 %) |
-| `POST /api/scenarios/{id}/groups`, `PUT/DELETE /api/groups/{id}` | Budget groups (can be switched off) |
-| `POST /api/groups/{id}/items`, `PUT/DELETE /api/items/{id}` | Budget items |
+| `POST /api/scenarios/{id}/groups`, `PUT/DELETE /api/groups/{id}` | Budget groups (can be switched off, except in the base scenario) |
+| `POST /api/groups/{id}/items`, `PUT/DELETE /api/items/{id}` | Budget items (same rule for switching off) |
 | `GET /api/scenarios/{id}/calculation` | Monthly budget result and warning codes |
 | `GET/POST /api/employers`, `PUT /api/employers/{id}/years/{year}` | Employers and yearly salary, rates, PK |
 | `GET/POST /api/accounts`, `PUT/DELETE /api/accounts/{id}` | Bank accounts. Deleting one only clears the links. |
-| `GET/POST /api/scenarios/{id}/credits`, `PUT/DELETE /api/credits/{id}` | Credits of a scenario with their draws (the monthly payment is calculated) |
+| `GET/POST /api/credits`, `PUT/DELETE /api/credits/{id}` | Credits of the user with their draws (the monthly payment is calculated) |
+| `PUT /api/credits/{id}/paid-off` | Mark as paid off (gone from every budget) or take that back |
+| `POST /api/scenarios/{id}/credits`, `PUT/DELETE /api/scenarios/{id}/credits/{creditId}` | Add a credit to a scenario, switch it on or off there (not in the base scenario), remove it. `GET /api/scenarios/{id}` lists them |
 | `GET /api/scenarios/{id}/transfers` | What flows to each account per month |
 | `GET/POST /api/salary-changes`, `PUT/DELETE /api/salary-changes/{id}` | Salary-change log (date, employer, new monthly gross). Never feeds the budget. |
 | `GET /api/ledger`, `POST /api/ledger/opening`, `POST /api/ledger/entries`, `DELETE /api/ledger/entries/{id}`, `PUT /api/ledger/emergency-balance` | Savings ledger (real balances). Opening balances are entered once. The app books the base budget's monthly amounts at each month-end (missed months are caught up and flagged). You add withdrawals, extra deposits and corrections; only those can be deleted. |
 | `GET /api/scenarios/{id}/savings-chart?horizon=THIS_YEAR\|NEXT_YEAR\|FIVE_YEARS` | Booked history plus projection per fund |
-| `GET /api/credits/{id}/curve` | Balance per month: grows to the repayment start, then falls to 0 |
+| `GET /api/credits/{id}/curve` | Balance per month: grows at each year end until the repayment starts, then falls to 0 |
 | `GET/POST /api/municipalities` | Tax municipalities. `POST` takes an optional `estvId` (ESTV location id) |
 | `GET /api/municipalities/search?q=8887 Mels&year=2026` | Looks a place up at the ESTV (one request, at most one per second); returns `locationId`, `city`, `canton`, `zip` |
 | `GET/PUT /api/scenarios/{id}/tax-table` | Tax table of the scenario's municipality, year and tax profile (manual import) |

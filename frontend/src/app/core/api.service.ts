@@ -60,12 +60,22 @@ export class ApiService {
   addAccount(body: AccountBody): Observable<Account> { return this.http.post<Account>('/api/accounts', body); }
   updateAccount(id: number, body: AccountBody): Observable<Account> { return this.http.put<Account>(`/api/accounts/${id}`, body); }
   deleteAccount(id: number): Observable<void> { return this.http.delete<void>(`/api/accounts/${id}`); }
-  credits(scenarioId: number): Observable<CreditView[]> { return this.http.get<CreditView[]>(`/api/scenarios/${scenarioId}/credits`); }
-  addCredit(scenarioId: number, body: CreditBody): Observable<CreditView> {
-    return this.http.post<CreditView>(`/api/scenarios/${scenarioId}/credits`, body);
-  }
+  credits(): Observable<CreditView[]> { return this.http.get<CreditView[]>('/api/credits'); }
+  addCredit(body: CreditBody): Observable<CreditView> { return this.http.post<CreditView>('/api/credits', body); }
   updateCredit(id: number, body: CreditBody): Observable<CreditView> { return this.http.put<CreditView>(`/api/credits/${id}`, body); }
   deleteCredit(id: number): Observable<void> { return this.http.delete<void>(`/api/credits/${id}`); }
+  setCreditPaidOff(id: number, paidOff: boolean): Observable<CreditView> {
+    return this.http.put<CreditView>(`/api/credits/${id}/paid-off`, { paidOff });
+  }
+  addCreditToScenario(scenarioId: number, creditId: number): Observable<void> {
+    return this.http.post<void>(`/api/scenarios/${scenarioId}/credits`, { creditId });
+  }
+  switchCredit(scenarioId: number, creditId: number, active: boolean): Observable<void> {
+    return this.http.put<void>(`/api/scenarios/${scenarioId}/credits/${creditId}`, { active });
+  }
+  removeCreditFromScenario(scenarioId: number, creditId: number): Observable<void> {
+    return this.http.delete<void>(`/api/scenarios/${scenarioId}/credits/${creditId}`);
+  }
   transfers(scenarioId: number): Observable<AccountTransfer[]> {
     return this.http.get<AccountTransfer[]>(`/api/scenarios/${scenarioId}/transfers`);
   }

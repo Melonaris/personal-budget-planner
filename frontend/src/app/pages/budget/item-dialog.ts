@@ -93,7 +93,10 @@ const TIMES: Record<Exclude<IntervalChoice, 'CUSTOM'>, number> = { MONTHLY: 12, 
           <input formControlName="note" />
         </label>
         <div class="row">
-          <label class="switch"><input type="checkbox" formControlName="active" />{{ 'item.active' | translate }}</label>
+          <!-- the base scenario has no switches; what is still off there can be switched on -->
+          @if (!base() || item()?.active === false) {
+            <label class="switch"><input type="checkbox" formControlName="active" />{{ 'item.active' | translate }}</label>
+          }
           <label class="switch"><input type="checkbox" formControlName="essential" />{{ 'item.essential' | translate }}</label>
         </div>
         <p class="muted small">{{ 'item.essentialHelp' | translate }}</p>
@@ -115,6 +118,8 @@ export class ItemDialog implements OnInit {
   readonly groupId = input.required<number>();
   /** True for the Sparen group: the item gets a slot (primary/secondary) and Gebunden/Freiverfügbar. */
   readonly savings = input(false);
+  /** True in the base scenario, where positions are not switched on and off. */
+  readonly base = input(false);
   readonly saved = output<void>();
   readonly closed = output<void>();
 

@@ -415,13 +415,18 @@ class LedgerApiTest {
         MockHttpSession s = login();
         open(s, "{}");
         long sc = copyScenario(s, "Ledger Kredit");
-        // 1200 drawn, no interest, 12 months: payment 100 from June 2026 on (auto-activated)
-        mvc.perform(post("/api/scenarios/" + sc + "/credits").session(s).with(csrf())
+        // 1200 drawn, no interest, 12 months: payment 100 from June 2026 on
+        String created = mvc.perform(post("/api/credits").session(s).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                         {"name":"Start im Juni","yearlyRate":0,"repaymentStart":"2026-06-01","runtimeMonths":12,
-                         "active":false,"autoActivate":true,"essential":false,"accountId":null,
-                         "draws":[{"date":"2026-01-10","amount":1200}]}""")).andExpect(status().isCreated());
+                         "essential":false,"accountId":null,
+                         "draws":[{"date":"2026-01-10","amount":1200}]}""")).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        mvc.perform(post("/api/scenarios/" + sc + "/credits").session(s).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"creditId\":%s}".formatted((Object) JsonPath.read(created, "$.credit.id"))))
+                .andExpect(status().isNoContent());
         clock.setDate("2026-03-10");
         List<Number> spar = JsonPath.read(json(s, "/api/scenarios/" + sc + "/savings-chart?horizon=THIS_YEAR"),
                 "$.projection[*].balances.Sparkonto");
@@ -435,12 +440,11 @@ class LedgerApiTest {
     @Test
     void creditCurveGrowsThenFallsToZero() throws Exception {
         MockHttpSession s = login();
-        long sc = copyScenario(s, "Kurve");
-        String created = mvc.perform(post("/api/scenarios/" + sc + "/credits").session(s).with(csrf())
+        String created = mvc.perform(post("/api/credits").session(s).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"name":"Kurvenkredit","yearlyRate":0,"repaymentStart":"2060-01-01","runtimeMonths":12,
-                                 "active":false,"autoActivate":false,"essential":false,"accountId":null,
+                                 "essential":false,"accountId":null,
                                  "draws":[{"date":"2059-01-15","amount":12000}]}"""))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         long id = ((Number) JsonPath.read(created, "$.credit.id")).longValue();

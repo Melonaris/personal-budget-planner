@@ -366,11 +366,11 @@ export class ChartsPage {
     try {
       const [calc, credits] = await Promise.all([
         firstValueFrom(this.api.calculation(id)).catch((e) => { this.error.set(this.translate.instant('error.' + errorCode(e))); return null; }),
-        firstValueFrom(this.api.credits(id)),
+        firstValueFrom(this.api.credits()),
       ]);
       this.calc.set(calc);
       this.credits.set(credits);
-      this.creditId.set(credits.some((c) => c.credit.id === this.creditId()) ? this.creditId() : credits[0]?.credit.id ?? null);
+      this.creditId.set(credits.some((c) => c.credit.id === this.creditId()) ? this.creditId() : (credits.find((c) => !c.finished) ?? credits[0])?.credit.id ?? null);
       await Promise.all([this.loadLedger(), this.loadChart(), this.loadCurve()]);
     } catch (e) {
       this.error.set(this.translate.instant('error.' + errorCode(e)));

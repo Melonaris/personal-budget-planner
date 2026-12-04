@@ -94,9 +94,14 @@ public final class Rows {
     public record AccountRow(long id, long userId, String name, String bank) {
     }
 
-    public record CreditRow(long id, long scenarioId, String name, BigDecimal yearlyRate, LocalDate repaymentStart,
-                            int runtimeMonths, boolean active, boolean autoActivate, boolean essential,
-                            Long accountId) {
+    /** A credit belongs to the user. interestFrom null = interest from the first draw; paidOffOn is set by hand. */
+    public record CreditRow(long id, long userId, String name, BigDecimal yearlyRate, LocalDate interestFrom,
+                            LocalDate repaymentStart, int runtimeMonths, boolean essential, Long accountId,
+                            LocalDate paidOffOn) {
+    }
+
+    /** A credit that was added to a scenario. active null = it follows its dates, else switched on or off by hand. */
+    public record ScenarioCreditRow(long scenarioId, long creditId, Boolean active) {
     }
 
     public record DrawRow(long id, long creditId, LocalDate drawDate, BigDecimal amount) {

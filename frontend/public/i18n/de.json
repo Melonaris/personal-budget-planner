@@ -35,6 +35,15 @@
     "choose": "– wählen –",
     "loading": "Wird geladen …"
   },
+  "month": {
+    "placeholder": "mm . yyyy",
+    "chooseYear": "Jahr wählen",
+    "clear": "Leeren",
+    "earlierYears": "Frühere Jahre",
+    "laterYears": "Spätere Jahre",
+    "previousYear": "Vorheriges Jahr",
+    "nextYear": "Nächstes Jahr"
+  },
   "scenario": {
     "yearCurrent": "Aktuelles Jahr ({{year}})",
     "yearFixed": "Festes Jahr",
@@ -42,7 +51,6 @@
     "yearShown": "Jahr {{year}}",
     "yearShownCurrent": "Jahr {{year}} (aktuell)",
     "select": "Szenario wählen",
-    "new": "Neues Szenario",
     "settings": "Szenario-Einstellungen",
     "name": "Name",
     "employer": "Arbeitgeber (Lohn)",
@@ -66,7 +74,11 @@
     "sum": "Summe",
     "none": "Es ist noch kein Szenario vorhanden.",
     "confirmDelete": "Szenario «{{name}}» wirklich löschen?",
-    "balanceFromLedger": "Wird im Sparverlauf (Seite «Diagramme») geführt und kann dort geändert werden."
+    "balanceFromLedger": "Wird im Sparverlauf (Seite «Diagramme») geführt und kann dort geändert werden.",
+    "duplicate": "Szenario duplizieren",
+    "duplicateShort": "Duplizieren",
+    "duplicateHelp": "Kopiert «{{name}}» mit allen Gruppen, Positionen, Krediten, Sparzielen und Einstellungen. Das Original bleibt unverändert.",
+    "copyName": "{{name}} (Kopie)"
   },
   "group": {
     "title": "Budgetgruppen",
@@ -142,8 +154,7 @@
     "costs": "Kosten",
     "surplus": "Überschuss",
     "ofDisposable": "vom Netto nach Steuern",
-    "lowSavings": "Unter dem Ziel von {{threshold}}.",
-    "ofWhichCredits": "davon Kredite"
+    "lowSavings": "Unter dem Ziel von {{threshold}}."
   },
   "warning": {
     "TAX_ABOVE_TABLE": "Das Einkommen liegt über der obersten Stufe der Steuertabelle. Es wird die letzte Stufe verwendet, die Steuern sind vermutlich zu tief.",
@@ -309,13 +320,14 @@
     "INVALID_PERIOD": "Das Austrittsdatum liegt vor dem Eintrittsdatum.",
     "CHANGE_BEFORE_START": "Die Lohnänderung liegt vor dem Eintrittsdatum. Den Anfangslohn änderst du beim Arbeitgeber.",
     "DEDUCTION_REQUIRED": "Bitte die Abzüge angeben.",
-    "LAST_DEDUCTION": "Die letzten Abzüge lassen sich nicht löschen."
+    "LAST_DEDUCTION": "Die letzten Abzüge lassen sich nicht löschen.",
+    "CREDIT_PAID_OFF": "Dieser Kredit ist abbezahlt.",
+    "BASE_SCENARIO_HAS_NO_SWITCHES": "Im Basis-Szenario lässt sich nichts ausschalten, nur hinzufügen und löschen."
   },
   "credit": {
     "title": "Kredite",
-    "help": "Ein Kredit zählt in der eigenen Kostenzeile «Kredite» im Budget, solange er aktiv ist oder (bei automatischer Aktivierung) ab dem Monat des Rückzahlungsbeginns. Die Rate wird am letzten Tag des Monats bezahlt.",
+    "help": "Kredite gelten für alle Budgets. Im Budget fügst du sie mit «Kredit hinzufügen» ein, dort zählt die Rate ab dem Monat des Rückzahlungsbeginns.",
     "new": "Neuer Kredit",
-    "edit": "Bearbeiten",
     "name": "Name",
     "rate": "Zins pro Jahr (%)",
     "rateShort": "Zins pro Jahr",
@@ -324,30 +336,41 @@
     "runtimeUnit": "Einheit",
     "years": "Jahre",
     "months": "Monate",
-    "startHelp": "Zinsen laufen ab jedem Bezug (monatlich verzinst). Ab dem Rückzahlungsbeginn zahlst du jeden Monat die gleiche Rate, bis der Kredit nach der Laufzeit abbezahlt ist.",
+    "startHelp": "Ab diesem Monat zahlst du an jedem Monatsende die gleiche Rate, bis der Kredit am Ende der Laufzeit abbezahlt ist. Die letzte Rate kann kleiner sein.",
     "draws": "Bezüge",
     "drawsHelp": "Wann wurde wie viel ausbezahlt? Kein Bezug darf nach dem Rückzahlungsbeginn liegen.",
     "drawDate": "Datum des Bezugs",
     "drawAmount": "Betrag (CHF)",
     "addDraw": "+ Bezug hinzufügen",
     "drawsInvalid": "Jeder Bezug braucht ein Datum und einen Betrag grösser als 0.",
-    "active": "Jetzt aktiv",
-    "auto": "Automatisch ab Rückzahlungsbeginn",
-    "activeHelp": "«Jetzt aktiv» nimmt die Rate sofort ins Budget. Mit der automatischen Aktivierung beginnt sie von selbst im Monat des Rückzahlungsbeginns.",
     "payment": "Rate pro Monat",
-    "paymentHelp": "berechnet, auf 0.01 aufgerundet",
     "totalDrawn": "Bezogen",
-    "balanceAtStart": "Schuld bei Rückzahlungsbeginn (mit Zinsen)",
+    "balanceAtStart": "Schuld bei Rückzahlungsbeginn",
     "totalInterest": "Zinsen insgesamt",
-    "inBudget": "Im Budget",
-    "none": "In diesem Szenario gibt es noch keinen Kredit.",
-    "status": {
-      "counts": "Im Budget",
-      "autoLater": "Startet automatisch ab {{start}}",
-      "off": "Nicht im Budget"
-    },
-    "confirmOff": "Kredit «{{name}}» wirklich ausschalten? Die Rate zählt dann nicht mehr im Budget, und die automatische Aktivierung wird ebenfalls ausgeschaltet.",
-    "confirmDelete": "Kredit «{{name}}» mit allen Bezügen löschen?"
+    "none": "Noch kein Kredit erfasst.",
+    "confirmDelete": "Kredit «{{name}}» mit allen Bezügen löschen? Er verschwindet aus allen Budgets.",
+    "edit": "Kredit bearbeiten",
+    "interestFrom": "Zinsen ab",
+    "interestFromOptional": "Zinsen ab (optional)",
+    "interestHelp": "Der Zins wird einmal pro Jahr am 31. Dezember auf der Restschuld berechnet und dazugezählt. Ohne Datum gilt das ab dem ersten Bezug, auch für das Jahr des Bezugs (voller Jahreszins).",
+    "repayment": "Rückzahlung",
+    "from": "ab {{month}}",
+    "until": "bis {{month}}",
+    "noneOpen": "Kein offener Kredit.",
+    "menu": "Aktionen zu {{name}}",
+    "markPaidOff": "Als abbezahlt markieren",
+    "notPaidOff": "Doch nicht abbezahlt",
+    "paidOff": "Abbezahlt",
+    "paidOffLine": "CHF {{drawn}} bezogen, abbezahlt {{month}}",
+    "confirmPaidOff": "Kredit «{{name}}» als abbezahlt markieren? Er verschwindet aus allen Budgets. Du kannst das rückgängig machen.",
+    "add": "Kredit hinzufügen",
+    "noneToAdd": "Es gibt keinen weiteren offenen Kredit. Neue Kredite erfasst du auf der Seite «Kredite».",
+    "manage": "Zur Seite «Kredite»",
+    "editThere": "Auf der Seite «Kredite» bearbeiten",
+    "removeFromBudget": "Aus diesem Budget entfernen",
+    "confirmRemove": "Kredit «{{name}}» aus diesem Budget entfernen? Der Kredit selbst bleibt erhalten.",
+    "countOn": "Wird im Budget gezählt – klicken, um den Kredit nicht zu zählen",
+    "countOff": "Wird nicht gezählt – klicken, um den Kredit zu zählen"
   },
   "account": {
     "title": "Konten",
@@ -432,10 +455,10 @@
     "showTable": "Als Tabelle",
     "showChart": "Als Diagramm",
     "creditCurve": "Kredit: Restschuld",
-    "noCredits": "In diesem Szenario gibt es keinen Kredit.",
+    "noCredits": "Noch kein Kredit erfasst.",
     "balance": "Restschuld",
     "repaymentStart": "Rückzahlung",
-    "creditHelp": "Die Schuld wächst bis zum Rückzahlungsbeginn mit den Zinsen und sinkt dann um die monatliche Rate ({{payment}}) auf 0."
+    "creditHelp": "Die Schuld wächst an jedem Jahresende um den Zins. Ab dem Rückzahlungsbeginn sinkt sie jeden Monat um die Rate ({{payment}}) auf 0."
   },
   "ledger": {
     "title": "Sparverlauf (gebucht)",
