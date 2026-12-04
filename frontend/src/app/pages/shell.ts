@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, HostListener, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
@@ -16,12 +16,20 @@ import { TaskService } from '../core/tasks';
       <nav class="desktop-nav" [attr.aria-label]="'nav.main' | translate">
         <a routerLink="/budget" routerLinkActive="active">{{ 'nav.budget' | translate }}</a>
         <a routerLink="/kredite" routerLinkActive="active">{{ 'nav.credits' | translate }}</a>
-        <a routerLink="/konten" routerLinkActive="active">{{ 'nav.accounts' | translate }}</a>
         <a routerLink="/lohn" routerLinkActive="active">{{ 'nav.salary' | translate }}</a>
-        <a routerLink="/diagramme" routerLinkActive="active">{{ 'nav.charts' | translate }}</a>
-        <a routerLink="/vergleich" routerLinkActive="active">{{ 'nav.compare' | translate }}</a>
         <a routerLink="/aufgaben" routerLinkActive="active">{{ 'nav.tasks' | translate }}@if (tasks.openCount() > 0) { <span class="badge" [attr.aria-label]="'nav.openTasks' | translate: { count: tasks.openCount() }">{{ tasks.openCount() }}</span> }</a>
         <a routerLink="/einstellungen" routerLinkActive="active">{{ 'nav.settings' | translate }}</a>
+        <div class="more">
+          <button type="button" class="more-btn" [class.active]="moreActive()" aria-haspopup="menu" [attr.aria-expanded]="menuOpen()"
+                  [attr.aria-label]="'nav.more' | translate" (click)="toggleMenu($event)">⋯</button>
+          @if (menuOpen()) {
+            <div class="menu" role="menu">
+              <a role="menuitem" routerLink="/konten" routerLinkActive="active">{{ 'nav.accounts' | translate }}</a>
+              <a role="menuitem" routerLink="/diagramme" routerLinkActive="active">{{ 'nav.charts' | translate }}</a>
+              <a role="menuitem" routerLink="/vergleich" routerLinkActive="active">{{ 'nav.compare' | translate }}</a>
+            </div>
+          }
+        </div>
       </nav>
       <span class="grow"></span>
       <span class="user muted small">{{ auth.me()?.username }}</span>
@@ -31,12 +39,20 @@ import { TaskService } from '../core/tasks';
     <nav class="tabbar" [attr.aria-label]="'nav.main' | translate">
       <a routerLink="/budget" routerLinkActive="active">{{ 'nav.budget' | translate }}</a>
       <a routerLink="/kredite" routerLinkActive="active">{{ 'nav.credits' | translate }}</a>
-      <a routerLink="/konten" routerLinkActive="active">{{ 'nav.accounts' | translate }}</a>
       <a routerLink="/lohn" routerLinkActive="active">{{ 'nav.salary' | translate }}</a>
-      <a routerLink="/diagramme" routerLinkActive="active">{{ 'nav.chartsShort' | translate }}</a>
-      <a routerLink="/vergleich" routerLinkActive="active">{{ 'nav.compare' | translate }}</a>
       <a routerLink="/aufgaben" routerLinkActive="active">{{ 'nav.tasks' | translate }}@if (tasks.openCount() > 0) { <span class="badge" [attr.aria-label]="'nav.openTasks' | translate: { count: tasks.openCount() }">{{ tasks.openCount() }}</span> }</a>
       <a routerLink="/einstellungen" routerLinkActive="active">{{ 'nav.settingsShort' | translate }}</a>
+      <div class="more">
+        <button type="button" class="more-btn" [class.active]="moreActive()" aria-haspopup="menu" [attr.aria-expanded]="mobileMenuOpen()"
+                [attr.aria-label]="'nav.more' | translate" (click)="toggleMobileMenu($event)">⋯</button>
+        @if (mobileMenuOpen()) {
+          <div class="menu up" role="menu">
+            <a role="menuitem" routerLink="/konten" routerLinkActive="active">{{ 'nav.accounts' | translate }}</a>
+            <a role="menuitem" routerLink="/diagramme" routerLinkActive="active">{{ 'nav.charts' | translate }}</a>
+            <a role="menuitem" routerLink="/vergleich" routerLinkActive="active">{{ 'nav.compare' | translate }}</a>
+          </div>
+        }
+      </div>
     </nav>
   `,
   styles: `
@@ -53,18 +69,59 @@ import { TaskService } from '../core/tasks';
     .badge { display: inline-block; min-width: 1.3rem; margin-left: .35rem; padding: 0 .35rem; border-radius: 999px; background: #c0392b; color: #fff; font-size: .75rem; font-weight: 700; line-height: 1.3rem; text-align: center; }
     main { max-width: 1120px; margin: 0 auto; padding: 1rem; padding-bottom: 5.5rem; }
     .tabbar { display: none; }
+    .more { position: relative; display: inline-flex; }
+    .more-btn { min-height: var(--tap); padding: .3rem .8rem; font-size: 1.3rem; line-height: 1; border-radius: 8px; border: none; }
+    .desktop-nav .more-btn { background: transparent; color: #fff; border: none; }
+    .desktop-nav .more-btn:hover:not(:disabled) { background: rgba(255, 255, 255, .12); }
+    .desktop-nav .more-btn.active { background: rgba(255, 255, 255, .2); }
+    .menu { position: absolute; top: 100%; right: 0; margin-top: .3rem; min-width: 11rem; background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 20px rgba(0, 0, 0, .15); padding: .3rem; display: flex; flex-direction: column; z-index: 10; }
+    .menu.up { top: auto; bottom: 100%; margin: 0 0 .3rem; }
+    .menu a { color: var(--text); text-decoration: none; padding: .6rem .8rem; border-radius: 8px; white-space: nowrap; }
+    .menu a:hover { background: var(--primary-soft); color: var(--primary-dark); }
+    .menu a.active { font-weight: 600; color: var(--primary); }
     @media (max-width: 1050px) { .user { display: none; } }
     @media (max-width: 900px) {
       .desktop-nav, .user { display: none; }
-      .tabbar { display: grid; grid-template-columns: repeat(8, 1fr); position: fixed; bottom: 0; left: 0; right: 0; background: #fff; border-top: 1px solid var(--line); z-index: 5; }
+      .tabbar { display: grid; grid-template-columns: repeat(6, 1fr); position: fixed; bottom: 0; left: 0; right: 0; background: #fff; border-top: 1px solid var(--line); z-index: 5; }
       .tabbar a { display: flex; align-items: center; justify-content: center; min-height: 56px; text-decoration: none; color: var(--muted); font-weight: 600; font-size: .66rem; text-align: center; padding: 0 1px; }
       .tabbar a.active { color: var(--primary); border-top: 3px solid var(--primary); }
+      .tabbar .more { display: flex; align-items: stretch; justify-content: center; }
+      .tabbar .more-btn { background: none; color: var(--muted); width: 100%; min-height: 56px; border-radius: 0; font-weight: 700; }
+      .tabbar .more-btn:hover:not(:disabled) { background: none; color: var(--primary); }
+      .tabbar .more-btn.active { color: var(--primary); border-top: 3px solid var(--primary); }
+      .tabbar .menu { right: 0; }
     }
   `,
 })
 export class Shell {
   protected readonly auth = inject(AuthService);
   protected readonly tasks = inject(TaskService);
+
+  protected readonly menuOpen = signal(false);
+  protected readonly mobileMenuOpen = signal(false);
+  private readonly router = inject(Router);
+
+  /** The "more" button is highlighted while one of its pages is open. */
+  protected moreActive(): boolean {
+    return ['/konten', '/diagramme', '/vergleich'].some((p) => this.router.url.startsWith(p));
+  }
+
+  protected toggleMenu(e: Event): void {
+    e.stopPropagation();
+    this.menuOpen.update((o) => !o);
+  }
+
+  protected toggleMobileMenu(e: Event): void {
+    e.stopPropagation();
+    this.mobileMenuOpen.update((o) => !o);
+  }
+
+  @HostListener('document:click')
+  @HostListener('document:keydown.escape')
+  protected closeMenus(): void {
+    this.menuOpen.set(false);
+    this.mobileMenuOpen.set(false);
+  }
 
   constructor() {
     // load once and again after every navigation, so a task that appeared at midnight shows up soon

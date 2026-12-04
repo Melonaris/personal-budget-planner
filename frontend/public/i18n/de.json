@@ -15,7 +15,8 @@
     "charts": "Diagramme",
     "chartsShort": "Grafik",
     "tasks": "Aufgaben",
-    "openTasks": "{{count}} offene Aufgaben"
+    "openTasks": "{{count}} offene Aufgaben",
+    "more": "Mehr"
   },
   "login": {
     "username": "Benutzername",
