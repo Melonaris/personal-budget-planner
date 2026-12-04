@@ -16,31 +16,43 @@ import { EstvLocation, Municipality } from '../core/models';
     </form>
     @if (message(); as m) { <div class="banner small" [class.error]="isError()" role="status">{{ m }}</div> }
     @if (results().length > 0) {
-      <ul class="plain">
-        @for (l of results(); track l.locationId) {
-          <li class="row">
-            <span class="grow">{{ l.zip }} {{ l.city }} <span class="muted">({{ l.canton }})</span></span>
-            <button type="button" class="secondary" (click)="add(l)" [disabled]="busy()">{{ 'tax.addMunicipality' | translate }}</button>
+      <!-- picking a place adds it and selects it as the tax municipality -->
+      <ul class="results" [attr.aria-label]="'municipalitySearch.results' | translate">
+        @for (l of results(); track $index) {
+          <li>
+            <button type="button" (click)="add(l)" [disabled]="busy()">
+              {{ l.zip }} {{ l.city }} <span class="muted">({{ l.canton }})</span>
+            </button>
           </li>
         }
       </ul>
     }
-    <!-- fallback while the search of the Federal Tax Administration is not available -->
-    <details>
-      <summary>{{ 'municipalitySearch.manual' | translate }}</summary>
-      <form class="row" (submit)="$event.preventDefault(); addByHand()">
-        <input class="grow" maxlength="200" [value]="name()" (input)="name.set($any($event.target).value)"
-               [placeholder]="'tax.newMunicipalityPlaceholder' | translate" [attr.aria-label]="'tax.newMunicipalityPlaceholder' | translate" />
-        <input class="canton" maxlength="2" placeholder="SG" [value]="canton()" (input)="canton.set($any($event.target).value)"
-               [attr.aria-label]="'municipalitySearch.canton' | translate" />
-        <button type="submit" class="secondary" [disabled]="name().trim() === '' || busy()">{{ 'tax.addMunicipality' | translate }}</button>
-      </form>
-    </details>
+    <!-- the fallback, offered once a search found nothing or the Federal Tax Administration could not be asked -->
+    @if (notFound()) {
+      <button type="button" class="link manual-toggle" [attr.aria-expanded]="manual()" (click)="manual.set(!manual())">
+        {{ 'municipalitySearch.manual' | translate }}
+      </button>
+      @if (manual()) {
+        <form class="row panel" (submit)="$event.preventDefault(); addByHand()">
+          <input class="grow" maxlength="200" [value]="name()" (input)="name.set($any($event.target).value)"
+                 [placeholder]="'tax.newMunicipalityPlaceholder' | translate" [attr.aria-label]="'tax.newMunicipalityPlaceholder' | translate" />
+          <input class="canton" maxlength="2" placeholder="SG" [value]="canton()" (input)="canton.set($any($event.target).value)"
+                 [attr.aria-label]="'municipalitySearch.canton' | translate" />
+          <button type="submit" class="secondary" [disabled]="name().trim() === '' || busy()">{{ 'tax.addMunicipality' | translate }}</button>
+        </form>
+      }
+    }
   `,
   styles: `
-    .plain { list-style: none; padding: 0; margin: 0; }
-    .plain li { padding: .35rem 0; border-bottom: 1px solid var(--line); }
+    /* room between the search field, the answer and the entry by hand (also for the focus outline) */
+    :host { display: flex; flex-direction: column; gap: .75rem; }
+    .results { list-style: none; padding: 0; margin: 0; max-height: 15rem; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; }
+    .results li + li { border-top: 1px solid var(--line); }
+    .results button { width: 100%; justify-content: flex-start; background: #fff; color: var(--text); border: none; border-radius: 0; font-weight: 500; text-align: left; }
+    .results button:hover:not(:disabled) { background: var(--primary-soft); color: var(--primary-dark); }
+    .results button:focus-visible { outline-offset: -3px; }
     .canton { width: 4.5rem; flex: none; text-transform: uppercase; }
+    .manual-toggle { align-self: flex-start; margin-top: -.25rem; }
   `,
 })
 export class MunicipalitySearch {
@@ -57,21 +69,32 @@ export class MunicipalitySearch {
   protected readonly busy = signal(false);
   protected readonly name = signal('');
   protected readonly canton = signal('');
+  /** The last search did not lead to a place. */
+  protected readonly notFound = signal(false);
+  /** The entry by hand is open. */
+  protected readonly manual = signal(false);
 
   protected async search(): Promise<void> {
     const q = this.query().trim();
     if (q.length < 2) { return; }
     this.busy.set(true);
     this.message.set(null);
+    this.notFound.set(false);
+    this.manual.set(false);
     try {
       const found = await firstValueFrom(this.api.searchMunicipalities(q, this.year()));
       this.results.set(found);
       this.isError.set(false);
-      if (found.length === 0) { this.message.set(this.translate.instant('municipalitySearch.none')); }
+      if (found.length === 0) {
+        this.notFound.set(true);
+        this.message.set(this.translate.instant('municipalitySearch.none'));
+      }
     } catch (e) {
       this.results.set([]);
       this.isError.set(true);
       this.message.set(this.translate.instant('error.' + errorCode(e)));
+      // searching too fast is no reason to type the place by hand
+      this.notFound.set(errorCode(e) !== 'SEARCH_TOO_FAST');
     } finally {
       this.busy.set(false);
     }
@@ -95,6 +118,8 @@ export class MunicipalitySearch {
       this.query.set('');
       this.name.set('');
       this.canton.set('');
+      this.manual.set(false);
+      this.notFound.set(false);
       this.message.set(null);
       this.added.emit(m);
     } catch (e) {

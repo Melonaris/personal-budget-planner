@@ -45,7 +45,13 @@ export function parseTaxRows(text: string): TaxRow[] {
       <div class="stack" [formGroup]="form">
         <div class="municipality">
           <label class="grow">
-            {{ 'tax.municipality' | translate }}
+            <span class="title">
+              {{ 'tax.municipality' | translate }}
+              <!-- only a visual cue: the status line below says the same in words -->
+              @if (status()?.loading || status()?.queued) {
+                <span class="spinner" aria-hidden="true" [title]="'tax.progress' | translate"></span>
+              }
+            </span>
             <select formControlName="municipalityId">
               <option [ngValue]="null">{{ 'common.choose' | translate }}</option>
               @for (m of municipalities(); track m.id) { <option [ngValue]="m.id">{{ m.name }}{{ m.canton ? ' (' + m.canton + ')' : '' }}</option> }
@@ -56,15 +62,13 @@ export function parseTaxRows(text: string): TaxRow[] {
                   [attr.title]="(form.controls.municipalityId.value === null ? 'tax.chooseMunicipalityFirst' : 'tax.showTable') | translate"
                   (click)="openTable()">{{ 'tax.tableTitle' | translate }}</button>
         </div>
-        <app-municipality-search [year]="year()" (added)="municipalityAdded($event)" />
-
         <!-- whether the tax data of the chosen place, year and inputs is there, and how far the fetch is -->
         @if (status(); as st) {
           <div class="fetch small" role="status">
             @if (st.state === 'OK') {
               <span class="muted">{{ 'tax.dataReady' | translate }}</span>
             } @else if (st.loading || st.queued) {
-              <span>{{ (st.loading ? 'tax.statusFetching' : 'tax.statusQueued') | translate: { fetched: st.fetched, needed: st.needed } }}</span>
+              <span>{{ (st.loading ? 'tax.statusFetching' : 'tax.statusQueued') | translate: { name: municipalityName(), fetched: st.fetched, needed: st.needed } }}</span>
               <progress [value]="st.fetched" [max]="st.needed" [attr.aria-label]="'tax.progress' | translate"></progress>
             } @else if (!st.planned) {
               <span class="muted">{{ 'tax.dataAfterSave' | translate }}</span>
@@ -75,6 +79,8 @@ export function parseTaxRows(text: string): TaxRow[] {
             }
           </div>
         }
+
+        <app-municipality-search [year]="year()" (added)="municipalityAdded($event)" />
 
         <div class="form-grid">
           <label>
@@ -118,7 +124,7 @@ export function parseTaxRows(text: string): TaxRow[] {
       </div>
 
       @if (table(); as t) {
-        <app-tax-table-dialog [scenarioId]="scenario().id" [municipalityName]="t.name" [query]="t.query" [saved]="t.saved"
+        <app-tax-table-dialog [scenarioId]="scenario().id" [municipalityName]="t.name" [query]="t.query" [saved]="t.saved" [manual]="t.manual"
                               (changed)="changed.emit()" (closed)="table.set(null)" />
       }
   `,
@@ -129,6 +135,7 @@ export function parseTaxRows(text: string): TaxRow[] {
     .fetch { display: flex; flex-direction: column; gap: .25rem; }
     progress { width: 100%; height: .6rem; accent-color: var(--primary); }
     .municipality { display: flex; align-items: flex-end; gap: .5rem; }
+    .title { display: flex; align-items: center; gap: .4rem; }
     /* quiet until hovered, so it does not compete with the form fields */
     button.table-button { flex: none; background: #fff; color: var(--muted); border-color: var(--line); font-weight: 500; }
     button.table-button:hover:not([aria-disabled='true']) { background: var(--primary-soft); color: var(--primary-dark); border-color: var(--primary); }
@@ -155,7 +162,7 @@ export class TaxSection implements OnInit, OnChanges {
   protected readonly wealth = signal<WealthView | null>(null);
   /** the tax year the wealth was last asked for */
   private wealthYear: number | null = null;
-  protected readonly table = signal<{ name: string; query: TaxPreviewBody; saved: boolean } | null>(null);
+  protected readonly table = signal<{ name: string; query: TaxPreviewBody; saved: boolean; manual: boolean } | null>(null);
 
   readonly form = inject(FormBuilder).group({
     municipalityId: [null as number | null],
@@ -231,13 +238,19 @@ export class TaxSection implements OnInit, OnChanges {
     }
   }
 
+  protected municipalityName(): string {
+    const id = this.form.controls.municipalityId.value;
+    return this.municipalities().find((m) => m.id === id)?.name ?? '';
+  }
+
   protected openTable(): void {
     const query = this.query();
     const m = this.municipalities().find((x) => x.id === query?.municipalityId);
     if (!query || !m) { return; }
     const s = this.scenario();
     const saved = !this.create() && (Object.keys(query) as (keyof TaxPreviewBody)[]).every((k) => query[k] === s[k]);
-    this.table.set({ name: m.name, query, saved });
+    // a place without an id of the Federal Tax Administration was entered by hand and not found there yet
+    this.table.set({ name: m.name, query, saved, manual: !m.estvId });
   }
 
   protected municipalityAdded(m: Municipality): void {

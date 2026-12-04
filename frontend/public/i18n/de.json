@@ -193,14 +193,14 @@
     "savedOnly": "Abruf und Import sind erst möglich, wenn diese Angaben gespeichert sind.",
     "noTable": "Für diese Angaben gibt es noch keine Steuertabelle und keine Schätzung.",
     "tableOk": "Steuertabelle vorhanden: {{count}} Stufen von {{from}} bis {{to}}.",
-    "import": "Steuertabelle von Hand importieren",
+    "import": "Steuertabelle manuell hinzufügen",
     "importHelp": "Pro Zeile eine Stufe: Netto-Jahreseinkommen (nach Abzügen) und Steuer pro Jahr, getrennt durch Semikolon, Komma, Tab oder Leerzeichen.",
     "importButton": "Importieren",
     "importNothing": "Keine gültigen Zeilen gefunden.",
     "importDone": "{{count}} Stufen importiert.",
     "statusEstimate": "Es wird eine Schätzung auf Basis der Steuertarife von {{year}} verwendet.",
-    "statusFetching": "Steuertabelle wird im Hintergrund geladen: {{fetched}} von {{needed}} Stufen.",
-    "statusQueued": "Steuerdaten warten auf den Abruf: {{fetched}} von {{needed}} Stufen.",
+    "statusFetching": "Steuertabelle für {{name}} wird im Hintergrund geladen: {{fetched}} von {{needed}} Stufen.",
+    "statusQueued": "Steuertabelle für {{name}} wartet auf den Abruf: {{fetched}} von {{needed}} Stufen.",
     "progress": "Fortschritt beim Laden der Steuerdaten",
     "dataReady": "Steuerdaten sind vorhanden.",
     "dataAfterSave": "Die Steuerdaten werden nach dem Speichern geladen.",
@@ -492,7 +492,8 @@
     "placeholder": "PLZ oder Ort suchen, z. B. 8887 Mels",
     "search": "Suchen",
     "none": "Nichts gefunden. Bitte PLZ oder Ortsnamen prüfen.",
-    "manual": "Ort von Hand erfassen"
+    "results": "Gefundene Orte, zum Auswählen anklicken",
+    "manual": "Nicht gefunden? Manuell erfassen"
   },
   "savingsDialog": {
     "title": "Sparen konfigurieren",
