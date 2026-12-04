@@ -97,7 +97,17 @@ public class CalculationService {
     }
 
     public Calculation calculate(long userId, long scenarioId) {
-        Input in = load(userId, scenarioId);
+        return calculate(load(userId, scenarioId, true));
+    }
+
+    /** Everything that does not depend on the tax, for as long as the tax table (or municipality) is missing. */
+    public Calculation calculateWithoutTax(long userId, long scenarioId) {
+        Calculation c = calculate(load(userId, scenarioId, false));
+        return new Calculation(c.result().withoutTax(), List.of(), c.itemMonthly(), c.emergencyBalance(),
+                c.emergencyFromLedger());
+    }
+
+    private Calculation calculate(Input in) {
         ScenarioRow s = in.scenario();
 
         Params params = new Params(s.homeofficeDays(), s.holidayWeeks(), s.savingsThreshold());
@@ -157,7 +167,7 @@ public class CalculationService {
      * month-end of {@code first}.
      */
     public Projection project(long userId, long scenarioId, java.time.YearMonth first, int months) {
-        Input in = load(userId, scenarioId);
+        Input in = load(userId, scenarioId, true);
         ScenarioRow s = in.scenario();
         Salary salary = in.salary();
         Params params = new Params(s.homeofficeDays(), s.holidayWeeks(), s.savingsThreshold());
@@ -197,13 +207,30 @@ public class CalculationService {
         return new Projection(start, steps, target == null ? null : Money.round(target, 2), emergencyName);
     }
 
-    private Input load(long userId, long scenarioId) {
+    private Input load(long userId, long scenarioId, boolean withTax) {
         ScenarioRow s = scenarios.find(userId, scenarioId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Szenario nicht gefunden"));
         if (s.employerId() == null) {
             throw unprocessable("NO_EMPLOYER");
         }
         Salary salary = salaryOf(userId, s);
+        // the placeholder has no tax: the caller drops everything that would come from it
+        Tax tax = withTax ? taxOf(userId, s)
+                : new Tax(new TaxTable(List.of(new TaxRow(BigDecimal.ZERO, BigDecimal.ZERO))), null);
+
+        List<Group> groups = scenarios.groups(s.id()).stream().map(g -> new Group(g.name(), g.active(),
+                scenarios.items(g.id()).stream().map(CalculationService::toItem).toList(),
+                "SAVINGS".equals(g.kind()))).toList();
+        List<CreditService.CreditView> creditViews = credits.views(s.id());
+        return new Input(s, salary, tax.table(), tax.estimatedFrom(), withCredits(groups, creditViews, CreditService.CreditView::countsNow), groups,
+                creditViews);
+    }
+
+    private record Tax(TaxTable table, Integer estimatedFrom) {
+    }
+
+    /** The scenario's own tax table, else an earlier one of the same municipality and household as estimate. */
+    private Tax taxOf(long userId, ScenarioRow s) {
         if (s.municipalityId() == null) {
             throw unprocessable("NO_MUNICIPALITY");
         }
@@ -219,14 +246,7 @@ public class CalculationService {
             rows = people.taxRowsOf(estimate.get().id());
             estimatedFrom = estimate.get().year();
         }
-        TaxTable table = new TaxTable(rows.stream().map(r -> new TaxRow(r.income(), r.tax())).toList());
-
-        List<Group> groups = scenarios.groups(s.id()).stream().map(g -> new Group(g.name(), g.active(),
-                scenarios.items(g.id()).stream().map(CalculationService::toItem).toList(),
-                "SAVINGS".equals(g.kind()))).toList();
-        List<CreditService.CreditView> creditViews = credits.views(s.id());
-        return new Input(s, salary, table, estimatedFrom, withCredits(groups, creditViews, CreditService.CreditView::countsNow), groups,
-                creditViews);
+        return new Tax(new TaxTable(rows.stream().map(r -> new TaxRow(r.income(), r.tax())).toList()), estimatedFrom);
     }
 
     /**

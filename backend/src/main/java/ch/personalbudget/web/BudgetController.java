@@ -328,6 +328,12 @@ public class BudgetController {
         return calculation.calculate(me.id(), id);
     }
 
+    @GetMapping("/scenarios/{id}/calculation/without-tax")
+    public CalculationService.Calculation calculateWithoutTax(@AuthenticationPrincipal AppUser me,
+                                                              @PathVariable long id) {
+        return calculation.calculateWithoutTax(me.id(), id);
+    }
+
     // ---- helpers: 404 for anything that is not the user's own ----
 
     private void checkReferences(AppUser me, ScenarioSettings settings) {

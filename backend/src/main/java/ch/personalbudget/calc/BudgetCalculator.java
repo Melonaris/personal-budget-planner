@@ -49,6 +49,16 @@ public final class BudgetCalculator {
             BigDecimal monthsToEmergencyTarget,
             Map<String, BigDecimal> allocations, BigDecimal unallocated, Map<String, BigDecimal> primaryAmounts) {
 
+        /**
+         * The result without everything that depends on the tax: it stays empty (null, no split), so it can be
+         * shown while there is no tax table yet.
+         */
+        public Result withoutTax() {
+            return new Result(grossYearly, grossMonthly, ahv, alv, nbu, pk, net, null, null, false, null,
+                    groupTotals, costsTotal, null, null, false, pillar3aMonthly, null, false, essentialMonthly,
+                    emergencyTarget, emergencyReached, null, Map.of(), null, primaryAmounts);
+        }
+
         /** Same result with all amounts rounded to {@code scale} decimals, for display and for the API. */
         public Result rounded(int scale) {
             Map<String, BigDecimal> totals = new LinkedHashMap<>();

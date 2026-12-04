@@ -110,6 +110,38 @@ class ApiIntegrationTest {
                  "deduction":{"ahvRate":0.053,"alvRate":0.011,"nbuRate":0.002425,"pkMonthly":250}}""".formatted(name);
     }
 
+    @Test
+    void withoutATaxTableEverythingThatDoesNotNeedTheTaxIsStillCalculated() throws Exception {
+        MockHttpSession s = demo();
+        long id = copyScenario(s, "Ohne Steuertabelle");
+        try {
+            // no municipality: the full calculation refuses, the partial one leaves the tax-dependent figures empty
+            String base = mvc.perform(get("/api/scenarios/" + baseScenarioId(s)).session(s)).andReturn()
+                    .getResponse().getContentAsString();
+            Matcher employer = Pattern.compile("\"employerId\":(\\d+)").matcher(base);
+            employer.find();
+            mvc.perform(put("/api/scenarios/" + id).session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                    .content(scenarioJson("Ohne Steuertabelle", 0)
+                            .replace("\"employerId\":null", "\"employerId\":" + employer.group(1))))
+                    .andExpect(status().isOk());
+            mvc.perform(get("/api/scenarios/" + id + "/calculation").session(s))
+                    .andExpect(status().isUnprocessableEntity());
+            mvc.perform(get("/api/scenarios/" + id + "/calculation/without-tax").session(s))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.result.net").isNumber())
+                    .andExpect(jsonPath("$.result.groupTotals.Fixkosten").isNumber())
+                    .andExpect(jsonPath("$.result.primaryAmounts").isNotEmpty())
+                    .andExpect(jsonPath("$.result.taxMonthly").value(org.hamcrest.Matchers.nullValue()))
+                    .andExpect(jsonPath("$.result.disposable").value(org.hamcrest.Matchers.nullValue()))
+                    .andExpect(jsonPath("$.result.surplus").value(org.hamcrest.Matchers.nullValue()))
+                    .andExpect(jsonPath("$.result.surplusPercent").value(org.hamcrest.Matchers.nullValue()))
+                    .andExpect(jsonPath("$.result.allocations").isEmpty())
+                    .andExpect(jsonPath("$.warnings").isEmpty());
+        } finally {
+            mvc.perform(delete("/api/scenarios/" + id).session(s).with(csrf()));
+        }
+    }
+
     // ---- login and protection ----
 
     @Test
