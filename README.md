@@ -33,7 +33,7 @@ Never committed (see `.gitignore`): `.env`, the original spreadsheet, logs and b
 | Login (session cookie, CSRF, bcrypt hashes), demo user | Done |
 | REST API: scenarios (copy/save), groups, items, savings targets, employers + yearly settings, municipalities, tax table import, calculation | Done, 14 integration tests against a real PostgreSQL |
 | Credits (draws, deferred repayment, on/off) and bank accounts (assign items, credits, savings targets; monthly transfer summary): database, API, UI | Done, 14 more backend tests |
-| Salary-change view (log with change in CHF and %, step chart, what-if calculation): database, API, UI | Done, 14 more backend tests, 4 more frontend tests |
+| Salary-change view (log with change in CHF and %, step chart): database, API, UI | Done, 14 more backend tests, 4 more frontend tests |
 | Charts page "Diagramme" (cost breakdown, savings over time with booked history + projection, credit balance curve) and the savings ledger: database, API, UI | Done, 20 more backend tests, 6 more frontend tests |
 | Full-stack Docker Compose (db + backend + frontend/nginx, db unpublished, first user from `.env`) | Done, 5 more backend tests; image build and login through nginx checked by hand |
 | Lohn page: employers with entry date, start salary, pay model (13th salary spread or paid in chosen months), salary history (list/graph, raises and cuts, 10 per page), dated deductions, birthday task "Abzüge prüfen" (also in "Aufgaben"); replaces the yearly employer settings (migration V19) | Done, 15 more backend tests, 14 more frontend tests |
@@ -150,7 +150,6 @@ header: read the `XSRF-TOKEN` cookie and send its value as `X-XSRF-TOKEN`.
 | `GET/POST /api/scenarios/{id}/credits`, `PUT/DELETE /api/credits/{id}` | Credits of a scenario with their draws (the monthly payment is calculated) |
 | `GET /api/scenarios/{id}/transfers` | What flows to each account per month |
 | `GET/POST /api/salary-changes`, `PUT/DELETE /api/salary-changes/{id}` | Salary-change log (date, employer, new monthly gross). Never feeds the budget. |
-| `GET /api/scenarios/{id}/what-if?gross=` | Same calculation as the budget with another monthly gross. Nothing is saved. |
 | `GET /api/ledger`, `POST /api/ledger/opening`, `POST /api/ledger/entries`, `DELETE /api/ledger/entries/{id}`, `PUT /api/ledger/emergency-balance` | Savings ledger (real balances). Opening balances are entered once. The app books the base budget's monthly amounts at each month-end (missed months are caught up and flagged). You add withdrawals, extra deposits and corrections; only those can be deleted. |
 | `GET /api/scenarios/{id}/savings-chart?horizon=THIS_YEAR\|NEXT_YEAR\|FIVE_YEARS` | Booked history plus projection per fund |
 | `GET /api/credits/{id}/curve` | Balance per month: grows to the repayment start, then falls to 0 |

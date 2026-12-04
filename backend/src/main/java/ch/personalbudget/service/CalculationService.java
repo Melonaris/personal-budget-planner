@@ -97,22 +97,9 @@ public class CalculationService {
     }
 
     public Calculation calculate(long userId, long scenarioId) {
-        return calculate(userId, scenarioId, null);
-    }
-
-    /**
-     * Same calculation with another monthly base gross ("what if"). Nothing is saved.
-     * With grossOverride null the saved salary is used.
-     */
-    public Calculation calculate(long userId, long scenarioId, BigDecimal grossOverride) {
         Input in = load(userId, scenarioId);
         ScenarioRow s = in.scenario();
 
-        Salary salary = in.salary();
-        if (grossOverride != null) {
-            salary = new Salary(grossOverride, salary.hasThirteenthSalary(), salary.ahvRate(), salary.alvRate(),
-                    salary.nbuRate(), salary.pkMonthly());
-        }
         Params params = new Params(s.homeofficeDays(), s.holidayWeeks(), s.savingsThreshold());
         List<TargetRow> targetRows = scenarios.targets(s.id());
         List<SavingsTarget> targets = targetRows.stream()
@@ -120,7 +107,7 @@ public class CalculationService {
         EmergencyBalance emergency = emergencyBalance(s, targetRows);
         SavingsPlan plan = new SavingsPlan(BigDecimal.ZERO, s.emergencyMonths(), emergency.amount(), targets);
 
-        BudgetCalculator.Result r = BudgetCalculator.calculate(salary, in.table(), in.groups(), params, plan);
+        BudgetCalculator.Result r = BudgetCalculator.calculate(in.salary(), in.table(), in.groups(), params, plan);
 
         List<String> warnings = new ArrayList<>();
         if (in.estimatedFrom() != null) {

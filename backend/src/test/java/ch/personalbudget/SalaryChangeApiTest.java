@@ -19,7 +19,6 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.within;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -28,7 +27,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** Salary-change log and what-if calculation through the API. Demo data only. */
+/** Salary-change log through the API. Demo data only. */
 @SpringBootTest
 @AutoConfigureMockMvc
 @Testcontainers
@@ -59,11 +58,6 @@ class SalaryChangeApiTest {
 
     private long employerId(MockHttpSession s) throws Exception {
         return ((Number) JsonPath.read(json(s, "/api/employers"), "$[0].employer.id")).longValue();
-    }
-
-    private long baseScenarioId(MockHttpSession s) throws Exception {
-        List<Number> ids = JsonPath.read(json(s, "/api/scenarios"), "$[?(@.isBase==true)].id");
-        return ids.get(0).longValue();
     }
 
     private long createChange(MockHttpSession s, String employer, String date, String gross) throws Exception {
@@ -179,46 +173,5 @@ class SalaryChangeApiTest {
         mvc.perform(get("/api/salary-changes")).andExpect(status().isUnauthorized());
     }
 
-    // ---- what if ----
 
-    @Test
-    void whatIfWithTheCurrentGrossGivesTheSameResultAsTheBudget() throws Exception {
-        MockHttpSession s = login();
-        long sc = baseScenarioId(s);
-        double current = ((Number) JsonPath.read(json(s, "/api/scenarios/" + sc + "/calculation"),
-                "$.result.disposable")).doubleValue();
-        double whatIf = ((Number) JsonPath.read(json(s, "/api/scenarios/" + sc + "/what-if?gross=6000"),
-                "$.result.disposable")).doubleValue();
-        assertThat(whatIf).isCloseTo(current, within(0.0001));
-    }
-
-    @Test
-    void whatIfWithMoreGrossGivesMoreNetAndSurplusAndSavesNothing() throws Exception {
-        MockHttpSession s = login();
-        long sc = baseScenarioId(s);
-        String before = json(s, "/api/scenarios/" + sc + "/calculation");
-        String raised = json(s, "/api/scenarios/" + sc + "/what-if?gross=7000");
-
-        assertThat(((Number) JsonPath.read(raised, "$.result.grossMonthly")).doubleValue()).isEqualTo(7000.0);
-        assertThat(((Number) JsonPath.read(raised, "$.result.net")).doubleValue())
-                .isGreaterThan(((Number) JsonPath.read(before, "$.result.net")).doubleValue());
-        assertThat(((Number) JsonPath.read(raised, "$.result.surplus")).doubleValue())
-                .isGreaterThan(((Number) JsonPath.read(before, "$.result.surplus")).doubleValue());
-        // the saved budget is untouched
-        assertThat(json(s, "/api/scenarios/" + sc + "/calculation")).isEqualTo(before);
-    }
-
-    @Test
-    void whatIfRejectsAGrossThatIsNotPositive() throws Exception {
-        MockHttpSession s = login();
-        long sc = baseScenarioId(s);
-        mvc.perform(get("/api/scenarios/" + sc + "/what-if?gross=0").session(s))
-                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail").value("INVALID_GROSS"));
-    }
-
-    @Test
-    void whatIfOnSomeoneElsesOrUnknownScenarioIsNotFound() throws Exception {
-        MockHttpSession s = login();
-        mvc.perform(get("/api/scenarios/999999/what-if?gross=6000").session(s)).andExpect(status().isNotFound());
-    }
 }

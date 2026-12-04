@@ -4,7 +4,6 @@ import ch.personalbudget.data.PeopleRepo;
 import ch.personalbudget.data.Rows.SalaryChangeRow;
 import ch.personalbudget.data.SalaryChangeRepo;
 import ch.personalbudget.security.AppUser;
-import ch.personalbudget.service.CalculationService;
 import ch.personalbudget.service.SalaryChangeService;
 import ch.personalbudget.service.SalaryChangeService.ChangeView;
 import jakarta.validation.Valid;
@@ -22,7 +21,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
@@ -32,7 +30,7 @@ import java.time.LocalDate;
 import java.util.List;
 
 /**
- * Salary-change log and the "what if" calculation. Both are separate from the budget:
+ * Salary-change log. It is separate from the budget:
  * nothing here changes a scenario, a salary setting or a tax table.
  */
 @RestController
@@ -62,14 +60,11 @@ public class SalaryChangeController {
     private final SalaryChangeRepo repo;
     private final SalaryChangeService service;
     private final PeopleRepo people;
-    private final CalculationService calculation;
 
-    public SalaryChangeController(SalaryChangeRepo repo, SalaryChangeService service, PeopleRepo people,
-                                  CalculationService calculation) {
+    public SalaryChangeController(SalaryChangeRepo repo, SalaryChangeService service, PeopleRepo people) {
         this.repo = repo;
         this.service = service;
         this.people = people;
-        this.calculation = calculation;
     }
 
     @GetMapping("/salary-changes")
@@ -100,16 +95,6 @@ public class SalaryChangeController {
     public void delete(@AuthenticationPrincipal AppUser me, @PathVariable long id) {
         get(me, id);
         repo.delete(me.id(), id);
-    }
-
-    /** What would net, tax and surplus be with this monthly gross? Calculated only, never saved. */
-    @GetMapping("/scenarios/{id}/what-if")
-    public CalculationService.Calculation whatIf(@AuthenticationPrincipal AppUser me, @PathVariable long id,
-                                                 @RequestParam BigDecimal gross) {
-        if (gross.signum() <= 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_GROSS");
-        }
-        return calculation.calculate(me.id(), id, gross);
     }
 
     private SalaryChangeRow get(AppUser me, long id) {

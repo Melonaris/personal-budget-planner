@@ -288,7 +288,6 @@
     "UNKNOWN": "Ein unbekannter Fehler ist aufgetreten.",
     "DRAW_AFTER_REPAYMENT_START": "Ein Bezug liegt nach dem Rückzahlungsbeginn.",
     "UNKNOWN_ACCOUNT": "Dieses Konto existiert nicht.",
-    "INVALID_GROSS": "Der Bruttolohn muss grösser als 0 sein.",
     "LEDGER_ALREADY_STARTED": "Der Sparverlauf ist schon gestartet.",
     "LEDGER_NOT_STARTED": "Starte zuerst den Sparverlauf.",
     "UNKNOWN_FUND": "Dieses Konto gibt es im Sparverlauf nicht.",
@@ -364,6 +363,7 @@
   },
   "salary": {
     "title": "Lohn",
+    "employerActions": "Aktionen zum Arbeitgeber",
     "history": "Lohnverlauf",
     "new": "Lohnänderung",
     "edit": "Bearbeiten",
@@ -375,13 +375,6 @@
     "none": "Noch keine Lohnänderung erfasst.",
     "confirmDelete": "Diesen Eintrag löschen?",
     "dialogHelp": "Die Änderung wird mit dem vorherigen Eintrag desselben Arbeitgebers verglichen. Der Lohn im Budget richtet sich nach dem Lohn, der im Jahr des Szenarios gilt.",
-    "whatIf": "Was wäre wenn?",
-    "whatIfHelp": "Rechne, wie sich Netto, Steuern und Überschuss mit einem anderen Bruttolohn verändern würden. Es wird die Steuertabelle des gewählten Szenarios verwendet.",
-    "whatIfGross": "Bruttolohn pro Monat (CHF)",
-    "compute": "Berechnen",
-    "today": "Heute",
-    "withNew": "Mit neuem Lohn",
-    "notSaved": "Nur eine Rechnung: Es wird nichts gespeichert.",
     "grossShort": "Brutto / Monat",
     "deleteEmployer": "Arbeitgeber löschen",
     "confirmDeleteEmployer": "Arbeitgeber «{{name}}» mit Lohnverlauf und Abzügen löschen?",
@@ -402,8 +395,8 @@
     "position": "Position",
     "positionPlaceholder": "z. B. Junior Developer",
     "viewLabel": "Ansicht",
-    "listView": "Liste",
-    "graphView": "Graph",
+    "listView": "Listenansicht",
+    "graphView": "Graphansicht",
     "rangeLabel": "Zeitraum",
     "range1": "Letztes Jahr",
     "range5": "Letzte 5 Jahre",
@@ -591,9 +584,9 @@
     "monthsShare": "Jeder gewählte Monat enthält 1/{{count}} eines Monatslohns zusätzlich.",
     "monthsRequired": "Wähle mindestens einen Monat für den 13. Monatslohn.",
     "deductions": "Abzüge",
-    "modelNo": "Kein 13. Monatslohn · {{count}} Zahlungen pro Jahr",
-    "modelAll": "13. Monatslohn auf alle {{count}} Zahlungen verteilt",
-    "modelMonths": "13. Monatslohn in {{months}} (je 1/{{n}} Monatslohn) · {{count}} Zahlungen pro Jahr",
+    "modelNo": "12 Monatslöhne · {{count}} Zahlungen pro Jahr",
+    "modelAll": "13 Monatslöhne, auf {{count}} Zahlungen verteilt",
+    "modelMonths": "13 Monatslöhne · 13. in {{months}} (je 1/{{n}} Monatslohn) · {{count}} Zahlungen pro Jahr",
     "month": {
       "1": "Jan",
       "2": "Feb",
@@ -608,7 +601,7 @@
       "11": "Nov",
       "12": "Dez"
     },
-    "modelOneMonth": "13. Monatslohn im Monat {{months}} ausgezahlt · {{count}} Zahlungen pro Jahr"
+    "modelOneMonth": "13 Monatslöhne · 13. im Monat {{months}} ausgezahlt · {{count}} Zahlungen pro Jahr"
   },
   "deduction": {
     "title": "Abzüge",

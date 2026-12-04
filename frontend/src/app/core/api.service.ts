@@ -86,16 +86,13 @@ export class ApiService {
     return this.http.get<SavingsChart>(`/api/scenarios/${scenarioId}/savings-chart`, { params: new HttpParams().set('horizon', horizon) });
   }
 
-  // salary-change log and what-if (separate from the budget)
+  // salary-change log (separate from the budget)
   salaryChanges(): Observable<SalaryChangeView[]> { return this.http.get<SalaryChangeView[]>('/api/salary-changes'); }
   addSalaryChange(body: SalaryChangeBody): Observable<SalaryChange> { return this.http.post<SalaryChange>('/api/salary-changes', body); }
   updateSalaryChange(id: number, body: SalaryChangeBody): Observable<SalaryChange> {
     return this.http.put<SalaryChange>(`/api/salary-changes/${id}`, body);
   }
   deleteSalaryChange(id: number): Observable<void> { return this.http.delete<void>(`/api/salary-changes/${id}`); }
-  whatIf(scenarioId: number, gross: number): Observable<Calculation> {
-    return this.http.get<Calculation>(`/api/scenarios/${scenarioId}/what-if`, { params: new HttpParams().set('gross', gross) });
-  }
 
   // employers, municipalities, tax
   employers(): Observable<EmployerView[]> { return this.http.get<EmployerView[]>('/api/employers'); }
