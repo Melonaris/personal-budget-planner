@@ -35,7 +35,8 @@ import java.util.Optional;
 @RequestMapping("/api")
 public class TaxController {
 
-    public record SettingsBody(LocalDate birthday) {
+    /** Personal settings: birthday (tax) and whether items can be split between people. */
+    public record SettingsBody(LocalDate birthday, boolean splitItems) {
     }
 
     public record InvestmentBody(@NotNull @DecimalMin("0") BigDecimal value) {
@@ -73,7 +74,7 @@ public class TaxController {
 
     @GetMapping("/settings")
     public SettingsBody settings(@AuthenticationPrincipal AppUser me) {
-        return new SettingsBody(people.birthday(me.id()));
+        return new SettingsBody(people.birthday(me.id()), people.splitItems(me.id()));
     }
 
     @PutMapping("/settings")
@@ -83,6 +84,7 @@ public class TaxController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_BIRTHDAY");
         }
         people.setBirthday(me.id(), b);
+        people.setSplitItems(me.id(), body.splitItems());
         fetch.requestCheck(me.id(), false);
         return settings(me);
     }

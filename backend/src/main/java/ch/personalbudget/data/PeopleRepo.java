@@ -221,6 +221,16 @@ public class PeopleRepo {
         jdbc.sql("update app_user set birthday=:b where id=:u").param("u", userId).param("b", birthday).update();
     }
 
+    /** Whether budget items may be split between several people (the "Aufgeteilt auf" field). */
+    public boolean splitItems(long userId) {
+        return jdbc.sql("select split_items from app_user where id=:u").param("u", userId)
+                .query(Boolean.class).single();
+    }
+
+    public void setSplitItems(long userId, boolean split) {
+        jdbc.sql("update app_user set split_items=:s where id=:u").param("u", userId).param("s", split).update();
+    }
+
     public Optional<BigDecimal> investmentOverride(long userId, int taxYear) {
         return jdbc.sql("select value from investment_override where user_id=:u and year=:y")
                 .param("u", userId).param("y", taxYear).query(BigDecimal.class).optional();

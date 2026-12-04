@@ -68,14 +68,15 @@ public final class BudgetCalculator {
 
     /** Monthly amount of one item. Spreadsheet: IF(interval="jährlich", D/12, IF("quartal", D*4/12, D)). */
     public static BigDecimal monthlyAmount(Item item, Params params) {
+        // sharedBy applies to every kind: only this person's part of the amount counts
+        BigDecimal amount = item.sharedBy() == 1 ? item.amount() : div(item.amount(), bd(item.sharedBy()));
         return switch (item.kind()) {
-            case FIXED -> perMonth(item.amount(), item);
-            case SHARED -> perMonth(div(item.amount(), bd(item.sharedBy())), item);
-            case PER_WEEK -> item.amount().multiply(WEEKS_PER_YEAR).divide(TWELVE, Money.MC);
+            case FIXED, SHARED -> perMonth(amount, item);
+            case PER_WEEK -> amount.multiply(WEEKS_PER_YEAR).divide(TWELVE, Money.MC);
             case PER_WORKDAY -> {
                 BigDecimal days = WORKDAYS_PER_WEEK.subtract(params.homeofficeDaysPerWeek());
                 BigDecimal weeks = div(WEEKS_PER_YEAR.subtract(params.holidayWeeks()), TWELVE);
-                yield item.amount().multiply(days).multiply(weeks);
+                yield amount.multiply(days).multiply(weeks);
             }
         };
     }

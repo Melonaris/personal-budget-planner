@@ -29,7 +29,7 @@ public final class Model {
     public enum AmountKind {
         /** Plain amount. */
         FIXED,
-        /** Amount divided by sharedBy (rent shared by two people). */
+        /** Same as FIXED; sharedBy is applied to every kind. Kept for items saved before the split setting. */
         SHARED,
         /** Amount per week, converted to a month with 52/12. Interval is ignored. */
         PER_WEEK,

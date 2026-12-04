@@ -85,6 +85,10 @@ const round4 = (n: number) => Math.round(n * 10000) / 10000;
         <p class="muted small">{{ 'settings.birthdayHelp' | translate }}</p>
         @if (birthdayMessage(); as m) { <div class="banner ok small" role="status">{{ m }}</div> }
 
+        <label class="switch"><input type="checkbox" [checked]="splitItems()" (change)="saveSplitItems($any($event.target).checked)" />{{ 'settings.split' | translate }}</label>
+        <p class="muted small">{{ 'settings.splitHelp' | translate }}</p>
+        @if (splitMessage(); as m) { <div class="banner ok small" role="status">{{ m }}</div> }
+
         <h3>{{ 'settings.wealthTitle' | translate }}</h3>
         <p class="muted small">{{ 'settings.wealthHelp' | translate }}</p>
         <label>
@@ -156,6 +160,8 @@ export class SettingsPage {
   protected readonly messageOk = signal(false);
   protected readonly birthday = signal('');
   protected readonly birthdayMessage = signal<string | null>(null);
+  protected readonly splitItems = signal(false);
+  protected readonly splitMessage = signal<string | null>(null);
   protected readonly wealthYear = signal(new Date().getFullYear());
   protected readonly wealth = signal<WealthView | null>(null);
   protected readonly investmentInput = signal('');
@@ -188,7 +194,9 @@ export class SettingsPage {
     ]);
     this.employers.set(employers);
     this.municipalities.set(municipalities);
-    this.birthday.set((await firstValueFrom(this.api.personalSettings())).birthday ?? '');
+    const personal = await firstValueFrom(this.api.personalSettings());
+    this.birthday.set(personal.birthday ?? '');
+    this.splitItems.set(personal.splitItems);
     await this.loadWealth();
     const id = selectId ?? this.employerId();
     this.employerId.set(employers.find((e) => e.employer.id === id)?.employer.id ?? employers[0]?.employer.id ?? null);
@@ -204,11 +212,22 @@ export class SettingsPage {
   protected async saveBirthday(value: string): Promise<void> {
     this.birthdayMessage.set(null);
     try {
-      await firstValueFrom(this.api.savePersonalSettings(value === '' ? null : value));
+      await firstValueFrom(this.api.savePersonalSettings(value === '' ? null : value, this.splitItems()));
       this.birthday.set(value);
       this.birthdayMessage.set(this.translate.instant('settings.birthdaySaved'));
     } catch (e) {
       this.birthdayMessage.set(this.translate.instant('error.' + errorCode(e)));
+    }
+  }
+
+  protected async saveSplitItems(checked: boolean): Promise<void> {
+    this.splitMessage.set(null);
+    try {
+      await firstValueFrom(this.api.savePersonalSettings(this.birthday() === '' ? null : this.birthday(), checked));
+      this.splitItems.set(checked);
+      this.splitMessage.set(this.translate.instant('settings.splitSaved'));
+    } catch (e) {
+      this.splitMessage.set(this.translate.instant('error.' + errorCode(e)));
     }
   }
 

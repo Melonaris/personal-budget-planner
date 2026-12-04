@@ -208,6 +208,7 @@ export interface TaskOverview {
 
 export interface PersonalSettings {
   birthday: string | null;
+  splitItems: boolean;
 }
 
 export interface WealthView {

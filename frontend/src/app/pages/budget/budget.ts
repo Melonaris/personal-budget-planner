@@ -1,5 +1,5 @@
-import { DecimalPipe } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
+import { Component, HostListener, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
@@ -19,7 +19,7 @@ const SELECTED_KEY = 'budget.selectedScenario';
 /** Main page: pick a scenario, edit groups and items, see the monthly result. */
 @Component({
   selector: 'app-budget',
-  imports: [RouterLink, DecimalPipe, TranslatePipe, ChfPipe, PctPipe, ItemDialog, TaxDialog, ScenarioDialog, NameDialog],
+  imports: [RouterLink, DecimalPipe, NgTemplateOutlet, TranslatePipe, ChfPipe, PctPipe, ItemDialog, TaxDialog, ScenarioDialog, NameDialog],
   templateUrl: './budget.html',
   styleUrl: './budget.scss',
 })
@@ -42,6 +42,8 @@ export class BudgetPage {
   protected readonly nameAction = signal<NameAction | null>(null);
   protected readonly nameError = signal<string | null>(null);
   protected readonly editBalance = signal<number | null>(null);
+  /** Id of the group whose "⋯" menu is open (at most one). */
+  protected readonly openMenu = signal<number | null>(null);
 
   protected readonly requiredTarget = signal<number | null>(null);
   protected readonly required = signal<RequiredGross | null>(null);
@@ -145,6 +147,23 @@ export class BudgetPage {
   }
 
   // ---- groups and items ----
+
+  protected toggleMenu(groupId: number): void {
+    this.openMenu.set(this.openMenu() === groupId ? null : groupId);
+  }
+
+  /** A click outside the "⋯" menu or Escape closes it. */
+  @HostListener('document:click', ['$event'])
+  protected onDocumentClick(event: Event): void {
+    if (this.openMenu() !== null && !(event.target as Element).closest('.menu')) {
+      this.openMenu.set(null);
+    }
+  }
+
+  @HostListener('document:keydown.escape')
+  protected onEscape(): void {
+    this.openMenu.set(null);
+  }
 
   protected async toggleGroup(g: Group): Promise<void> {
     await this.run(async () => {

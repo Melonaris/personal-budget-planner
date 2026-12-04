@@ -62,7 +62,9 @@
     "new": "Neue Gruppe",
     "rename": "Umbenennen",
     "name": "Name der Gruppe",
-    "active": "Aktiv",
+    "menu": "Weitere Optionen",
+    "countOn": "Wird im Budget gezählt – klicken, um die Gruppe nicht zu zählen",
+    "countOff": "Wird nicht gezählt – klicken, um die Gruppe wieder zu zählen",
     "confirmDelete": "Gruppe «{{name}}» mit allen Positionen löschen?"
   },
   "item": {
@@ -80,7 +82,8 @@
     "active": "Im Budget",
     "essential": "Notwendig",
     "essentialHelp": "«Notwendig» zählt für den Notgroschen (Monate × notwendige Kosten).",
-    "essentialShort": "notwendig",
+    "countOn": "Wird im Budget gezählt – klicken, um die Position nicht zu zählen",
+    "countOff": "Wird nicht gezählt – klicken, um die Position wieder zu zählen",
     "confirmDelete": "Position «{{name}}» löschen?",
     "account": "Konto (wohin das Geld geht)",
     "noAccount": "– kein Konto –"
@@ -246,7 +249,10 @@
     "wealthSource": "Quelle: {{source}}",
     "investmentOverride": "Wert Anlagefonds (CHF)",
     "investmentOverrideRemove": "Überschreibung entfernen",
-    "birthdaySaved": "Geburtstag gespeichert."
+    "birthdaySaved": "Geburtstag gespeichert.",
+    "split": "Budgetpositionen auf mehrere Personen aufteilen",
+    "splitHelp": "Zeigt bei jeder Position das Feld «Aufgeteilt auf». Der Betrag wird durch die Anzahl Personen geteilt, so siehst du deinen Anteil. Standard: 1 Person.",
+    "splitSaved": "Einstellung gespeichert."
   },
   "compare": {
     "title": "Szenarien vergleichen",
