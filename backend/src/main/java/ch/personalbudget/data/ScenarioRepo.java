@@ -170,6 +170,42 @@ public class ScenarioRepo {
         }
     }
 
+    // ---- order ----
+
+    /** The position in the list becomes the sort order. The caller checks that the ids belong together. */
+    @Transactional
+    public void orderGroups(List<Long> ids) {
+        order("budget_group", ids);
+    }
+
+    @Transactional
+    public void orderItems(List<Long> ids) {
+        order("budget_item", ids);
+    }
+
+    @Transactional
+    public void orderTargets(List<Long> ids) {
+        order("savings_target", ids);
+    }
+
+    private void order(String table, List<Long> ids) {
+        for (int i = 0; i < ids.size(); i++) {
+            jdbc.sql("update " + table + " set sort_order=:o where id=:id").param("o", i).param("id", ids.get(i))
+                    .update();
+        }
+    }
+
+    /** Sort order that puts a new group below the others (the Sparen group stays last anyway). */
+    public int nextGroupOrder(long scenarioId) {
+        return jdbc.sql("select coalesce(max(sort_order) + 1, 0) from budget_group where scenario_id=:s and kind='NORMAL'")
+                .param("s", scenarioId).query(Integer.class).single();
+    }
+
+    public int nextItemOrder(long groupId) {
+        return jdbc.sql("select coalesce(max(sort_order) + 1, 0) from budget_item where group_id=:g")
+                .param("g", groupId).query(Integer.class).single();
+    }
+
     // ---- groups ----
 
     public List<GroupRow> groups(long scenarioId) {

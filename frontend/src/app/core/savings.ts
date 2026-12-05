@@ -62,3 +62,13 @@ export function changeLabel(delta: number, t: (key: string) => string): string {
   if (rounded < 0) { return `${t('detail.withdrawal')} ${rounded}`; }
   return t('detail.noChange');
 }
+
+/**
+ * The position that is the emergency fund when the list is saved: the one that already is, as long as it still has a
+ * limit in months, else the first with such a limit; -1 if there is none. Primary positions never are.
+ */
+export function emergencyIndex(list: { rule: SavingsRule; limitKind: LimitKind; emergencyFund: boolean }[]): number {
+  const fits = (p: (typeof list)[number]) => p.rule !== 'PRIMARY' && p.limitKind === 'MONTHS';
+  const current = list.findIndex((p) => p.emergencyFund && fits(p));
+  return current >= 0 ? current : list.findIndex(fits);
+}

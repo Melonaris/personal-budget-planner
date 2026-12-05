@@ -1,17 +1,20 @@
+import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList } from '@angular/cdk/drag-drop';
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, DestroyRef, HostListener, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, HostListener, Injector, afterNextRender, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { firstValueFrom } from 'rxjs';
+import { Observable, firstValueFrom } from 'rxjs';
 import { ApiService, errorCode } from '../../core/api.service';
 import { ChfPipe, PctPipe } from '../../core/chf.pipe';
-import { BudgetCredit, Calculation, Group, GroupView, Item, ItemBody, Scenario, ScenarioDetail, TaxStatus } from '../../core/models';
+import { BudgetCredit, Calculation, Group, GroupView, Item, ItemBody, Scenario, ScenarioDetail, Target, TaxStatus } from '../../core/models';
 import { NameDialog } from '../../ui/name-dialog';
 import { monthText } from '../../core/month';
 import { CreditInfo } from './credit-info';
 import { CreditPicker } from './credit-picker';
 import { ItemDialog } from './item-dialog';
 import { savingsGroupTotal } from '../../core/savings';
+import { moveWithin } from '../../core/order';
+import { ElementInjector } from '../../ui/element-injector';
 import { PositionDetail } from './position-detail';
 import { SavingsDialog } from './savings-dialog';
 import { ScenarioDialog } from './scenario-dialog';
@@ -28,13 +31,17 @@ const CREDITS_ID = 0;
 /** Main page: pick a scenario, edit groups and items, see the monthly result. */
 @Component({
   selector: 'app-budget',
-  imports: [RouterLink, NgTemplateOutlet, TranslatePipe, ChfPipe, PctPipe, ItemDialog, ScenarioDialog, SavingsDialog, PositionDetail, NameDialog, CreditPicker, CreditInfo],
+  imports: [RouterLink, NgTemplateOutlet, TranslatePipe, ChfPipe, PctPipe, ItemDialog, ScenarioDialog, SavingsDialog, PositionDetail, NameDialog, CreditPicker, CreditInfo, CdkDropList, CdkDrag, CdkDragHandle, ElementInjector],
   templateUrl: './budget.html',
   styleUrl: './budget.scss',
 })
 export class BudgetPage {
   private readonly api = inject(ApiService);
   private readonly translate = inject(TranslateService);
+  private readonly injector = inject(Injector);
+  /** order changes are sent one after the other, so the last one wins */
+  private orderSaves = Promise.resolve();
+  private unsavedOrders = 0;
 
   protected readonly warningParts = warningParts;
   protected readonly monthText = monthText;
@@ -98,8 +105,12 @@ export class BudgetPage {
     if (!r || !g) { return 0; }
     return savingsGroupTotal(r.pillar3aMonthly, r.allocations ?? {}, r.groupTotals[g.group.name] ?? 0);
   });
-  protected readonly primaryRows = computed(() => Object.entries(this.shown()?.result.primaryAmounts ?? {}));
-  protected readonly allocations = computed(() => Object.entries(this.result()?.allocations ?? {}));
+  /** The groups that can be reordered: all but the Sparen group, which stays last. */
+  protected readonly normalGroups = computed(() => this.detail()?.groups.filter((g) => g.group.kind !== 'SAVINGS') ?? []);
+  protected readonly primaryRows = computed(() => this.targetRows('PRIMARY', this.shown()?.result.primaryAmounts));
+  protected readonly fixedRows = computed(() => this.targetRows('FIXED', this.result()?.allocations));
+  protected readonly percentRows = computed(() => this.targetRows('PERCENT', this.result()?.allocations));
+  protected readonly splitRows = computed(() => [...this.fixedRows(), ...this.percentRows()]);
 
   constructor() {
     inject(DestroyRef).onDestroy(() => {
@@ -223,6 +234,68 @@ export class BudgetPage {
 
   protected slotItems(gv: GroupView, slot: 'PRIMARY' | 'SECONDARY'): Item[] {
     return gv.items.filter((i) => (i.savingsSlot ?? 'PRIMARY') === slot);
+  }
+
+  /** The savings positions of one rule in their stored order, with the amounts of the calculation. */
+  private targetRows(rule: Target['kind'], amounts: Record<string, number> | undefined) {
+    return (this.detail()?.savingsTargets ?? [])
+      .filter((t) => t.kind === rule && amounts?.[t.name] !== undefined)
+      .map((t) => ({ id: t.id, name: t.name, amount: amounts![t.name] }));
+  }
+
+  // ---- order (drag and drop, or the arrow keys on a handle) ----
+
+  protected moveGroup(from: number, to: number): void {
+    const d = this.detail()!;
+    const groups = moveWithin(d.groups, (g) => g.group.kind !== 'SAVINGS', from, to);
+    if (!groups) { return; }
+    this.detail.set({ ...d, groups });
+    const ids = groups.filter((g) => g.group.kind !== 'SAVINGS').map((g) => g.group.id);
+    this.saveOrder(() => this.api.orderGroups(d.scenario.id, ids));
+  }
+
+  /** slot: in the Sparen group positions only move within primary or secondary; null in the other groups. */
+  protected moveItem(gv: GroupView, slot: 'PRIMARY' | 'SECONDARY' | null, from: number, to: number): void {
+    const d = this.detail()!;
+    const items = moveWithin(gv.items, (i) => slot === null || (i.savingsSlot ?? 'PRIMARY') === slot, from, to);
+    if (!items) { return; }
+    this.detail.set({ ...d, groups: d.groups.map((g) => (g.group.id === gv.group.id ? { ...g, items } : g)) });
+    this.saveOrder(() => this.api.orderItems(gv.group.id, items.map((i) => i.id)));
+  }
+
+  protected moveTarget(rule: Target['kind'], from: number, to: number): void {
+    const d = this.detail()!;
+    const savingsTargets = moveWithin(d.savingsTargets, (t) => t.kind === rule, from, to);
+    if (!savingsTargets) { return; }
+    this.detail.set({ ...d, savingsTargets });
+    this.saveOrder(() => this.api.orderTargets(d.scenario.id, savingsTargets.map((t) => t.id)));
+  }
+
+  protected dropped(event: CdkDragDrop<unknown>, move: (from: number, to: number) => void): void {
+    move(event.previousIndex, event.currentIndex);
+  }
+
+  /** Moving a row takes the focus from its handle: give it back, so the arrow key can be pressed again. */
+  protected arrowMove(event: Event, move: () => void): void {
+    event.preventDefault();
+    const handle = event.target as HTMLElement;
+    move();
+    afterNextRender(() => handle.focus(), { injector: this.injector });
+  }
+
+  /** The list already shows the new order. Afterwards it is reloaded: the amounts may differ, or the save failed. */
+  private saveOrder(save: () => Observable<void>): void {
+    if (this.unsavedOrders++ === 0) { this.actionError.set(null); }
+    this.orderSaves = this.orderSaves.then(async () => {
+      try {
+        await firstValueFrom(save());
+      } catch (e) {
+        this.actionError.set(errorCode(e));
+      }
+      if (--this.unsavedOrders === 0) {
+        await this.loadSelected().catch((e) => this.actionError.set(errorCode(e)));
+      }
+    });
   }
 
   protected toggleMenu(groupId: number): void {

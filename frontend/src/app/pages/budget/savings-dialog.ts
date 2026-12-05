@@ -3,7 +3,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService, errorCode } from '../../core/api.service';
 import { Account, Scenario, ScenarioBody, Target, TargetBody } from '../../core/models';
-import { PositionState, RULE_ORDER, SavingsRule, percentCheck } from '../../core/savings';
+import { PositionState, RULE_ORDER, SavingsRule, emergencyIndex, percentCheck } from '../../core/savings';
 import { Modal } from '../../ui/modal';
 import { PositionDialog } from './position-dialog';
 import { toBody } from './tax-dialog';
@@ -170,7 +170,7 @@ export class SavingsDialog implements OnInit {
   async save(): Promise<void> {
     const s = this.scenario();
     const list = RULE_ORDER.flatMap((r) => this.positions().filter((p) => p.rule === r));
-    const emergency = list.findIndex((p) => p.rule !== 'PRIMARY' && p.limitKind === 'MONTHS');
+    const emergency = emergencyIndex(list);
     const single = this.check().count === 1;
     const body: ScenarioBody = {
       ...toBody(s),
