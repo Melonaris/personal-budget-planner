@@ -7,7 +7,6 @@ import ch.personalbudget.data.Rows.CreditRow;
 import ch.personalbudget.data.Rows.DrawRow;
 import ch.personalbudget.data.Rows.ScenarioRow;
 import ch.personalbudget.data.ScenarioRepo;
-import ch.personalbudget.security.AppUser;
 import ch.personalbudget.service.CreditService;
 import ch.personalbudget.service.CreditService.CreditView;
 import jakarta.validation.Valid;
@@ -19,7 +18,6 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -38,7 +36,7 @@ import java.time.YearMonth;
 import java.util.List;
 
 /**
- * The credits of the user with their draws (the monthly payment is calculated, never typed in), and which of them
+ * The credits with their draws (the monthly payment is calculated, never typed in), and which of them
  * are part of a scenario.
  */
 @RestController
@@ -86,39 +84,39 @@ public class CreditController {
     }
 
     @GetMapping("/credits")
-    public List<CreditView> list(@AuthenticationPrincipal AppUser me) {
-        return credits.views(me.id());
+    public List<CreditView> list() {
+        return credits.views();
     }
 
     @PostMapping("/credits")
     @ResponseStatus(HttpStatus.CREATED)
-    public CreditView create(@AuthenticationPrincipal AppUser me, @Valid @RequestBody CreditBody b) {
-        CreditRow row = toRow(me, b, -1);
-        return credits.view(credit(me, repo.insert(me.id(), row, toDraws(b, row))));
+    public CreditView create(@Valid @RequestBody CreditBody b) {
+        CreditRow row = toRow(b, -1);
+        return credits.view(credit(repo.insert(row, toDraws(b, row))));
     }
 
     @PutMapping("/credits/{id}")
-    public CreditView update(@AuthenticationPrincipal AppUser me, @PathVariable long id,
+    public CreditView update(@PathVariable long id,
                              @Valid @RequestBody CreditBody b) {
-        credit(me, id);
-        CreditRow row = toRow(me, b, id);
+        credit(id);
+        CreditRow row = toRow(b, id);
         repo.update(id, row, toDraws(b, row));
-        return credits.view(credit(me, id));
+        return credits.view(credit(id));
     }
 
     /** Paid off: gone from every budget, kept for reference. Taking it back returns it to the budgets it was in. */
     @PutMapping("/credits/{id}/paid-off")
-    public CreditView setPaidOff(@AuthenticationPrincipal AppUser me, @PathVariable long id,
+    public CreditView setPaidOff(@PathVariable long id,
                                  @Valid @RequestBody PaidOffBody b) {
-        credit(me, id);
+        credit(id);
         repo.setPaidOff(id, b.paidOff() ? LocalDate.now(clock) : null);
-        return credits.view(credit(me, id));
+        return credits.view(credit(id));
     }
 
     @DeleteMapping("/credits/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void delete(@AuthenticationPrincipal AppUser me, @PathVariable long id) {
-        credit(me, id);
+    public void delete(@PathVariable long id) {
+        credit(id);
         repo.delete(id);
     }
 
@@ -126,10 +124,10 @@ public class CreditController {
 
     @PostMapping("/scenarios/{id}/credits")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void addToScenario(@AuthenticationPrincipal AppUser me, @PathVariable long id,
+    public void addToScenario(@PathVariable long id,
                               @Valid @RequestBody AddBody b) {
-        scenario(me, id);
-        if (CreditService.finishedOn(credit(me, b.creditId()), LocalDate.now(clock))) {
+        scenario(id);
+        if (CreditService.finishedOn(credit(b.creditId()), LocalDate.now(clock))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "CREDIT_PAID_OFF");
         }
         repo.addToScenario(id, b.creditId());
@@ -138,9 +136,9 @@ public class CreditController {
     /** Only for trying things out: in the base scenario a credit always follows its dates. */
     @PutMapping("/scenarios/{id}/credits/{creditId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void switchInScenario(@AuthenticationPrincipal AppUser me, @PathVariable long id,
+    public void switchInScenario(@PathVariable long id,
                                  @PathVariable long creditId, @Valid @RequestBody SwitchBody b) {
-        if (scenario(me, id).isBase()) {
+        if (scenario(id).isBase()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "BASE_SCENARIO_HAS_NO_SWITCHES");
         }
         if (!repo.switchInScenario(id, creditId, b.active())) {
@@ -150,9 +148,9 @@ public class CreditController {
 
     @DeleteMapping("/scenarios/{id}/credits/{creditId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void removeFromScenario(@AuthenticationPrincipal AppUser me, @PathVariable long id,
+    public void removeFromScenario(@PathVariable long id,
                                    @PathVariable long creditId) {
-        scenario(me, id);
+        scenario(id);
         if (!repo.removeFromScenario(id, creditId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "NOT_FOUND");
         }
@@ -166,23 +164,23 @@ public class CreditController {
 
     /** Balance at the start of each month: growing with interest until the repayment starts, then falling to 0. */
     @GetMapping("/credits/{id}/curve")
-    public Curve curve(@AuthenticationPrincipal AppUser me, @PathVariable long id) {
-        CreditRow c = credit(me, id);
+    public Curve curve(@PathVariable long id) {
+        CreditRow c = credit(id);
         return new Curve(YearMonth.from(c.repaymentStart()).toString(), credits.view(c).summary().monthlyPayment(),
                 credits.curve(c).stream()
                         .map(p -> new CurvePoint(p.month().toString(), Money.round(p.balance(), 2))).toList());
     }
 
     /** id -1: a new credit. */
-    private CreditRow toRow(AppUser me, CreditBody b, long id) {
-        if (b.accountId() != null && accounts.find(me.id(), b.accountId()).isEmpty()) {
+    private CreditRow toRow(CreditBody b, long id) {
+        if (b.accountId() != null && accounts.find(b.accountId()).isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "UNKNOWN_ACCOUNT");
         }
         String name = b.name().trim();
-        if (repo.nameExists(me.id(), name, id)) {
+        if (repo.nameExists(name, id)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "NAME_EXISTS");
         }
-        return new CreditRow(id, me.id(), name, b.yearlyRate(), b.interestFrom(), b.repaymentStart(),
+        return new CreditRow(id, name, b.yearlyRate(), b.interestFrom(), b.repaymentStart(),
                 b.runtimeMonths(), b.essential() != null && b.essential(), b.accountId(), null);
     }
 
@@ -197,13 +195,13 @@ public class CreditController {
         return draws;
     }
 
-    private ScenarioRow scenario(AppUser me, long id) {
-        return scenarios.find(me.id(), id)
+    private ScenarioRow scenario(long id) {
+        return scenarios.find(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "NOT_FOUND"));
     }
 
-    private CreditRow credit(AppUser me, long id) {
-        return repo.find(me.id(), id)
+    private CreditRow credit(long id) {
+        return repo.find(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "NOT_FOUND"));
     }
 }

@@ -2,12 +2,10 @@ package ch.personalbudget.web;
 
 import ch.personalbudget.data.AccountRepo;
 import ch.personalbudget.data.Rows.AccountRow;
-import ch.personalbudget.security.AppUser;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -38,49 +36,49 @@ public class AccountController {
     }
 
     @GetMapping
-    public List<AccountRow> list(@AuthenticationPrincipal AppUser me) {
-        return accounts.list(me.id());
+    public List<AccountRow> list() {
+        return accounts.list();
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public AccountRow create(@AuthenticationPrincipal AppUser me, @Valid @RequestBody AccountBody b) {
+    public AccountRow create(@Valid @RequestBody AccountBody b) {
         String name = b.name().trim();
-        if (accounts.nameExists(me.id(), name, -1)) {
+        if (accounts.nameExists(name, -1)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "NAME_EXISTS");
         }
-        return get(me, accounts.insert(me.id(), name, blankToNull(b.bank())));
+        return get(accounts.insert(name, blankToNull(b.bank())));
     }
 
     @PutMapping("/{id}")
-    public AccountRow update(@AuthenticationPrincipal AppUser me, @PathVariable long id,
+    public AccountRow update(@PathVariable long id,
                              @Valid @RequestBody AccountBody b) {
-        get(me, id);
+        get(id);
         String name = b.name().trim();
-        if (accounts.nameExists(me.id(), name, id)) {
+        if (accounts.nameExists(name, id)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "NAME_EXISTS");
         }
-        accounts.update(me.id(), id, name, blankToNull(b.bank()));
-        return get(me, id);
+        accounts.update(id, name, blankToNull(b.bank()));
+        return get(id);
     }
 
-    /** All accounts of the user, in their new order. Lists and the transfer summary follow it. */
+    /** All accounts, in their new order. Lists and the transfer summary follow it. */
     @PutMapping("/order")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void order(@AuthenticationPrincipal AppUser me, @RequestBody List<Long> ids) {
-        NewOrder.checkSameIds(ids, accounts.list(me.id()).stream().map(AccountRow::id).toList());
-        accounts.order(me.id(), ids);
+    public void order(@RequestBody List<Long> ids) {
+        NewOrder.checkSameIds(ids, accounts.list().stream().map(AccountRow::id).toList());
+        accounts.order(ids);
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void delete(@AuthenticationPrincipal AppUser me, @PathVariable long id) {
-        get(me, id);
-        accounts.delete(me.id(), id);
+    public void delete(@PathVariable long id) {
+        get(id);
+        accounts.delete(id);
     }
 
-    private AccountRow get(AppUser me, long id) {
-        return accounts.find(me.id(), id)
+    private AccountRow get(long id) {
+        return accounts.find(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "NOT_FOUND"));
     }
 

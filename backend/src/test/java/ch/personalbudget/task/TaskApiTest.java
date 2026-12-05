@@ -1,9 +1,7 @@
 package ch.personalbudget.task;
 
-import ch.personalbudget.seed.DemoSeeder;
 import ch.personalbudget.TestLogin;
 import jakarta.servlet.http.Cookie;
-import ch.personalbudget.data.PeopleRepo;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -90,18 +88,15 @@ class TaskApiTest {
     @Autowired
     TaskService tasks;
     @Autowired
-    PeopleRepo people;
-    @Autowired
     JdbcClient jdbc;
 
     @BeforeEach
     void reset() {
         jdbc.sql("delete from task").update();
-        // the demo user "was created" long ago, so no year is skipped; without the demo birthday there is no
+        // the app "was first used" long ago, so no year is skipped; without the demo birthday there is no
         // deduction check next to the year-end task these tests look at
-        jdbc.sql("update app_user set created_at = timestamp with time zone '2020-01-01 00:00:00+00', birthday = null "
-                        + "where username=:u")
-                .param("u", DemoSeeder.USERNAME).update();
+        jdbc.sql("update app_settings set value='2020-01-01T00:00:00Z' where key='tasks_since'").update();
+        jdbc.sql("delete from app_settings where key='birthday'").update();
     }
 
     private Cookie login() throws Exception {
@@ -143,7 +138,7 @@ class TaskApiTest {
     }
 
     @Test
-    void ruleSkipsYearsBeforeTheUserExisted() {
+    void ruleSkipsYearsBeforeTheFirstUse() {
         assertThat(RULE.wanted(LocalDate.of(2027, 1, 15), LocalDate.of(2027, 1, 10), null)).isEmpty();
         assertThat(RULE.wanted(LocalDate.of(2026, 12, 31), LocalDate.of(2026, 12, 31), null))
                 .extracting(TaskRule.Wanted::year).containsExactly(2026);
@@ -173,7 +168,7 @@ class TaskApiTest {
         s = login();   // the session of the earlier day has expired
         mvc.perform(get("/api/tasks").cookie(s));
         mvc.perform(get("/api/tasks").cookie(s));
-        tasks.ensureDueForAll();
+        tasks.ensureDue();
         mvc.perform(get("/api/tasks").cookie(s)).andExpect(jsonPath("$.open[?(@.year == 2026)]").value(
                 org.hamcrest.Matchers.hasSize(1)));
     }
@@ -221,16 +216,8 @@ class TaskApiTest {
     }
 
     @Test
-    void aTaskOfAnotherUserIsNotFound() throws Exception {
-        Cookie s = login();
-        clock.setDate("2026-12-31");
-        s = login();   // the session of the earlier day has expired
-        long other = people.insertUser("task-other-user");
-        tasks.ensureDue(other);
-        long otherTask = jdbc.sql("select id from task where user_id=:u limit 1").param("u", other)
-                .query(Long.class).single();
-        mvc.perform(post("/api/tasks/" + otherTask + "/done").cookie(s).with(csrf()))
-                .andExpect(status().isNotFound());
+    void anUnknownTaskIsNotFound() throws Exception {
+        mvc.perform(post("/api/tasks/999999/done").cookie(login()).with(csrf())).andExpect(status().isNotFound());
     }
 
     @Test

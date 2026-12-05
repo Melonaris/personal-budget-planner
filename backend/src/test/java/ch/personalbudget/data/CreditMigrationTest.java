@@ -53,7 +53,7 @@ class CreditMigrationTest {
         credit(other, "Auto", "0.03", "2020-01-01", false, false);      // same name, other rate
         credit(other, "Boot", "0.03", "2020-01-01", false, true);
 
-        Flyway.configure().dataSource(db).load().migrate();
+        Flyway.configure().dataSource(db).target("27").load().migrate(); // V28 removes the users
 
         assertThat(names(users.get(0))).containsExactly("Auto", "Auto (Mit Auto)", "Boot", "Studium");
         assertThat(names(users.get(1))).containsExactly("Studium");

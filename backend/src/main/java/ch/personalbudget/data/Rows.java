@@ -14,7 +14,7 @@ public final class Rows {
      * the 13th salary is spread over all payments, else the months (1 to 12) in which a part of it is paid out.
      * hasMonthlyBonus off: no bonus version counts.
      */
-    public record EmployerRow(long id, long userId, String name, boolean active, LocalDate startDate,
+    public record EmployerRow(long id, String name, boolean active, LocalDate startDate,
                               LocalDate endDate, BigDecimal baseGrossMonthly, boolean hasThirteenthSalary,
                               int paymentsPerYear, java.util.List<Integer> thirteenthMonths,
                               boolean hasMonthlyBonus) {
@@ -35,17 +35,17 @@ public final class Rows {
                                BigDecimal alvRate, BigDecimal nbuRate, BigDecimal pkMonthly) {
     }
 
-    public record MunicipalityRow(long id, long userId, String name, String estvId, String canton) {
+    public record MunicipalityRow(long id, String name, String estvId, String canton) {
     }
 
-    public record ScenarioRow(long id, long userId, boolean isBase, String name, Long employerId, int year,
+    public record ScenarioRow(long id, boolean isBase, String name, Long employerId, int year,
                               boolean yearFollowsCurrent, Long municipalityId, String taxCivilStatus, String taxDenomination, int taxChildren,
                               BigDecimal taxPartnerIncome, BigDecimal taxWealth, BigDecimal safetyMargin,
                               BigDecimal homeofficeDays, BigDecimal holidayWeeks, BigDecimal savingsThreshold,
                               BigDecimal pillar3aYearly, int emergencyMonths, BigDecimal emergencyBalance) {
 
         public ScenarioRow withYear(int newYear) {
-            return new ScenarioRow(id, userId, isBase, name, employerId, newYear, yearFollowsCurrent, municipalityId,
+            return new ScenarioRow(id, isBase, name, employerId, newYear, yearFollowsCurrent, municipalityId,
                     taxCivilStatus, taxDenomination, taxChildren, taxPartnerIncome, taxWealth, safetyMargin,
                     homeofficeDays, holidayWeeks, savingsThreshold, pillar3aYearly, emergencyMonths, emergencyBalance);
         }
@@ -87,19 +87,19 @@ public final class Rows {
                             boolean roundingSink) {
     }
 
-    public record SalaryChangeRow(long id, long userId, Long employerId, LocalDate effectiveOn,
+    public record SalaryChangeRow(long id, Long employerId, LocalDate effectiveOn,
                                   BigDecimal grossMonthly, String position, String changeType) {
     }
 
-    public record LedgerEntryRow(long id, long userId, String fund, String kind, LocalDate entryDate,
+    public record LedgerEntryRow(long id, String fund, String kind, LocalDate entryDate,
                                   BigDecimal amount, String note, boolean caughtUp) {
     }
 
-    public record AccountRow(long id, long userId, String name, String bank) {
+    public record AccountRow(long id, String name, String bank) {
     }
 
-    /** A credit belongs to the user. interestFrom null = interest from the first draw; paidOffOn is set by hand. */
-    public record CreditRow(long id, long userId, String name, BigDecimal yearlyRate, LocalDate interestFrom,
+    /** A credit is independent of scenarios. interestFrom null = interest from the first draw; paidOffOn is set by hand. */
+    public record CreditRow(long id, String name, BigDecimal yearlyRate, LocalDate interestFrom,
                             LocalDate repaymentStart, int runtimeMonths, boolean essential, Long accountId,
                             LocalDate paidOffOn) {
     }
@@ -112,7 +112,7 @@ public final class Rows {
     }
 
     /** status OK = complete, FETCHING = rows are still being fetched (not used for the calculation). */
-    public record TaxTableRow(long id, long userId, long municipalityId, int year, String profileHash,
+    public record TaxTableRow(long id, long municipalityId, int year, String profileHash,
                               String householdHash, String status, String origin, java.time.Instant fetchedAt,
                               java.time.Instant lastAttemptAt, int failures, String lastError) {
     }

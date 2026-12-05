@@ -1,16 +1,17 @@
 package ch.personalbudget.task;
 
-import ch.personalbudget.data.PeopleRepo;
+import ch.personalbudget.data.SettingsRepo;
 import ch.personalbudget.data.TaskRepo;
 import ch.personalbudget.data.TaskRepo.TaskRow;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
-/** Creates the tasks that are due and lists them. Every task belongs to one user. */
+/** Creates the tasks that are due and lists them. */
 @Service
 public class TaskService {
 
@@ -19,46 +20,43 @@ public class TaskService {
     }
 
     private final TaskRepo tasks;
-    private final PeopleRepo people;
+    private final SettingsRepo settings;
     private final List<TaskRule> rules;
     private final Clock clock;
 
-    public TaskService(TaskRepo tasks, PeopleRepo people, List<TaskRule> rules, Clock clock) {
+    public TaskService(TaskRepo tasks, SettingsRepo settings, List<TaskRule> rules, Clock clock) {
         this.tasks = tasks;
-        this.people = people;
+        this.settings = settings;
         this.rules = rules;
         this.clock = clock;
     }
 
     /** Creates the tasks that are due today and do not exist yet (done tasks are never created again). */
-    public void ensureDue(long userId) {
+    public void ensureDue() {
         LocalDate today = LocalDate.now(clock);
-        LocalDate since = people.createdOn(userId, clock.getZone());
-        LocalDate birthday = people.birthday(userId);
+        Instant firstUse = settings.tasksSince().orElse(null);
+        if (firstUse == null) {
+            return; // the app was never started on this database (FirstStart sets it)
+        }
+        LocalDate since = LocalDate.ofInstant(firstUse, clock.getZone());
+        LocalDate birthday = settings.birthday();
         for (TaskRule rule : rules) {
             for (TaskRule.Wanted w : rule.wanted(today, since, birthday)) {
-                tasks.insertIfMissing(userId, w.kind(), w.year(), w.dueOn());
+                tasks.insertIfMissing(w.kind(), w.year(), w.dueOn());
             }
         }
     }
 
-    public Overview overview(long userId) {
-        ensureDue(userId);
-        List<TaskRow> all = tasks.list(userId);
+    public Overview overview() {
+        ensureDue();
+        List<TaskRow> all = tasks.list();
         return new Overview(all.stream().filter(t -> t.doneAt() == null).toList(),
                 all.stream().filter(t -> t.doneAt() != null)
                         .sorted((a, b) -> b.doneAt().compareTo(a.doneAt())).toList());
     }
 
-    /** Marks a task done or open again. Empty if the task does not exist for this user. */
-    public Optional<TaskRow> setDone(long userId, long id, boolean done) {
-        return tasks.setDone(userId, id, done ? clock.instant() : null) ? tasks.find(userId, id) : Optional.empty();
-    }
-
-    /** Called every night and at startup, for all users. */
-    public void ensureDueForAll() {
-        for (long userId : people.userIds()) {
-            ensureDue(userId);
-        }
+    /** Marks a task done or open again. Empty if the task does not exist. */
+    public Optional<TaskRow> setDone(long id, boolean done) {
+        return tasks.setDone(id, done ? clock.instant() : null) ? tasks.find(id) : Optional.empty();
     }
 }

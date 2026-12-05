@@ -13,7 +13,7 @@ export const CIVIL_STATUSES = ['LEDIG', 'VERHEIRATET', 'GESCHIEDEN', 'VERWITWET'
 export const DENOMINATIONS = ['KONFESSIONSLOS', 'REFORMIERT', 'ROEMISCH_KATHOLISCH', 'CHRISTKATHOLISCH', 'ANDERE'];
 
 export function toBody(s: Scenario): ScenarioBody {
-  const { id: _id, userId: _userId, isBase: _isBase, ...body } = s;
+  const { id: _id, isBase: _isBase, ...body } = s;
   return body;
 }
 

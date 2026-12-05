@@ -7,6 +7,8 @@ spring:
     password: ${POSTGRES_PASSWORD:}
   flyway:
     enabled: true
+    # all pending migrations in one transaction: a migration that refuses leaves the database exactly as it was
+    group: true
 
 server:
   address: 127.0.0.1   # local only in Phase A

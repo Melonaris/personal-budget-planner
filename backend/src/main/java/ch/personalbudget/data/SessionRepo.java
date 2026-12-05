@@ -6,7 +6,6 @@ import org.springframework.stereotype.Repository;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.util.Optional;
 
 /** Login sessions, keyed by the SHA-256 of the cookie's token. */
 @Repository
@@ -18,16 +17,15 @@ public class SessionRepo {
         this.jdbc = jdbc;
     }
 
-    public void insert(String tokenHash, long userId, Instant createdAt, Instant expiresAt) {
-        jdbc.sql("insert into auth_session (token_hash, user_id, created_at, expires_at) values (:t,:u,:c,:e)")
-                .param("t", tokenHash).param("u", userId).param("c", utc(createdAt)).param("e", utc(expiresAt))
-                .update();
+    public void insert(String tokenHash, Instant createdAt, Instant expiresAt) {
+        jdbc.sql("insert into auth_session (token_hash, created_at, expires_at) values (:t,:c,:e)")
+                .param("t", tokenHash).param("c", utc(createdAt)).param("e", utc(expiresAt)).update();
     }
 
-    /** The user of the session, unless there is none or it has expired at {@code now}. */
-    public Optional<Long> userOf(String tokenHash, Instant now) {
-        return jdbc.sql("select user_id from auth_session where token_hash=:t and expires_at > :now")
-                .param("t", tokenHash).param("now", utc(now)).query(Long.class).optional();
+    /** Whether there is a session that has not expired at {@code now}. */
+    public boolean isValid(String tokenHash, Instant now) {
+        return jdbc.sql("select count(*) from auth_session where token_hash=:t and expires_at > :now")
+                .param("t", tokenHash).param("now", utc(now)).query(Long.class).single() > 0;
     }
 
     public void delete(String tokenHash) {

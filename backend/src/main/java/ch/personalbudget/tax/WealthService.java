@@ -37,12 +37,12 @@ public class WealthService {
     }
 
     /** Exact wealth (not rounded). */
-    public Wealth wealth(long userId, int taxYear, BigDecimal manualWealth) {
+    public Wealth wealth(int taxYear, BigDecimal manualWealth) {
         LocalDate cutoff = LocalDate.of(taxYear - 1, 12, 31);
-        Map<String, BigDecimal> balances = ledger.balancesUntil(userId, cutoff);
+        Map<String, BigDecimal> balances = ledger.balancesUntil(cutoff);
         balances.remove(CalculationService.PILLAR_3A);
         // primary positions (locked money like Säule 3a) never count as wealth
-        scenarios.findBase(userId).ifPresent(b -> scenarios.targets(b.id()).stream()
+        scenarios.findBase().ifPresent(b -> scenarios.targets(b.id()).stream()
                 .filter(t -> "PRIMARY".equals(t.kind())).forEach(t -> balances.remove(t.name())));
         if (balances.isEmpty()) {
             return new Wealth(manualWealth == null ? BigDecimal.ZERO : manualWealth, Source.MANUAL);

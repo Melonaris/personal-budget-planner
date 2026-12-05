@@ -27,7 +27,7 @@ public class TaskScheduler {
     @Scheduled(cron = "0 20 0 * * *")
     public void create() {
         try {
-            tasks.ensureDueForAll();
+            tasks.ensureDue();
         } catch (RuntimeException e) {
             log.error("Creating tasks failed", e);
         }

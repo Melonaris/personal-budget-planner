@@ -1,6 +1,5 @@
 package ch.personalbudget.tax;
 
-import ch.personalbudget.data.PeopleRepo;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -15,11 +14,8 @@ import org.springframework.stereotype.Component;
 public class TaxFetchScheduler {
 
     private final TaxFetchService fetch;
-    private final PeopleRepo people;
-
-    public TaxFetchScheduler(TaxFetchService fetch, PeopleRepo people) {
+    public TaxFetchScheduler(TaxFetchService fetch) {
         this.fetch = fetch;
-        this.people = people;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -29,8 +25,6 @@ public class TaxFetchScheduler {
 
     @Scheduled(cron = "0 30 3 * * *")
     public void checkAll() {
-        for (long userId : people.userIds()) {
-            fetch.requestCheck(userId, false);
-        }
+        fetch.requestCheck(false);
     }
 }

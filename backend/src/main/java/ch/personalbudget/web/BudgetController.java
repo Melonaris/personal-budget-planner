@@ -8,7 +8,6 @@ import ch.personalbudget.data.Rows.ScenarioRow;
 import ch.personalbudget.data.Rows.ScenarioSettings;
 import ch.personalbudget.data.Rows.TargetRow;
 import ch.personalbudget.data.ScenarioRepo;
-import ch.personalbudget.security.AppUser;
 import ch.personalbudget.service.CalculationService;
 import ch.personalbudget.service.CreditService;
 import ch.personalbudget.service.CreditService.BudgetCredit;
@@ -24,7 +23,6 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -153,86 +151,86 @@ public class BudgetController {
     // ---- scenarios ----
 
     @GetMapping("/scenarios")
-    public List<ScenarioRow> list(@AuthenticationPrincipal AppUser me) {
-        return scenarios.list(me.id());
+    public List<ScenarioRow> list() {
+        return scenarios.list();
     }
 
     @GetMapping("/scenarios/{id}")
-    public ScenarioDetail detail(@AuthenticationPrincipal AppUser me, @PathVariable long id) {
-        ScenarioRow s = scenario(me, id);
+    public ScenarioDetail detail(@PathVariable long id) {
+        ScenarioRow s = scenario(id);
         List<GroupView> groups = scenarios.groups(id).stream()
                 .map(g -> new GroupView(g, scenarios.items(g.id()))).toList();
-        return new ScenarioDetail(s, groups, scenarios.targets(id), credits.ofScenario(me.id(), id));
+        return new ScenarioDetail(s, groups, scenarios.targets(id), credits.ofScenario(id));
     }
 
     /** Creates a scenario as a full copy of another one (default: the base scenario "Monatsbudget"). */
     @PostMapping("/scenarios")
     @ResponseStatus(HttpStatus.CREATED)
-    public Map<String, Long> create(@AuthenticationPrincipal AppUser me, @Valid @RequestBody NewScenario body) {
+    public Map<String, Long> create(@Valid @RequestBody NewScenario body) {
         ScenarioRow source = body.copyFromId() != null
-                ? scenario(me, body.copyFromId())
-                : scenarios.findBase(me.id()).orElseThrow(() ->
+                ? scenario(body.copyFromId())
+                : scenarios.findBase().orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "NO_BASE_SCENARIO"));
         String name = body.name().trim();
-        if (scenarios.nameExists(me.id(), name, -1)) {
+        if (scenarios.nameExists(name, -1)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "NAME_EXISTS");
         }
         // check everything before copying, so a refused request leaves no half-made scenario behind
         ScenarioSettings settings = null;
         if (body.settings() != null) {
             settings = body.settings().toSettings(source.yearFollowsCurrent()).withName(name);
-            checkReferences(me, settings);
+            checkReferences(settings);
         }
         if (Boolean.TRUE.equals(body.savingsHidden()) && scenarios.groups(source.id()).stream()
                 .anyMatch(g -> "SAVINGS".equals(g.kind()) && !scenarios.items(g.id()).isEmpty())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "SAVINGS_NOT_EMPTY");
         }
-        long id = scenarios.copy(me.id(), source, name);
+        long id = scenarios.copy(source, name);
         if (settings != null) {
-            scenarios.update(me.id(), id, settings);
+            scenarios.update(id, settings);
         }
         if (body.savingsHidden() != null) {
             scenarios.groups(id).stream().filter(g -> "SAVINGS".equals(g.kind()))
                     .forEach(g -> scenarios.setGroupHidden(g.id(), body.savingsHidden()));
         }
         if (settings != null) {
-            fetch.requestCheck(me.id(), false);
+            fetch.requestCheck(false);
         }
         return Map.of("id", id);
     }
 
     @PutMapping("/scenarios/{id}")
-    public ScenarioRow update(@AuthenticationPrincipal AppUser me, @PathVariable long id,
+    public ScenarioRow update(@PathVariable long id,
                               @Valid @RequestBody ScenarioBody body) {
-        ScenarioRow current = scenario(me, id);
+        ScenarioRow current = scenario(id);
         ScenarioSettings settings = body.toSettings(current.yearFollowsCurrent());
         if (current.isBase() && !settings.name().equals(current.name())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "BASE_SCENARIO_NAME_FIXED");
         }
-        if (scenarios.nameExists(me.id(), settings.name(), id)) {
+        if (scenarios.nameExists(settings.name(), id)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "NAME_EXISTS");
         }
-        checkReferences(me, settings);
-        scenarios.update(me.id(), id, settings);
-        fetch.requestCheck(me.id(), false);
-        return scenario(me, id);
+        checkReferences(settings);
+        scenarios.update(id, settings);
+        fetch.requestCheck(false);
+        return scenario(id);
     }
 
     @DeleteMapping("/scenarios/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void delete(@AuthenticationPrincipal AppUser me, @PathVariable long id) {
-        ScenarioRow s = scenario(me, id);
+    public void delete(@PathVariable long id) {
+        ScenarioRow s = scenario(id);
         if (s.isBase()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "BASE_SCENARIO_CANNOT_BE_DELETED");
         }
-        scenarios.delete(me.id(), id);
+        scenarios.delete(id);
     }
 
     @PutMapping("/scenarios/{id}/savings-targets")
-    public List<TargetRow> replaceTargets(@AuthenticationPrincipal AppUser me, @PathVariable long id,
+    public List<TargetRow> replaceTargets(@PathVariable long id,
                                           @RequestBody List<@Valid TargetBody> body) {
-        scenario(me, id);
-        body.forEach(t -> checkAccount(me, t.accountId()));
+        scenario(id);
+        body.forEach(t -> checkAccount(t.accountId()));
         if (body.stream().anyMatch(t -> t.timesPerYear() != null && !List.of(1, 2, 4, 12).contains(t.timesPerYear()))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_INTERVAL");
         }
@@ -256,8 +254,8 @@ public class BudgetController {
                         t.timesPerYear() == null ? 12 : t.timesPerYear(), t.limitAmount(),
                         t.limitMonths(), t.startBalance(),
                         Boolean.TRUE.equals(t.roundingSink()))).toList());
-        if (scenarios.find(me.id(), id).map(ScenarioRow::isBase).orElse(false)) {
-            ledger.syncStartBalances(me.id()); // a new position with a start balance gets its opening entry
+        if (scenarios.find(id).map(ScenarioRow::isBase).orElse(false)) {
+            ledger.syncStartBalances(); // a new position with a start balance gets its opening entry
         }
         return scenarios.targets(id);
     }
@@ -266,20 +264,20 @@ public class BudgetController {
 
     @PostMapping("/scenarios/{id}/groups")
     @ResponseStatus(HttpStatus.CREATED)
-    public GroupRow addGroup(@AuthenticationPrincipal AppUser me, @PathVariable long id,
+    public GroupRow addGroup(@PathVariable long id,
                              @Valid @RequestBody GroupBody body) {
-        scenario(me, id);
-        checkSwitch(me, id, true, body.active());
+        scenario(id);
+        checkSwitch(id, true, body.active());
         int order = body.sortOrder() != null ? body.sortOrder() : scenarios.nextGroupOrder(id);
         long gid = scenarios.insertGroup(id, body.name().trim(), body.active() == null || body.active(), order);
-        return group(me, gid);
+        return group(gid);
     }
 
     @PutMapping("/groups/{id}")
-    public GroupRow updateGroup(@AuthenticationPrincipal AppUser me, @PathVariable long id,
+    public GroupRow updateGroup(@PathVariable long id,
                                 @Valid @RequestBody GroupBody body) {
-        GroupRow g = group(me, id);
-        checkSwitch(me, g.scenarioId(), g.active(), body.active());
+        GroupRow g = group(id);
+        checkSwitch(g.scenarioId(), g.active(), body.active());
         scenarios.updateGroup(id, body.name().trim(), body.active() == null ? g.active() : body.active(),
                 body.sortOrder() == null ? g.sortOrder() : body.sortOrder());
         if (body.hidden() != null && body.hidden() != g.hidden()) {
@@ -291,13 +289,13 @@ public class BudgetController {
             }
             scenarios.setGroupHidden(id, body.hidden());
         }
-        return group(me, id);
+        return group(id);
     }
 
     @DeleteMapping("/groups/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void deleteGroup(@AuthenticationPrincipal AppUser me, @PathVariable long id) {
-        if ("SAVINGS".equals(group(me, id).kind())) {
+    public void deleteGroup(@PathVariable long id) {
+        if ("SAVINGS".equals(group(id).kind())) {
             // the Sparen group always exists; it can only be hidden in the scenario settings
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "SAVINGS_GROUP_REQUIRED");
         }
@@ -308,35 +306,35 @@ public class BudgetController {
 
     @PostMapping("/groups/{id}/items")
     @ResponseStatus(HttpStatus.CREATED)
-    public ItemRow addItem(@AuthenticationPrincipal AppUser me, @PathVariable long id,
+    public ItemRow addItem(@PathVariable long id,
                            @Valid @RequestBody ItemBody b) {
-        checkSwitch(me, group(me, id).scenarioId(), true, b.active());
-        checkAccount(me, b.accountId());
+        checkSwitch(group(id).scenarioId(), true, b.active());
+        checkAccount(b.accountId());
         int order = b.sortOrder() != null ? b.sortOrder() : scenarios.nextItemOrder(id);
         long iid = scenarios.insertItem(id, b.name().trim(), b.amount(), orElse(b.timesPerYear(), 12),
                 b.kind() == null ? "FIXED" : b.kind(), orElse(b.sharedBy(), 1), flag(b.active(), true),
                 flag(b.essential(), false), b.note(), order, b.accountId(), b.savingsSlot(), flag(b.free(), false));
-        return item(me, iid);
+        return item(iid);
     }
 
     @PutMapping("/items/{id}")
-    public ItemRow updateItem(@AuthenticationPrincipal AppUser me, @PathVariable long id,
+    public ItemRow updateItem(@PathVariable long id,
                               @Valid @RequestBody ItemBody b) {
-        ItemRow i = item(me, id);
-        checkSwitch(me, group(me, i.groupId()).scenarioId(), i.active(), b.active());
-        checkAccount(me, b.accountId());
+        ItemRow i = item(id);
+        checkSwitch(group(i.groupId()).scenarioId(), i.active(), b.active());
+        checkAccount(b.accountId());
         scenarios.updateItem(id, b.name().trim(), b.amount(), orElse(b.timesPerYear(), i.timesPerYear()),
                 b.kind() == null ? i.kind() : b.kind(), orElse(b.sharedBy(), i.sharedBy()),
                 flag(b.active(), i.active()), flag(b.essential(), i.essential()),
                 b.note() == null ? i.note() : b.note(), orElse(b.sortOrder(), i.sortOrder()), b.accountId(),
                 b.savingsSlot() == null ? i.savingsSlot() : b.savingsSlot(), flag(b.free(), i.free()));
-        return item(me, id);
+        return item(id);
     }
 
     @DeleteMapping("/items/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void deleteItem(@AuthenticationPrincipal AppUser me, @PathVariable long id) {
-        item(me, id);
+    public void deleteItem(@PathVariable long id) {
+        item(id);
         scenarios.deleteItem(id);
     }
 
@@ -345,8 +343,8 @@ public class BudgetController {
     /** All groups except the Sparen group, which always stays last. */
     @PutMapping("/scenarios/{id}/groups/order")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void orderGroups(@AuthenticationPrincipal AppUser me, @PathVariable long id, @RequestBody List<Long> ids) {
-        scenario(me, id);
+    public void orderGroups(@PathVariable long id, @RequestBody List<Long> ids) {
+        scenario(id);
         NewOrder.checkSameIds(ids, scenarios.groups(id).stream().filter(g -> !"SAVINGS".equals(g.kind()))
                 .map(GroupRow::id).toList());
         scenarios.orderGroups(ids);
@@ -354,8 +352,8 @@ public class BudgetController {
 
     @PutMapping("/groups/{id}/items/order")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void orderItems(@AuthenticationPrincipal AppUser me, @PathVariable long id, @RequestBody List<Long> ids) {
-        group(me, id);
+    public void orderItems(@PathVariable long id, @RequestBody List<Long> ids) {
+        group(id);
         NewOrder.checkSameIds(ids, scenarios.items(id).stream().map(ItemRow::id).toList());
         scenarios.orderItems(ids);
     }
@@ -363,8 +361,8 @@ public class BudgetController {
     /** PRIMARY positions stay before FIXED ones and those before PERCENT ones: the order they are paid in. */
     @PutMapping("/scenarios/{id}/savings-targets/order")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void orderTargets(@AuthenticationPrincipal AppUser me, @PathVariable long id, @RequestBody List<Long> ids) {
-        scenario(me, id);
+    public void orderTargets(@PathVariable long id, @RequestBody List<Long> ids) {
+        scenario(id);
         Map<Long, String> kinds = scenarios.targets(id).stream()
                 .collect(Collectors.toMap(TargetRow::id, TargetRow::kind));
         NewOrder.checkSameIds(ids, kinds.keySet());
@@ -380,39 +378,38 @@ public class BudgetController {
     // ---- calculation ----
 
     @GetMapping("/scenarios/{id}/calculation")
-    public CalculationService.Calculation calculate(@AuthenticationPrincipal AppUser me, @PathVariable long id) {
-        return calculation.calculate(me.id(), id);
+    public CalculationService.Calculation calculate(@PathVariable long id) {
+        return calculation.calculate(id);
     }
 
     @GetMapping("/scenarios/{id}/calculation/without-tax")
-    public CalculationService.Calculation calculateWithoutTax(@AuthenticationPrincipal AppUser me,
-                                                              @PathVariable long id) {
-        return calculation.calculateWithoutTax(me.id(), id);
+    public CalculationService.Calculation calculateWithoutTax(@PathVariable long id) {
+        return calculation.calculateWithoutTax(id);
     }
 
-    // ---- helpers: 404 for anything that is not the user's own ----
+    // ---- helpers: 404 for anything that does not exist ----
 
-    private void checkReferences(AppUser me, ScenarioSettings settings) {
-        if (settings.employerId() != null && people.findEmployer(me.id(), settings.employerId()).isEmpty()) {
+    private void checkReferences(ScenarioSettings settings) {
+        if (settings.employerId() != null && people.findEmployer(settings.employerId()).isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "UNKNOWN_EMPLOYER");
         }
-        if (settings.municipalityId() != null && people.findMunicipality(me.id(), settings.municipalityId()).isEmpty()) {
+        if (settings.municipalityId() != null && people.findMunicipality(settings.municipalityId()).isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "UNKNOWN_MUNICIPALITY");
         }
     }
 
-    private ScenarioRow scenario(AppUser me, long id) {
-        return scenarios.find(me.id(), id)
+    private ScenarioRow scenario(long id) {
+        return scenarios.find(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "NOT_FOUND"));
     }
 
-    private GroupRow group(AppUser me, long id) {
-        return scenarios.findGroup(me.id(), id)
+    private GroupRow group(long id) {
+        return scenarios.findGroup(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "NOT_FOUND"));
     }
 
-    private ItemRow item(AppUser me, long id) {
-        return scenarios.findItem(me.id(), id)
+    private ItemRow item(long id) {
+        return scenarios.findItem(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "NOT_FOUND"));
     }
 
@@ -420,15 +417,15 @@ public class BudgetController {
      * The base scenario shows what is real: nothing in it can be switched off, only deleted. What was already off
      * can be switched on again.
      */
-    private void checkSwitch(AppUser me, long scenarioId, boolean current, Boolean wanted) {
-        if (current && Boolean.FALSE.equals(wanted) && scenario(me, scenarioId).isBase()) {
+    private void checkSwitch(long scenarioId, boolean current, Boolean wanted) {
+        if (current && Boolean.FALSE.equals(wanted) && scenario(scenarioId).isBase()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "BASE_SCENARIO_HAS_NO_SWITCHES");
         }
     }
 
-    /** An account id, if given, must belong to the user. */
-    private void checkAccount(AppUser me, Long accountId) {
-        if (accountId != null && accounts.find(me.id(), accountId).isEmpty()) {
+    /** An account id, if given, must exist. */
+    private void checkAccount(Long accountId) {
+        if (accountId != null && accounts.find(accountId).isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "UNKNOWN_ACCOUNT");
         }
     }

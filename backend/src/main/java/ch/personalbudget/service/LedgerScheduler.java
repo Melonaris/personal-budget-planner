@@ -26,12 +26,11 @@ public class LedgerScheduler {
 
     @Scheduled(cron = "0 10 0 * * *")
     public void bookAll() {
-        for (long userId : ledger.usersWithLedger()) {
-            try {
-                ledger.catchUp(userId).ifPresent(code -> log.warn("Ledger booking for user {} not possible: {}", userId, code));
-            } catch (RuntimeException e) {
-                log.error("Ledger booking for user {} failed", userId, e);
-            }
+        try {
+            // does nothing while the ledger is not started
+            ledger.catchUp().ifPresent(code -> log.warn("Ledger booking not possible: {}", code));
+        } catch (RuntimeException e) {
+            log.error("Ledger booking failed", e);
         }
     }
 }

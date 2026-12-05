@@ -18,15 +18,15 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 
-/** Scenarios with their groups, items and savings targets. Every lookup is scoped to the user. */
+/** Scenarios with their groups, items and savings targets. */
 @Repository
 public class ScenarioRepo {
 
     private static final String INSERT_SCENARIO = """
-            insert into scenario (user_id, name, is_base, employer_id, year, year_follows_current, municipality_id, tax_civil_status,
+            insert into scenario (name, is_base, employer_id, year, year_follows_current, municipality_id, tax_civil_status,
               tax_denomination, tax_children, tax_partner_income, tax_wealth, safety_margin, homeoffice_days,
               holiday_weeks, savings_threshold, pillar3a_yearly, emergency_months, emergency_balance)
-            values (:userId, :name, :isBase, :employerId, :year, :yearFollowsCurrent, :municipalityId, :taxCivilStatus,
+            values (:name, :isBase, :employerId, :year, :yearFollowsCurrent, :municipalityId, :taxCivilStatus,
               :taxDenomination, :taxChildren, :taxPartnerIncome, :taxWealth, :safetyMargin, :homeofficeDays,
               :holidayWeeks, :savingsThreshold, :pillar3aYearly, :emergencyMonths, :emergencyBalance)
             returning id""";
@@ -42,43 +42,43 @@ public class ScenarioRepo {
     // ---- scenarios ----
 
     /** The base scenario first, then the others A to Z as in German: case does not matter, Ä sorts with A. */
-    public List<ScenarioRow> list(long userId) {
+    public List<ScenarioRow> list() {
         // sorted here: the order of the database depends on its collation
         Collator german = Collator.getInstance(Locale.GERMAN);
         Comparator<ScenarioRow> order = Comparator.<ScenarioRow, Boolean>comparing(s -> !s.isBase())
                 .thenComparing(ScenarioRow::name, german::compare);
-        return jdbc.sql("select * from scenario where user_id = :u order by id")
-                .param("u", userId).query(ScenarioRow.class).list().stream().map(this::resolveYear)
+        return jdbc.sql("select * from scenario order by id")
+                .query(ScenarioRow.class).list().stream().map(this::resolveYear)
                 .sorted(order).toList();
     }
 
-    public Optional<ScenarioRow> find(long userId, long id) {
-        return jdbc.sql("select * from scenario where id = :id and user_id = :u")
-                .param("id", id).param("u", userId).query(ScenarioRow.class).optional().map(this::resolveYear);
+    public Optional<ScenarioRow> find(long id) {
+        return jdbc.sql("select * from scenario where id = :id")
+                .param("id", id).query(ScenarioRow.class).optional().map(this::resolveYear);
     }
 
-    public long insert(long userId, boolean base, ScenarioSettings s) {
-        record Params(long userId, boolean isBase, String name, Long employerId, int year, boolean yearFollowsCurrent, Long municipalityId,
+    public long insert(boolean base, ScenarioSettings s) {
+        record Params(boolean isBase, String name, Long employerId, int year, boolean yearFollowsCurrent, Long municipalityId,
                       String taxCivilStatus, String taxDenomination, int taxChildren, BigDecimal taxPartnerIncome,
                       BigDecimal taxWealth, BigDecimal safetyMargin, BigDecimal homeofficeDays,
                       BigDecimal holidayWeeks, BigDecimal savingsThreshold, BigDecimal pillar3aYearly,
                       int emergencyMonths, BigDecimal emergencyBalance) {
         }
-        var p = new Params(userId, base, s.name(), s.employerId(), s.year(), s.yearFollowsCurrent(), s.municipalityId(),
+        var p = new Params(base, s.name(), s.employerId(), s.year(), s.yearFollowsCurrent(), s.municipalityId(),
                 s.taxCivilStatus(), s.taxDenomination(), s.taxChildren(), s.taxPartnerIncome(), s.taxWealth(),
                 s.safetyMargin(), s.homeofficeDays(), s.holidayWeeks(), s.savingsThreshold(), s.pillar3aYearly(),
                 s.emergencyMonths(), s.emergencyBalance());
         return jdbc.sql(INSERT_SCENARIO).paramSource(p).query(Long.class).single();
     }
 
-    public boolean update(long userId, long id, ScenarioSettings s) {
-        record Params(long id, long userId, String name, Long employerId, int year, boolean yearFollowsCurrent, Long municipalityId,
+    public boolean update(long id, ScenarioSettings s) {
+        record Params(long id, String name, Long employerId, int year, boolean yearFollowsCurrent, Long municipalityId,
                       String taxCivilStatus, String taxDenomination, int taxChildren, BigDecimal taxPartnerIncome,
                       BigDecimal taxWealth, BigDecimal safetyMargin, BigDecimal homeofficeDays,
                       BigDecimal holidayWeeks, BigDecimal savingsThreshold, BigDecimal pillar3aYearly,
                       int emergencyMonths, BigDecimal emergencyBalance) {
         }
-        var p = new Params(id, userId, s.name(), s.employerId(), s.year(), s.yearFollowsCurrent(), s.municipalityId(),
+        var p = new Params(id, s.name(), s.employerId(), s.year(), s.yearFollowsCurrent(), s.municipalityId(),
                 s.taxCivilStatus(), s.taxDenomination(), s.taxChildren(), s.taxPartnerIncome(), s.taxWealth(),
                 s.safetyMargin(), s.homeofficeDays(), s.holidayWeeks(), s.savingsThreshold(), s.pillar3aYearly(),
                 s.emergencyMonths(), s.emergencyBalance());
@@ -89,22 +89,22 @@ public class ScenarioRepo {
                   homeoffice_days=:homeofficeDays, holiday_weeks=:holidayWeeks, savings_threshold=:savingsThreshold,
                   pillar3a_yearly=:pillar3aYearly, emergency_months=:emergencyMonths,
                   emergency_balance=:emergencyBalance
-                where id=:id and user_id=:userId""").paramSource(p).update() > 0;
+                where id=:id""").paramSource(p).update() > 0;
     }
 
     /** Deletes a scenario. The base scenario can never be deleted. */
-    public boolean delete(long userId, long id) {
-        return jdbc.sql("delete from scenario where id=:id and user_id=:u and not is_base")
-                .param("id", id).param("u", userId).update() > 0;
+    public boolean delete(long id) {
+        return jdbc.sql("delete from scenario where id=:id and not is_base")
+                .param("id", id).update() > 0;
     }
 
-    public boolean nameExists(long userId, String name, long exceptId) {
-        return jdbc.sql("select count(*) from scenario where user_id=:u and name=:n and id <> :id")
-                .param("u", userId).param("n", name).param("id", exceptId).query(Long.class).single() > 0;
+    public boolean nameExists(String name, long exceptId) {
+        return jdbc.sql("select count(*) from scenario where name=:n and id <> :id").param("n", name)
+                .param("id", exceptId).query(Long.class).single() > 0;
     }
 
-    public Optional<ScenarioRow> findBase(long userId) {
-        return jdbc.sql("select * from scenario where user_id=:u and is_base").param("u", userId)
+    public Optional<ScenarioRow> findBase() {
+        return jdbc.sql("select * from scenario where is_base")
                 .query(ScenarioRow.class).optional().map(this::resolveYear);
     }
 
@@ -115,8 +115,8 @@ public class ScenarioRepo {
 
     /** Deep copy: settings, savings targets, groups and items. The credits are not copied, only which ones are in it. */
     @Transactional
-    public long copy(long userId, ScenarioRow source, String newName) {
-        long newId = insert(userId, false, new ScenarioSettings(newName, source.employerId(), source.year(),
+    public long copy(ScenarioRow source, String newName) {
+        long newId = insert(false, new ScenarioSettings(newName, source.employerId(), source.year(),
                 source.yearFollowsCurrent(), source.municipalityId(), source.taxCivilStatus(), source.taxDenomination(), source.taxChildren(),
                 source.taxPartnerIncome(), source.taxWealth(), source.safetyMargin(), source.homeofficeDays(),
                 source.holidayWeeks(), source.savingsThreshold(), source.pillar3aYearly(),
@@ -215,10 +215,8 @@ public class ScenarioRepo {
                 .param("s", scenarioId).query(GroupRow.class).list();
     }
 
-    public Optional<GroupRow> findGroup(long userId, long id) {
-        return jdbc.sql("""
-                select g.* from budget_group g join scenario s on s.id = g.scenario_id
-                where g.id=:id and s.user_id=:u""").param("id", id).param("u", userId)
+    public Optional<GroupRow> findGroup(long id) {
+        return jdbc.sql("select * from budget_group where id=:id").param("id", id)
                 .query(GroupRow.class).optional();
     }
 
@@ -257,12 +255,8 @@ public class ScenarioRepo {
                 .param("g", groupId).query(ItemRow.class).list();
     }
 
-    public Optional<ItemRow> findItem(long userId, long id) {
-        return jdbc.sql("""
-                select i.* from budget_item i
-                  join budget_group g on g.id = i.group_id
-                  join scenario s on s.id = g.scenario_id
-                where i.id=:id and s.user_id=:u""").param("id", id).param("u", userId)
+    public Optional<ItemRow> findItem(long id) {
+        return jdbc.sql("select * from budget_item where id=:id").param("id", id)
                 .query(ItemRow.class).optional();
     }
 
