@@ -70,6 +70,7 @@ export class ApiService {
   accounts(): Observable<Account[]> { return this.http.get<Account[]>('/api/accounts'); }
   addAccount(body: AccountBody): Observable<Account> { return this.http.post<Account>('/api/accounts', body); }
   updateAccount(id: number, body: AccountBody): Observable<Account> { return this.http.put<Account>(`/api/accounts/${id}`, body); }
+  orderAccounts(ids: number[]): Observable<void> { return this.http.put<void>('/api/accounts/order', ids); }
   deleteAccount(id: number): Observable<void> { return this.http.delete<void>(`/api/accounts/${id}`); }
   credits(): Observable<CreditView[]> { return this.http.get<CreditView[]>('/api/credits'); }
   addCredit(body: CreditBody): Observable<CreditView> { return this.http.post<CreditView>('/api/credits', body); }

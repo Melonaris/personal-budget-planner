@@ -114,6 +114,33 @@ class OrderApiTest {
     }
 
     @Test
+    void accountsKeepTheirNewOrderAndNewOnesGoBelow() throws Exception {
+        MockHttpSession s = demo();
+        for (String name : List.of("Order B", "Order A")) {
+            send(s, post("/api/accounts"), "{\"name\":\"%s\"}".formatted(name), 201);
+        }
+        List<Long> before = accountIds(s);
+
+        send(s, put("/api/accounts/order"), reversed(before).toString(), 204);
+        assertThat(accountIds(s)).isEqualTo(reversed(before));
+
+        send(s, put("/api/accounts/order"), before.subList(1, before.size()).toString(), 400);
+        List<Long> foreign = new ArrayList<>(before);
+        foreign.set(0, 999_999L);
+        send(s, put("/api/accounts/order"), foreign.toString(), 400);
+        assertThat(accountIds(s)).isEqualTo(reversed(before));
+
+        // alphabetically first, listed last
+        String added = send(s, post("/api/accounts"), "{\"name\":\"0 Order new\"}", 201);
+        assertThat(accountIds(s).getLast()).isEqualTo(((Number) JsonPath.read(added, "$.id")).longValue());
+    }
+
+    private List<Long> accountIds(MockHttpSession s) throws Exception {
+        return ids(mvc.perform(get("/api/accounts").session(s)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(), "$[*].id");
+    }
+
+    @Test
     void anIncompleteDoubledOrForeignListIsRefused() throws Exception {
         MockHttpSession s = demo();
         long scenario = copy(s, "Order refused");

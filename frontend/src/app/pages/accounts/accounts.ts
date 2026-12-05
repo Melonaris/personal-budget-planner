@@ -1,17 +1,19 @@
-import { Component, inject, signal } from '@angular/core';
+import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList } from '@angular/cdk/drag-drop';
+import { Component, Injector, afterNextRender, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService, errorCode } from '../../core/api.service';
 import { ChfPipe } from '../../core/chf.pipe';
 import { Account, AccountTransfer, Scenario } from '../../core/models';
+import { OrderQueue, moveWithin } from '../../core/order';
 import { pickScenario, rememberScenario } from '../../core/selected-scenario';
 import { Modal } from '../../ui/modal';
 
 /** Bank accounts, and what has to be transferred to each of them every month. */
 @Component({
   selector: 'app-accounts',
-  imports: [TranslatePipe, ChfPipe, ReactiveFormsModule, Modal],
+  imports: [TranslatePipe, ChfPipe, ReactiveFormsModule, Modal, CdkDropList, CdkDrag, CdkDragHandle],
   template: `
     <h1>{{ 'account.title' | translate }}</h1>
 
@@ -21,8 +23,16 @@ import { Modal } from '../../ui/modal';
         <button type="button" class="secondary add" (click)="open(null)"
                 [attr.aria-label]="'account.new' | translate" [title]="'account.new' | translate"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
       </div>
-      @for (a of accounts(); track a.id) {
-        <div class="row account">
+      @if (orderError()) { <div class="banner error" role="alert">{{ 'error.' + orderError() | translate }}</div> }
+      <div cdkDropList (cdkDropListDropped)="dropped($event)">
+      @for (a of accounts(); track a.id; let n = $index) {
+        <div class="row account" cdkDrag cdkDragLockAxis="y" cdkDragPreviewContainer="parent" [cdkDragDisabled]="accounts().length < 2">
+          @if (accounts().length > 1) {
+            <button type="button" cdkDragHandle class="drag-handle"
+                    [attr.aria-label]="'order.handle' | translate: { name: a.name }"
+                    [attr.title]="'order.handle' | translate: { name: a.name }"
+                    (keydown.arrowup)="arrowMove($event, n, n - 1)" (keydown.arrowdown)="arrowMove($event, n, n + 1)">⠿</button>
+          }
           <div class="grow">
             <strong>{{ a.name }}</strong>
             <div class="muted small">@if (a.bank) { {{ a.bank }} }</div>
@@ -32,6 +42,7 @@ import { Modal } from '../../ui/modal';
       } @empty {
         <p class="muted">{{ 'account.none' | translate }}</p>
       }
+      </div>
     </section>
 
     <section class="card stack">
@@ -93,6 +104,9 @@ import { Modal } from '../../ui/modal';
 export class AccountsPage {
   private readonly api = inject(ApiService);
   private readonly translate = inject(TranslateService);
+  private readonly injector = inject(Injector);
+  private readonly orders = new OrderQueue(() => this.loadAll(), (e) => this.orderError.set(errorCode(e)));
+  protected readonly orderError = signal<string | null>(null);
 
   protected readonly accounts = signal<Account[]>([]);
   protected readonly scenarios = signal<Scenario[]>([]);
@@ -140,6 +154,26 @@ export class AccountsPage {
     this.selectedId.set(Number(value));
     rememberScenario(Number(value));
     await this.loadTransfers();
+  }
+
+  protected dropped(event: CdkDragDrop<unknown>): void {
+    this.move(event.previousIndex, event.currentIndex);
+  }
+
+  /** Moving a row takes the focus from its handle: give it back, so the arrow key can be pressed again. */
+  protected arrowMove(event: Event, from: number, to: number): void {
+    event.preventDefault();
+    const handle = event.target as HTMLElement;
+    this.move(from, to);
+    afterNextRender(() => handle.focus(), { injector: this.injector });
+  }
+
+  private move(from: number, to: number): void {
+    const list = moveWithin(this.accounts(), () => true, from, to);
+    if (!list) { return; }
+    this.accounts.set(list);
+    this.orderError.set(null);
+    void this.orders.add(() => firstValueFrom(this.api.orderAccounts(list.map((a) => a.id))));
   }
 
   protected lineLabel(kind: string, label: string): string {

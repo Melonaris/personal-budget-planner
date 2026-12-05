@@ -9,3 +9,23 @@ export function moveWithin<T>(list: T[], inPart: (entry: T) => boolean, from: nu
   let next = 0;
   return list.map((entry) => (inPart(entry) ? part[next++] : entry));
 }
+
+/**
+ * Saves order changes one after the other, so the last one wins. When none is left, the page reloads: figures that
+ * depend on the order are fresh again, and after a failed save the stored order shows.
+ */
+export class OrderQueue {
+  private saves = Promise.resolve();
+  private unsaved = 0;
+
+  constructor(private readonly reload: () => Promise<unknown>, private readonly error: (e: unknown) => void) {}
+
+  add(save: () => Promise<unknown>): Promise<void> {
+    this.unsaved++;
+    this.saves = this.saves.then(async () => {
+      await save().catch(this.error);
+      if (--this.unsaved === 0) { await this.reload().catch(this.error); }
+    });
+    return this.saves;
+  }
+}

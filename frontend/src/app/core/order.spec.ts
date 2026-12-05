@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { moveWithin } from './order';
+import { OrderQueue, moveWithin } from './order';
 
 describe('moveWithin', () => {
   const all = () => true;
@@ -15,5 +15,15 @@ describe('moveWithin', () => {
     expect(moveWithin(['a', 'b'], all, 1, 1)).toBeNull();
     expect(moveWithin(['a', 'b'], all, 0, -1)).toBeNull();
     expect(moveWithin(['a', 'b'], all, 1, 2)).toBeNull();
+  });
+});
+
+describe('OrderQueue', () => {
+  it('saves one after the other and reloads once at the end, also after a failed save', async () => {
+    const log: string[] = [];
+    const queue = new OrderQueue(async () => log.push('reload'), (e) => log.push('error ' + e));
+    void queue.add(async () => { await Promise.resolve(); throw 'x'; });
+    await queue.add(async () => log.push('second'));
+    expect(log).toEqual(['error x', 'second', 'reload']);
   });
 });

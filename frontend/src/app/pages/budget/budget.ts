@@ -13,7 +13,7 @@ import { CreditInfo } from './credit-info';
 import { CreditPicker } from './credit-picker';
 import { ItemDialog } from './item-dialog';
 import { savingsGroupTotal } from '../../core/savings';
-import { moveWithin } from '../../core/order';
+import { OrderQueue, moveWithin } from '../../core/order';
 import { ElementInjector } from '../../ui/element-injector';
 import { PositionDetail } from './position-detail';
 import { SavingsDialog } from './savings-dialog';
@@ -39,9 +39,7 @@ export class BudgetPage {
   private readonly api = inject(ApiService);
   private readonly translate = inject(TranslateService);
   private readonly injector = inject(Injector);
-  /** order changes are sent one after the other, so the last one wins */
-  private orderSaves = Promise.resolve();
-  private unsavedOrders = 0;
+  private readonly orders = new OrderQueue(() => this.loadSelected(), (e) => this.actionError.set(errorCode(e)));
 
   protected readonly warningParts = warningParts;
   protected readonly monthText = monthText;
@@ -283,19 +281,10 @@ export class BudgetPage {
     afterNextRender(() => handle.focus(), { injector: this.injector });
   }
 
-  /** The list already shows the new order. Afterwards it is reloaded: the amounts may differ, or the save failed. */
+  /** The list already shows the new order. */
   private saveOrder(save: () => Observable<void>): void {
-    if (this.unsavedOrders++ === 0) { this.actionError.set(null); }
-    this.orderSaves = this.orderSaves.then(async () => {
-      try {
-        await firstValueFrom(save());
-      } catch (e) {
-        this.actionError.set(errorCode(e));
-      }
-      if (--this.unsavedOrders === 0) {
-        await this.loadSelected().catch((e) => this.actionError.set(errorCode(e)));
-      }
-    });
+    this.actionError.set(null);
+    void this.orders.add(() => firstValueFrom(save()));
   }
 
   protected toggleMenu(groupId: number): void {

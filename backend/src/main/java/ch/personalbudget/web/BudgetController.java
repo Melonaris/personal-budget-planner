@@ -38,8 +38,6 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
-import java.util.Collection;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -341,7 +339,7 @@ public class BudgetController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void orderGroups(@AuthenticationPrincipal AppUser me, @PathVariable long id, @RequestBody List<Long> ids) {
         scenario(me, id);
-        checkSameIds(ids, scenarios.groups(id).stream().filter(g -> !"SAVINGS".equals(g.kind()))
+        NewOrder.checkSameIds(ids, scenarios.groups(id).stream().filter(g -> !"SAVINGS".equals(g.kind()))
                 .map(GroupRow::id).toList());
         scenarios.orderGroups(ids);
     }
@@ -350,7 +348,7 @@ public class BudgetController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void orderItems(@AuthenticationPrincipal AppUser me, @PathVariable long id, @RequestBody List<Long> ids) {
         group(me, id);
-        checkSameIds(ids, scenarios.items(id).stream().map(ItemRow::id).toList());
+        NewOrder.checkSameIds(ids, scenarios.items(id).stream().map(ItemRow::id).toList());
         scenarios.orderItems(ids);
     }
 
@@ -361,7 +359,7 @@ public class BudgetController {
         scenario(me, id);
         Map<Long, String> kinds = scenarios.targets(id).stream()
                 .collect(Collectors.toMap(TargetRow::id, TargetRow::kind));
-        checkSameIds(ids, kinds.keySet());
+        NewOrder.checkSameIds(ids, kinds.keySet());
         List<String> rules = List.of("PRIMARY", "FIXED", "PERCENT");
         for (int i = 1; i < ids.size(); i++) {
             if (rules.indexOf(kinds.get(ids.get(i - 1))) > rules.indexOf(kinds.get(ids.get(i)))) {
@@ -424,13 +422,6 @@ public class BudgetController {
     private void checkAccount(AppUser me, Long accountId) {
         if (accountId != null && accounts.find(me.id(), accountId).isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "UNKNOWN_ACCOUNT");
-        }
-    }
-
-    /** The new order must name every stored entry exactly once; anything else is outdated or not the user's own. */
-    private static void checkSameIds(List<Long> wanted, Collection<Long> stored) {
-        if (wanted.size() != stored.size() || !new HashSet<>(wanted).equals(new HashSet<>(stored))) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ORDER_OUTDATED");
         }
     }
 
