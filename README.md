@@ -14,7 +14,9 @@ Stack: Java 21 + Spring Boot 4 (backend), Angular 22 (frontend), PostgreSQL. `do
 | `feature/<name>` | One piece of work, started from `develop`. Tests must pass before it is finished. |
 
 Once per clone: `sh scripts/setup-git-flow.sh` (git flow config, `merge.ff=false` and the hooks in `.githooks/`:
-`pre-commit` refuses commits on `main` / `develop`, `pre-push` refuses a tag whose commit is not on `main`).
+`pre-commit` refuses commits on `main` / `develop`, `pre-merge-commit` refuses merging anything but `release/*`,
+`hotfix/*` or `origin/main` into `main`, `pre-push` refuses a tag whose commit is not on `main`). Hooks work only in
+a set-up clone, can be skipped with `--no-verify` and do not see a fast-forward (`git merge --ff` / `--ff-only`).
 
 ```powershell
 git flow feature start <name>      # branch off develop
