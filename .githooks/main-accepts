@@ -1,0 +1,16 @@
+#!/bin/sh
+# May this commit be merged into main? Used by pre-merge-commit and pre-commit (README.md -> "Git workflow").
+#   main-accepts <commit> [name as given to git merge]
+# Yes for a release/* or hotfix/* branch, and for what origin/main already has (git pull on main).
+sha=$1
+name=$2
+if [ -n "$name" ]; then
+  case "$name" in release/*|hotfix/*) exit 0 ;; esac
+else
+  # finishing a merge by hand: git gives no name, so look for a release or hotfix branch at that commit
+  [ -n "$(git for-each-ref --points-at "$sha" refs/heads/release refs/heads/hotfix)" ] && exit 0
+fi
+git merge-base --is-ancestor "$sha" refs/remotes/origin/main 2>/dev/null && exit 0
+echo "Refusing to merge ${name:-$(git rev-parse --short "$sha")} into main: it only takes release/* and hotfix/* branches." >&2
+echo "Undo with:  git merge --abort      (features go into develop: git flow feature finish <name>)" >&2
+exit 1

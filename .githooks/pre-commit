@@ -1,11 +1,19 @@
 #!/bin/sh
 # No commits directly on main or develop (README -> "Git workflow"). Work goes on a feature/, release/ or hotfix/
-# branch and reaches develop and main by merge. A merge with conflicts, finished by hand, is allowed (MERGE_HEAD exists).
+# branch and reaches develop and main by merge. A merge with conflicts, finished by hand, is allowed (MERGE_HEAD exists);
+# into main only from a release or hotfix (main-accepts).
 branch=$(git symbolic-ref --quiet --short HEAD 2>/dev/null)
 case "$branch" in
   main|develop)
     git_dir=$(git rev-parse --git-dir)
-    if [ -f "$git_dir/MERGE_HEAD" ]; then exit 0; fi
+    if [ -f "$git_dir/MERGE_HEAD" ]; then
+      if [ "$branch" = main ]; then
+        while read -r sha; do
+          sh "$(dirname "$0")/main-accepts" "$sha" || exit 1
+        done < "$git_dir/MERGE_HEAD"
+      fi
+      exit 0
+    fi
     echo "Refusing to commit on '$branch': it only takes merges." >&2
     echo "Start a branch instead:  git flow feature start <name>  (from develop)" >&2
     exit 1

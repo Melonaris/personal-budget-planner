@@ -1,6 +1,6 @@
 #!/bin/sh
 # A tag (a version) may only be pushed when its commit is on main (README -> "Git workflow").
-# Everything else (no direct pushes to main / develop) is enforced by the GitHub rules, not here.
+# Nothing here stops a direct push to main / develop; only GitHub branch rules can, where the repository has them.
 zero=0000000000000000000000000000000000000000
 while read -r local_ref local_sha remote_ref remote_sha; do
   case "$local_ref" in
