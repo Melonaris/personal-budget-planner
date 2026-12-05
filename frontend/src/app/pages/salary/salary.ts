@@ -121,7 +121,7 @@ function localToday(): string {
               <tbody>
                 @for (v of paged().items; track v.change.employerId + '/' + v.change.id) {
                   <tr>
-                    <td><button type="button" class="link" (click)="edit(v, cur)" [attr.aria-label]="('salary.edit' | translate) + ' ' + dateText(v.change.effectiveOn)">{{ dateText(v.change.effectiveOn) }}</button></td>
+                    <td>{{ dateText(v.change.effectiveOn) }}</td>
                     <td>
                       {{ kindKey(v) | translate }}
                       @if (v.change.position) { <div class="muted small">{{ v.change.position }}</div> }
@@ -353,15 +353,6 @@ export class SalaryPage {
     if (!confirm(this.translate.instant('deduction.confirmDelete', { date: this.dateText(d.validFrom) }))) { return; }
     await firstValueFrom(this.api.deleteDeduction(e.employer.id, d.id));
     await this.loadEmployers();
-  }
-
-  /** The start salary is edited with the employer, every other entry in its own dialog. */
-  protected edit(v: SalaryChangeView, e: EmployerView): void {
-    if (v.start) {
-      this.employerDialog.set({ employer: e });
-    } else {
-      this.dialog.set({ change: v.change });
-    }
   }
 
   protected kindKey(v: SalaryChangeView): string {
