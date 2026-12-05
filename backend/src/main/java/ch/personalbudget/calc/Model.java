@@ -79,7 +79,13 @@ public final class Model {
 
     /** Salary settings of one employer for one year. */
     public record Salary(BigDecimal baseGrossMonthly, boolean hasThirteenthSalary,
-                         BigDecimal ahvRate, BigDecimal alvRate, BigDecimal nbuRate, BigDecimal pkMonthly) {
+                         BigDecimal ahvRate, BigDecimal alvRate, BigDecimal nbuRate, BigDecimal pkMonthly,
+                         BigDecimal monthlyBonus) {
+        /** Without a monthly bonus. */
+        public Salary(BigDecimal baseGrossMonthly, boolean hasThirteenthSalary,
+                      BigDecimal ahvRate, BigDecimal alvRate, BigDecimal nbuRate, BigDecimal pkMonthly) {
+            this(baseGrossMonthly, hasThirteenthSalary, ahvRate, alvRate, nbuRate, pkMonthly, BigDecimal.ZERO);
+        }
     }
 
     public record TaxRow(BigDecimal income, BigDecimal tax) {

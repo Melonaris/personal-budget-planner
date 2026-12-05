@@ -3,9 +3,13 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService, errorCode } from '../../core/api.service';
+import { ChfPipe } from '../../core/chf.pipe';
 import { EmployerBody, EmployerView } from '../../core/models';
+import { dateText } from '../../core/month';
 import { Modal } from '../../ui/modal';
 import { DatePicker } from '../../ui/date-picker';
+import { BonusValue, bonusOn, mergeBonuses, nextBonus } from './bonus';
+import { BonusDialog } from './bonus-dialog';
 
 const MONTHS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 /** Salaries are paid monthly; the API still asks for the number. */
@@ -15,10 +19,11 @@ const round6 = (n: number) => Math.round(n * 1_000_000) / 1_000_000;
 /**
  * Adds an employer (with everything the calculation needs) or edits the start salary, dates and pay model of one.
  * Raises and cuts are entries of the salary history; later deductions are new versions on the Lohn page.
+ * The monthly bonus (switch and new versions) is changed here and saved together with the employer.
  */
 @Component({
   selector: 'app-employer-dialog',
-  imports: [DatePicker, Modal, ReactiveFormsModule, TranslatePipe],
+  imports: [BonusDialog, ChfPipe, DatePicker, Modal, ReactiveFormsModule, TranslatePipe],
   template: `
     <app-modal [title]="(employer() ? 'employer.edit' : 'employer.add') | translate" (closed)="closed.emit()">
       <form class="stack" [formGroup]="form" (ngSubmit)="save()">
@@ -66,6 +71,24 @@ const round6 = (n: number) => Math.round(n * 1_000_000) / 1_000_000;
             }
           </fieldset>
         }
+        <label class="switch"><input type="checkbox" formControlName="hasMonthlyBonus" />{{ 'employer.bonus.switch' | translate }}</label>
+        @if (form.controls.hasMonthlyBonus.value) {
+          <div class="bonus row">
+            <div class="grow">
+              @if (shownBonus(); as b) {
+                <div><strong class="num">CHF {{ b.amount | chf }}</strong>&ngsp;
+                  @if (b.validFrom) { <span class="muted small">{{ 'employer.bonus.since' | translate: { date: dateText(b.validFrom) } }}</span> }
+                </div>
+              } @else {
+                <div>{{ 'employer.bonus.none' | translate }}</div>
+              }
+              @if (upcomingBonus(); as n) {
+                <div class="muted small">{{ (n.amount > 0 ? 'employer.bonus.next' : 'employer.bonus.nextNone') | translate: { date: dateText(n.validFrom), amount: (n.amount | chf) } }}</div>
+              }
+            </div>
+            <button type="button" class="secondary" (click)="bonusOpen.set(true)">{{ bonusAction() | translate }}</button>
+          </div>
+        }
 
         @if (!employer()) {
           <h3>{{ 'employer.deductions' | translate }}</h3>
@@ -83,8 +106,14 @@ const round6 = (n: number) => Math.round(n * 1_000_000) / 1_000_000;
         </div>
       </form>
     </app-modal>
+    <!-- outside the employer's form and dialog: a form cannot hold another one -->
+    @if (bonusOpen()) {
+      <app-bonus-dialog [title]="bonusAction() | translate" [dated]="!!employer()" [amount]="bonusStart()"
+                        [validFrom]="bonusDate()" (applied)="applyBonus($event)" (closed)="bonusOpen.set(false)" />
+    }
   `,
   styles: `
+    .bonus { border: 1px solid var(--line); border-radius: 10px; padding: .75rem; }
     .months { border: 1px solid var(--line); border-radius: 10px; padding: .75rem; margin: 0; }
     .chips { display: flex; flex-wrap: wrap; gap: .4rem; }
     .chip-check { flex-direction: row; align-items: center; gap: .35rem; padding: .3rem .65rem; border: 1px solid var(--line); border-radius: 999px; font-weight: 500; cursor: pointer; min-height: 36px; }
@@ -106,6 +135,11 @@ export class EmployerDialog implements OnInit {
   protected readonly chosen = signal<number[]>([]);
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
+  protected readonly dateText = dateText;
+  protected readonly today = new Date().toLocaleDateString('sv').slice(0, 10);
+  protected readonly bonusOpen = signal(false);
+  /** Bonus versions entered here and not saved yet. For a new employer there is at most one, without a date. */
+  private readonly bonusChanges = signal<BonusValue[]>([]);
 
   protected readonly form = inject(FormBuilder).nonNullable.group({
     name: ['', [Validators.required, Validators.maxLength(200)]],
@@ -113,6 +147,7 @@ export class EmployerDialog implements OnInit {
     endDate: [''],
     baseGrossMonthly: [null as number | null, [Validators.required, Validators.min(0.01)]],
     hasThirteenthSalary: [false],
+    hasMonthlyBonus: [false],
     distribution: ['ALL' as 'ALL' | 'MONTHS'],
     ahvPercent: [5.3, [Validators.required, Validators.min(0), Validators.max(100)]],
     alvPercent: [1.1, [Validators.required, Validators.min(0), Validators.max(100)]],
@@ -127,6 +162,7 @@ export class EmployerDialog implements OnInit {
         name: e.name, startDate: e.startDate, endDate: e.endDate ?? '', baseGrossMonthly: e.baseGrossMonthly,
         hasThirteenthSalary: e.hasThirteenthSalary,
         distribution: e.thirteenthMonths.length > 0 ? 'MONTHS' : 'ALL',
+        hasMonthlyBonus: e.hasMonthlyBonus,
       });
       this.chosen.set([...e.thirteenthMonths]);
       this.form.controls.pkMonthly.disable(); // no deduction fields when editing
@@ -137,6 +173,45 @@ export class EmployerDialog implements OnInit {
     this.chosen.update((c) => (c.includes(month) ? c.filter((m) => m !== month) : [...c, month].sort((a, b) => a - b)));
   }
 
+  /** Saved and entered versions. A new employer's bonus starts on the entry date as it is typed now. */
+  private bonusVersions(): BonusValue[] {
+    const changes = this.employer()
+      ? this.bonusChanges()
+      : this.bonusChanges().map((b) => ({ ...b, validFrom: this.form.controls.startDate.value }));
+    return mergeBonuses(this.employer()?.bonuses ?? [], changes);
+  }
+
+  /** The bonus that counts today, null if there is none. Without an entry date yet: what was entered. */
+  protected shownBonus(): BonusValue | null {
+    const versions = this.bonusVersions();
+    const now = versions[0]?.validFrom === '' ? versions[0] : bonusOn(versions, this.today);
+    return now && now.amount > 0 ? now : null;
+  }
+
+  protected upcomingBonus(): BonusValue | null {
+    return nextBonus(this.bonusVersions(), this.today);
+  }
+
+  protected bonusAction(): string {
+    return this.bonusVersions().length === 0 ? 'employer.bonus.add' : 'employer.bonus.change';
+  }
+
+  /** What the popup starts with: today's amount, for a new employer the one entered before. */
+  protected bonusStart(): number | null {
+    if (!this.employer()) { return this.bonusChanges()[0]?.amount ?? null; }
+    return bonusOn(this.bonusVersions(), this.today)?.amount ?? null;
+  }
+
+  /** The popup suggests today, or the entry date if that is still to come. */
+  protected bonusDate(): string {
+    const start = this.form.controls.startDate.value;
+    return start > this.today ? start : this.today;
+  }
+
+  protected applyBonus(bonus: BonusValue): void {
+    this.bonusChanges.update((c) => (this.employer() ? mergeBonuses(c, [bonus]) : [bonus]));
+  }
+
   protected async save(): Promise<void> {
     const v = this.form.getRawValue();
     const byMonths = v.hasThirteenthSalary && v.distribution === 'MONTHS';
@@ -144,12 +219,16 @@ export class EmployerDialog implements OnInit {
       this.error.set(this.translate.instant('employer.monthsRequired'));
       return;
     }
+    const existing = this.employer();
     const body: EmployerBody = {
       name: v.name.trim(), startDate: v.startDate, endDate: v.endDate === '' ? null : v.endDate,
       baseGrossMonthly: v.baseGrossMonthly ?? 0, hasThirteenthSalary: v.hasThirteenthSalary,
       paymentsPerYear: PAYMENTS_PER_YEAR, thirteenthMonths: byMonths ? this.chosen() : [],
+      // with the switch off the popup's changes are hidden, so they are not saved either
+      hasMonthlyBonus: v.hasMonthlyBonus,
+      bonuses: v.hasMonthlyBonus
+        ? this.bonusChanges().map((b) => (existing ? b : { amount: b.amount })) : [],
     };
-    const existing = this.employer();
     if (!existing) {
       body.deduction = {
         ahvRate: round6(v.ahvPercent / 100), alvRate: round6(v.alvPercent / 100),

@@ -104,8 +104,10 @@ public final class BudgetCalculator {
         return Money.mround(grossMonthly.multiply(rate), RAPPEN_STEP);
     }
 
+    /** The 13th salary is paid on the base only, the monthly bonus twelve times. */
     public static BigDecimal grossYearly(Salary salary) {
-        return salary.baseGrossMonthly().multiply(bd(salary.hasThirteenthSalary() ? 13 : 12));
+        return salary.baseGrossMonthly().multiply(bd(salary.hasThirteenthSalary() ? 13 : 12))
+                .add(salary.monthlyBonus().multiply(TWELVE));
     }
 
     public static Result calculate(Salary salary, TaxTable taxTable, List<Group> groups,

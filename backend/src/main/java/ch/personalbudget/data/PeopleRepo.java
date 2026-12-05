@@ -1,5 +1,6 @@
 package ch.personalbudget.data;
 
+import ch.personalbudget.data.Rows.BonusRow;
 import ch.personalbudget.data.Rows.DeductionRow;
 import ch.personalbudget.data.Rows.EmployerData;
 import ch.personalbudget.data.Rows.EmployerRow;
@@ -20,7 +21,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
-/** Users, employers (with dated deductions), municipalities and tax tables. */
+/** Users, employers (with dated deductions and bonuses), municipalities and tax tables. */
 @Repository
 public class PeopleRepo {
 
@@ -64,13 +65,15 @@ public class PeopleRepo {
     // ---- employers ----
 
     private static final String EMPLOYER_COLUMNS = "id, user_id, name, active, start_date, end_date, "
-            + "base_gross_monthly, has_thirteenth_salary, payments_per_year, thirteenth_months";
+            + "base_gross_monthly, has_thirteenth_salary, payments_per_year, thirteenth_months, "
+            + "has_monthly_bonus";
 
     private static final RowMapper<EmployerRow> EMPLOYER_MAPPER = (rs, n) -> new EmployerRow(
             rs.getLong("id"), rs.getLong("user_id"), rs.getString("name"), rs.getBoolean("active"),
             rs.getObject("start_date", LocalDate.class), rs.getObject("end_date", LocalDate.class),
             rs.getBigDecimal("base_gross_monthly"), rs.getBoolean("has_thirteenth_salary"),
-            rs.getInt("payments_per_year"), parseMonths(rs.getString("thirteenth_months")));
+            rs.getInt("payments_per_year"), parseMonths(rs.getString("thirteenth_months")),
+            rs.getBoolean("has_monthly_bonus"));
 
     private static List<Integer> parseMonths(String csv) {
         if (csv == null || csv.isBlank()) {
@@ -97,23 +100,24 @@ public class PeopleRepo {
     public long insertEmployer(long userId, EmployerData d) {
         return jdbc.sql("""
                 insert into employer (user_id, name, start_date, end_date, base_gross_monthly, has_thirteenth_salary,
-                  payments_per_year, thirteenth_months)
-                values (:u,:n,:s,:e,:g,:h,:p,:m) returning id""")
+                  payments_per_year, thirteenth_months, has_monthly_bonus)
+                values (:u,:n,:s,:e,:g,:h,:p,:m,:b) returning id""")
                 .param("u", userId).param("n", d.name()).param("s", d.startDate()).param("e", d.endDate())
                 .param("g", d.baseGrossMonthly()).param("h", d.hasThirteenthSalary())
                 .param("p", d.paymentsPerYear()).param("m", monthsCsv(d.thirteenthMonths()))
+                .param("b", d.hasMonthlyBonus())
                 .query(Long.class).single();
     }
 
     public boolean updateEmployer(long userId, long id, EmployerData d) {
         return jdbc.sql("""
                 update employer set name=:n, start_date=:s, end_date=:e, base_gross_monthly=:g,
-                  has_thirteenth_salary=:h, payments_per_year=:p, thirteenth_months=:m
+                  has_thirteenth_salary=:h, payments_per_year=:p, thirteenth_months=:m, has_monthly_bonus=:b
                 where id=:id and user_id=:u""")
                 .param("n", d.name()).param("s", d.startDate()).param("e", d.endDate())
                 .param("g", d.baseGrossMonthly()).param("h", d.hasThirteenthSalary())
                 .param("p", d.paymentsPerYear()).param("m", monthsCsv(d.thirteenthMonths()))
-                .param("id", id).param("u", userId).update() > 0;
+                .param("b", d.hasMonthlyBonus()).param("id", id).param("u", userId).update() > 0;
     }
 
     public boolean deleteEmployer(long userId, long id) {
@@ -149,6 +153,22 @@ public class PeopleRepo {
     public boolean deleteDeduction(long employerId, long id) {
         return jdbc.sql("delete from employer_deduction where id=:id and employer_id=:e")
                 .param("id", id).param("e", employerId).update() > 0;
+    }
+
+    // ---- monthly bonus (dated versions) ----
+
+    /** Newest version first. */
+    public List<BonusRow> bonuses(long employerId) {
+        return jdbc.sql("select * from employer_bonus where employer_id=:e order by valid_from desc")
+                .param("e", employerId).query(BonusRow.class).list();
+    }
+
+    /** Insert or update the version that starts on validFrom. */
+    public void upsertBonus(long employerId, LocalDate validFrom, BigDecimal amount) {
+        jdbc.sql("""
+                insert into employer_bonus (employer_id, valid_from, amount) values (:e,:d,:a)
+                on conflict (employer_id, valid_from) do update set amount=:a""")
+                .param("e", employerId).param("d", validFrom).param("a", amount).update();
     }
 
     // ---- municipalities ----

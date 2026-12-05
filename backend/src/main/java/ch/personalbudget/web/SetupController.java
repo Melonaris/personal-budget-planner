@@ -1,6 +1,7 @@
 package ch.personalbudget.web;
 
 import ch.personalbudget.data.PeopleRepo;
+import ch.personalbudget.data.Rows.BonusRow;
 import ch.personalbudget.data.Rows.DeductionRow;
 import ch.personalbudget.data.Rows.EmployerData;
 import ch.personalbudget.data.Rows.EmployerRow;
@@ -25,6 +26,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -46,7 +48,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Employers (start salary, pay model, dated deductions), municipalities and tax tables. */
+/** Employers (start salary, pay model, dated deductions and bonuses), municipalities and tax tables. */
 @RestController
 @RequestMapping("/api")
 public class SetupController {
@@ -59,9 +61,15 @@ public class SetupController {
             @NotNull @DecimalMin("0") BigDecimal pkMonthly) {
     }
 
+    /** A monthly bonus version. validFrom is ignored for a new employer: the bonus is valid from the entry date. */
+    public record BonusValues(LocalDate validFrom, @NotNull @DecimalMin("0") BigDecimal amount) {
+    }
+
     /**
      * thirteenthMonths: months (1 to 12) in which a part of the 13th salary is paid out; empty = spread over all
      * payments. deduction is only used when an employer is created: it is valid from the entry date.
+     * hasMonthlyBonus missing = off. bonuses are new versions to save with the employer (a version on the same date
+     * is replaced); versions not named are kept.
      */
     public record EmployerBody(
             @NotBlank @Size(max = 200) String name,
@@ -71,7 +79,9 @@ public class SetupController {
             boolean hasThirteenthSalary,
             @Min(1) @Max(26) int paymentsPerYear,
             List<@Min(1) @Max(12) Integer> thirteenthMonths,
-            @Valid DeductionValues deduction) {
+            @Valid DeductionValues deduction,
+            Boolean hasMonthlyBonus,
+            List<@NotNull @Valid BonusValues> bonuses) {
     }
 
     public record DeductionBody(
@@ -82,7 +92,7 @@ public class SetupController {
             @NotNull @DecimalMin("0") BigDecimal pkMonthly) {
     }
 
-    public record EmployerView(EmployerRow employer, List<DeductionRow> deductions) {
+    public record EmployerView(EmployerRow employer, List<DeductionRow> deductions, List<BonusRow> bonuses) {
     }
 
     /** estvId (optional) is the ESTV location id of a place found with the search. */
@@ -130,11 +140,12 @@ public class SetupController {
 
     @GetMapping("/employers")
     public List<EmployerView> employers(@AuthenticationPrincipal AppUser me) {
-        return people.employers(me.id()).stream().map(e -> new EmployerView(e, people.deductions(e.id()))).toList();
+        return people.employers(me.id()).stream().map(this::view).toList();
     }
 
     @PostMapping("/employers")
     @ResponseStatus(HttpStatus.CREATED)
+    @Transactional
     public EmployerView addEmployer(@AuthenticationPrincipal AppUser me, @Valid @RequestBody EmployerBody body) {
         EmployerData data = data(me, body, null);
         if (body.deduction() == null) {
@@ -143,12 +154,16 @@ public class SetupController {
         long id = people.insertEmployer(me.id(), data);
         DeductionValues d = body.deduction();
         people.upsertDeduction(id, data.startDate(), d.ahvRate(), d.alvRate(), d.nbuRate(), d.pkMonthly());
+        for (BonusValues b : bonuses(body)) {
+            people.upsertBonus(id, data.startDate(), b.amount());
+        }
         fetch.requestCheck(me.id(), false);
         return view(me, id);
     }
 
-    /** Name, dates, start salary and pay model. Raises and deductions have their own endpoints. */
+    /** Name, dates, start salary, pay model and monthly bonus. Raises and deductions have their own endpoints. */
     @PutMapping("/employers/{id}")
+    @Transactional
     public EmployerView updateEmployer(@AuthenticationPrincipal AppUser me, @PathVariable long id,
                                        @Valid @RequestBody EmployerBody body) {
         employer(me, id);
@@ -156,7 +171,11 @@ public class SetupController {
         if (salaryChanges.forEmployer(id).stream().anyMatch(c -> c.effectiveOn().isBefore(data.startDate()))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "CHANGE_BEFORE_START");
         }
+        if (bonuses(body).stream().anyMatch(b -> b.validFrom() == null)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "BONUS_DATE_REQUIRED");
+        }
         people.updateEmployer(me.id(), id, data);
+        bonuses(body).forEach(b -> people.upsertBonus(id, b.validFrom(), b.amount()));
         return view(me, id);
     }
 
@@ -190,8 +209,16 @@ public class SetupController {
         return view(me, id);
     }
 
+    private static List<BonusValues> bonuses(EmployerBody body) {
+        return body.bonuses() == null ? List.of() : body.bonuses();
+    }
+
     private EmployerView view(AppUser me, long id) {
-        return new EmployerView(employer(me, id), people.deductions(id));
+        return view(employer(me, id));
+    }
+
+    private EmployerView view(EmployerRow e) {
+        return new EmployerView(e, people.deductions(e.id()), people.bonuses(e.id()));
     }
 
     /** Checks the body and turns it into the stored form. selfId is the employer being changed (null when new). */
@@ -207,7 +234,7 @@ public class SetupController {
         List<Integer> months = b.hasThirteenthSalary() && b.thirteenthMonths() != null
                 ? b.thirteenthMonths().stream().distinct().sorted().toList() : List.of();
         return new EmployerData(name, b.startDate(), b.endDate(), b.baseGrossMonthly(), b.hasThirteenthSalary(),
-                b.paymentsPerYear(), months);
+                b.paymentsPerYear(), months, Boolean.TRUE.equals(b.hasMonthlyBonus()));
     }
 
     // ---- municipalities ----
