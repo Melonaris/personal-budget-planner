@@ -22,6 +22,8 @@ git flow feature finish <name>     # merge into develop with a merge commit and 
 ```
 
 Run `./mvnw test` (backend) and `npx ng test --watch=false` (frontend) before finishing a feature.
+A feature or fix the user can notice also adds a line to [CHANGELOG.md](CHANGELOG.md) under `Unreleased`, on its own
+branch (`### Added`, `### Changed` or `### Fixed`; see CLAUDE.md).
 Versions are only made by `scripts/release.sh` (see "Release"). Never tag by hand.
 Never committed (see `.gitignore`): `.env`, the original spreadsheet, logs, backups and build output.
 
@@ -113,21 +115,28 @@ sh scripts/release.sh all 1.0.0
 It does the git flow release (`develop` into `main`, tag `v1.0.0` on `main`, merge back into `develop`), builds both
 images from the tag's files (not the working tree), and pushes `main`, `develop`, the tag and the images
 `ghcr.io/melonaris/budget-planner-backend` and `ghcr.io/melonaris/budget-planner-frontend` (`:1.0.0` and `:1.0`).
-It refuses uncommitted changes and a version that already exists. No file is edited for the version. It does not run
-the tests.
+Last it creates the GitHub release page of the tag. It refuses uncommitted changes, a version that already exists and
+an empty `Unreleased` section in [CHANGELOG.md](CHANGELOG.md). It does not run the tests.
+
+The changelog is the only file a release edits: on the release branch the `Unreleased` entries get the heading
+`## [1.1.0] - <date>` (one commit), below a new empty `Unreleased`. Those entries are the text of the release page.
+If a feature is merged into `develop` while a release branch is open, `finish` warns when its line landed under the
+released heading; move it back to `Unreleased` on a feature branch.
 
 Step by step:
 
 | Command | What |
 |---|---|
-| `sh scripts/release.sh start 1.0.0` | `release/1.0.0` from `develop`; last fixes go there |
+| `sh scripts/release.sh start 1.0.0` | `release/1.0.0` from `develop`, changelog dated; last fixes go there |
 | `sh scripts/release.sh finish 1.0.0` | merge, tag, merge back, build the images; pushes nothing |
 | `sh scripts/release.sh image 1.0.0` | rebuild the images of an existing tag |
-| `sh scripts/release.sh publish 1.0.0` | push branches, tag and images (can be repeated if it stopped half way) |
+| `sh scripts/release.sh publish 1.0.0` | push branches, tag and images (can be repeated if it stopped half way), then the release page |
+| `sh scripts/release.sh notes 1.0.0` | only the release page, if that last step failed (an existing page is left as it is) |
 
 Needs once: git flow, `sh scripts/setup-git-flow.sh`, and `gh` signed in with the `write:packages` scope
 (`gh auth refresh -h github.com -s write:packages`). A new package on ghcr.io is private.
-Hotfix: `git flow hotfix start 1.0.1`, fix, `git flow hotfix finish -m "Release 1.0.1" 1.0.1`, then
+Hotfix: `git flow hotfix start 1.0.1`, fix, add `## [1.0.1] - <date>` with its entries to `CHANGELOG.md` (below the
+`Unreleased` section) and commit, `git flow hotfix finish -m "Release 1.0.1" 1.0.1`, then
 `sh scripts/release.sh image 1.0.1` and `sh scripts/release.sh publish 1.0.1`.
 
 ## Production
