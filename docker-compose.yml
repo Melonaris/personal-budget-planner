@@ -1,52 +1,47 @@
-# The full stack: database + backend + frontend.
+# Local development: only the DEMO (invented data), http://localhost:8091.
 #
-#   docker compose up -d --build          start (or update) everything
+#   docker compose up -d      start; it rebuilds from the current files every time (pull_policy: build)
+#   docker compose down       stop; the demo database lives in memory (tmpfs), so its data is gone
 #
-# APP_VERSION in .env is the version of the app: it tags the images and is what the footer shows. An image of that
-# version that already exists is started as it is; a missing one is built from the files in this folder.
-#   docker compose down                   stop (data stays in the volume)
-#
-# Only the frontend and the backend are published, and by default only on this computer (127.0.0.1).
-# The database lives on the internal network and is never published here.
-# To open the app from another device, set PUBLISH_HOST=0.0.0.0 in .env: that makes it reachable from your
-# whole network, so read the README section "Reaching it from a phone" first. Never expose it to the internet
-# without HTTPS and a decision about hosting (Phase B).
-#
-# For local development (backend started from the IDE) use docker-compose.dev.yml, see README.
+# Needs no .env. It is its own Compose project ("budget-demo") and has no volume, so it never touches the real data.
+# The footer shows development-SNAPSHOT (no APP_VERSION here).
+# The demo logs in without a password: every port is bound to 127.0.0.1 on purpose. Never change that.
+# Production runs the released images from generic-reverse-proxy (apps/budget/).
+name: budget-demo
+
 services:
   db:
-    image: postgres:17-alpine
-    restart: unless-stopped
+    image: postgres:17
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-budget}
-      POSTGRES_USER: ${POSTGRES_USER:-budget}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env and set a password}
-    volumes:
-      - db-data:/var/lib/postgresql/data
+      POSTGRES_DB: budget_demo
+      POSTGRES_USER: budget
+      POSTGRES_PASSWORD: demo-db-only   # invented
+    ports:
+      # for a backend started from source (profile "dev"), see README
+      - "127.0.0.1:${DEMO_DB_PORT:-5434}:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      test: ["CMD-SHELL", "pg_isready -U budget -d budget_demo"]
       interval: 5s
       timeout: 3s
       retries: 10
-    networks: [internal]
 
   backend:
     build: ./backend
-    image: budget-planner-backend:${APP_VERSION:?set APP_VERSION in .env, see .env.example}
-    restart: unless-stopped
+    image: budget-demo-backend
+    pull_policy: build
     depends_on:
       db:
         condition: service_healthy
+        restart: true   # a new database is empty: start again, so it is migrated and seeded
     environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-budget}
-      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-budget}
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
-      SERVER_ADDRESS: 0.0.0.0   # inside the container; what is published outside is set below
-      TZ: ${TZ:-Europe/Zurich}  # month-ends of the savings ledger are booked by this time zone
-      APP_ADMIN_USERNAME: ${APP_ADMIN_USERNAME:-}
-      APP_ADMIN_PASSWORD: ${APP_ADMIN_PASSWORD:-}
-    ports:
-      - "${PUBLISH_HOST:-127.0.0.1}:${BACKEND_PORT:-8082}:8080"
+      SPRING_PROFILES_ACTIVE: dev
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/budget_demo
+      SPRING_DATASOURCE_USERNAME: budget
+      SPRING_DATASOURCE_PASSWORD: demo-db-only
+      SERVER_ADDRESS: 0.0.0.0   # inside the container only; the backend is not published
+      TZ: Europe/Zurich
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8080'"]
       interval: 10s
@@ -57,25 +52,16 @@ services:
     security_opt: ["no-new-privileges:true"]
     read_only: true
     tmpfs: [/tmp]
-    networks: [internal]
 
   frontend:
     build: ./frontend
-    image: budget-planner-frontend:${APP_VERSION:?set APP_VERSION in .env, see .env.example}
-    environment:
-      APP_VERSION: ${APP_VERSION}   # nginx serves it as /version.json for the footer
-    restart: unless-stopped
+    image: budget-demo-frontend
+    pull_policy: build
     depends_on:
       backend:
         condition: service_healthy
+        restart: true   # nginx looks the backend up once, at start
     ports:
-      - "${PUBLISH_HOST:-127.0.0.1}:${FRONTEND_PORT:-8081}:8080"
+      - "127.0.0.1:${DEMO_PORT:-8091}:8080"
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    networks: [internal]
-
-networks:
-  internal:
-
-volumes:
-  db-data:

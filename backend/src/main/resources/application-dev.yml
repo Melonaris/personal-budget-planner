@@ -1,9 +1,11 @@
 # Profile "dev": local development with invented demo data, in its OWN database (budget_demo), so the real
-# database is never touched. Create it once:  docker compose exec db psql -U budget -c "create database budget_demo"
+# database is never touched. It is the demo database of docker-compose.yml:  docker compose up -d db
 # Demo logins (NOT real data): "demo" has a filled budget, "demo-leer" starts empty. Never use this profile in Phase B.
 spring:
   datasource:
-    url: jdbc:postgresql://localhost:5432/${DEMO_DB:budget_demo}
+    url: jdbc:postgresql://localhost:${DEMO_DB_PORT:5434}/${DEMO_DB:budget_demo}
+    username: budget
+    password: demo-db-only   # invented, the value of docker-compose.yml
 app:
   seed-demo: true
   demo:

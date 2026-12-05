@@ -2,4 +2,5 @@
 * text=auto
 backend/mvnw text eol=lf
 *.sh text eol=lf
+.githooks/* text eol=lf
 backend/mvnw.cmd text eol=crlf

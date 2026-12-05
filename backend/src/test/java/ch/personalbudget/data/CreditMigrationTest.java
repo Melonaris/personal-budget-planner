@@ -17,7 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class CreditMigrationTest {
 
     @Container
-    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
+    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17");
 
     private JdbcClient jdbc;
 
