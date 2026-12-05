@@ -4,7 +4,7 @@ import { Router } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService } from '../core/api.service';
-import { AuthService } from '../core/auth.service';
+import { AuthService, LoginResult } from '../core/auth.service';
 import { AppFooter } from '../ui/app-footer';
 
 @Component({
@@ -15,14 +15,10 @@ import { AppFooter } from '../ui/app-footer';
       <form class="card stack" [formGroup]="form" (ngSubmit)="submit()">
         <h1>{{ 'app.title' | translate }}</h1>
         <label>
-          {{ 'login.username' | translate }}
-          <input formControlName="username" autocomplete="username" autofocus />
-        </label>
-        <label>
           {{ 'login.password' | translate }}
-          <input type="password" formControlName="password" autocomplete="current-password" />
+          <input type="password" formControlName="password" autocomplete="current-password" autofocus />
         </label>
-        @if (failed()) { <div class="banner error" role="alert">{{ 'login.failed' | translate }}</div> }
+        @if (error(); as e) { <div class="banner error" role="alert">{{ 'login.' + e | translate }}</div> }
         <button type="submit" [disabled]="form.invalid || busy()">{{ 'login.submit' | translate }}</button>
         @if (demo()) {
           <div class="demo">
@@ -48,10 +44,9 @@ export class LoginPage implements OnInit {
   protected readonly demo = signal(false);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
-  protected readonly failed = signal(false);
+  protected readonly error = signal<Exclude<LoginResult, 'ok'> | null>(null);
   protected readonly busy = signal(false);
   protected readonly form = inject(FormBuilder).nonNullable.group({
-    username: ['', Validators.required],
     password: ['', Validators.required],
   });
 
@@ -65,12 +60,12 @@ export class LoginPage implements OnInit {
 
   async demoLogin(empty: boolean): Promise<void> {
     this.busy.set(true);
-    this.failed.set(false);
+    this.error.set(null);
     try {
       await this.auth.demoLogin(empty);
       await this.router.navigate(['/budget']);
     } catch {
-      this.failed.set(true);
+      this.error.set('error');
     } finally {
       this.busy.set(false);
     }
@@ -78,12 +73,15 @@ export class LoginPage implements OnInit {
 
   async submit(): Promise<void> {
     this.busy.set(true);
-    this.failed.set(false);
+    this.error.set(null);
     try {
-      await this.auth.login(this.form.controls.username.value, this.form.controls.password.value);
-      await this.router.navigate(['/budget']);
-    } catch {
-      this.failed.set(true);
+      const result = await this.auth.login(this.form.controls.password.value);
+      if (result === 'ok') {
+        await this.router.navigate(['/budget']);
+      } else {
+        this.error.set(result);
+        this.form.reset();
+      }
     } finally {
       this.busy.set(false);
     }

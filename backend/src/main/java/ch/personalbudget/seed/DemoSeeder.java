@@ -5,12 +5,10 @@ import ch.personalbudget.data.Rows.ScenarioSettings;
 import ch.personalbudget.data.Rows.TaxRowEntry;
 import ch.personalbudget.data.ScenarioRepo;
 import ch.personalbudget.tax.TaxProfileService;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.annotation.Order;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,40 +32,31 @@ public class DemoSeeder implements ApplicationRunner {
     /** Invented. Without a birthday no tax tables are fetched, because the tax depends on the age. */
     private static final LocalDate BIRTHDAY = LocalDate.of(1990, 5, 15);
 
+    /** The demo user with data: the one a typed password logs into. */
+    public static final String USERNAME = "demo";
+    /** The demo user with an empty budget. */
+    public static final String EMPTY_USERNAME = "demo-leer";
+
     private final PeopleRepo people;
     private final ScenarioRepo scenarios;
-    private final PasswordEncoder encoder;
     private final TaxProfileService profiles;
-    private final String username;
-    private final String password;
-    private final String emptyUsername;
-    private final String emptyPassword;
 
-    public DemoSeeder(PeopleRepo people, ScenarioRepo scenarios, PasswordEncoder encoder,
-                      TaxProfileService profiles,
-                      @Value("${app.demo.username}") String username, @Value("${app.demo.password}") String password,
-                      @Value("${app.demo.empty-username}") String emptyUsername,
-                      @Value("${app.demo.empty-password}") String emptyPassword) {
+    public DemoSeeder(PeopleRepo people, ScenarioRepo scenarios, TaxProfileService profiles) {
         this.people = people;
         this.scenarios = scenarios;
-        this.encoder = encoder;
         this.profiles = profiles;
-        this.username = username;
-        this.password = password;
-        this.emptyUsername = emptyUsername;
-        this.emptyPassword = emptyPassword;
     }
 
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
-        if (people.findUser(emptyUsername).isEmpty()) {
+        if (people.userId(EMPTY_USERNAME).isEmpty()) {
             createEmptyUser();
         }
-        if (people.findUser(username).isPresent()) {
+        if (people.userId(USERNAME).isPresent()) {
             return;
         }
-        long user = people.insertUser(username, encoder.encode(password));
+        long user = people.insertUser(USERNAME);
         people.setBirthday(user, BIRTHDAY); // before the tax profile below: the age is part of it
         java.time.LocalDate entry = java.time.LocalDate.of(2026, 1, 1);
         long employer = people.insertEmployer(user, new ch.personalbudget.data.Rows.EmployerData("Demo AG", entry,
@@ -107,13 +96,13 @@ public class DemoSeeder implements ApplicationRunner {
     /** The empty demo user always starts empty: whatever was entered before is deleted and the user is created anew. */
     @Transactional
     public void resetEmptyUser() {
-        people.deleteUser(emptyUsername);
+        people.deleteUser(EMPTY_USERNAME);
         createEmptyUser();
     }
 
     /** The second demo user: an empty budget like a real first start (only the Sparen group). */
     private void createEmptyUser() {
-        long user = people.insertUser(emptyUsername, encoder.encode(emptyPassword));
+        long user = people.insertUser(EMPTY_USERNAME);
         people.setBirthday(user, BIRTHDAY);
         long base = scenarios.insert(user, true, new ScenarioSettings("Monatsbudget", null, Year.now().getValue(), true,
                 null, "LEDIG",

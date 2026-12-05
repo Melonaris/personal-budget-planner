@@ -1,14 +1,13 @@
 package ch.personalbudget;
 
+import jakarta.servlet.http.Cookie;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
-import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -40,28 +39,22 @@ class SalaryChangeApiTest {
 
     @Autowired
     MockMvc mvc;
-    @Value("${app.demo.username}")
-    String demoUser;
-    @Value("${app.demo.password}")
-    String demoPassword;
 
-    private MockHttpSession login() throws Exception {
-        MvcResult result = mvc.perform(post("/api/auth/login").with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"username\":\"%s\",\"password\":\"%s\"}".formatted(demoUser, demoPassword))).andReturn();
-        return (MockHttpSession) result.getRequest().getSession(false);
+    private Cookie login() throws Exception {
+        return TestLogin.demo(mvc);
     }
 
-    private String json(MockHttpSession s, String url) throws Exception {
-        return mvc.perform(get(url).session(s)).andExpect(status().isOk()).andReturn().getResponse()
+    private String json(Cookie s, String url) throws Exception {
+        return mvc.perform(get(url).cookie(s)).andExpect(status().isOk()).andReturn().getResponse()
                 .getContentAsString();
     }
 
-    private long employerId(MockHttpSession s) throws Exception {
+    private long employerId(Cookie s) throws Exception {
         return ((Number) JsonPath.read(json(s, "/api/employers"), "$[0].employer.id")).longValue();
     }
 
-    private long createChange(MockHttpSession s, String employer, String date, String gross) throws Exception {
-        String body = mvc.perform(post("/api/salary-changes").session(s).with(csrf())
+    private long createChange(Cookie s, String employer, String date, String gross) throws Exception {
+        String body = mvc.perform(post("/api/salary-changes").cookie(s).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"employerId\":%s,\"effectiveOn\":\"%s\",\"grossMonthly\":%s}"
                                 .formatted(employer, date, gross)))
@@ -73,7 +66,7 @@ class SalaryChangeApiTest {
 
     @Test
     void logIsSortedByDateAndShowsTheChange() throws Exception {
-        MockHttpSession s = login();
+        Cookie s = login();
         String emp = String.valueOf(employerId(s));
         // far-away dates so they sort after any other test data of this class
         createChange(s, emp, "2090-01-01", "6000");
@@ -90,22 +83,22 @@ class SalaryChangeApiTest {
 
     @Test
     void anEntryCanBeEditedAndDeleted() throws Exception {
-        MockHttpSession s = login();
+        Cookie s = login();
         long id = createChange(s, String.valueOf(employerId(s)), "2092-03-01", "4000");
-        mvc.perform(put("/api/salary-changes/" + id).session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(put("/api/salary-changes/" + id).cookie(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"employerId\":%d,\"effectiveOn\":\"2092-04-01\",\"grossMonthly\":4100}".formatted(employerId(s))))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.effectiveOn").value("2092-04-01"))
                 .andExpect(jsonPath("$.grossMonthly").value(4100.00));
-        mvc.perform(delete("/api/salary-changes/" + id).session(s).with(csrf())).andExpect(status().isNoContent());
-        mvc.perform(delete("/api/salary-changes/" + id).session(s).with(csrf())).andExpect(status().isNotFound());
+        mvc.perform(delete("/api/salary-changes/" + id).cookie(s).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(delete("/api/salary-changes/" + id).cookie(s).with(csrf())).andExpect(status().isNotFound());
     }
 
     @Test
     void anEntryCanCarryAPositionAndAType() throws Exception {
-        MockHttpSession s = login();
+        Cookie s = login();
         long emp = employerId(s);
         String body = "{\"employerId\":%d,\"effectiveOn\":\"2093-01-01\",\"grossMonthly\":7000,%s}";
-        String created = mvc.perform(post("/api/salary-changes").session(s).with(csrf())
+        String created = mvc.perform(post("/api/salary-changes").cookie(s).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body.formatted(emp, "\"position\":\" Senior Developer \",\"changeType\":\"PROMOTION\"")))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.position").value("Senior Developer"))
@@ -114,42 +107,42 @@ class SalaryChangeApiTest {
         long id = ((Number) JsonPath.read(created, "$.id")).longValue();
         // a promotion or demotion needs a position, a blank one is none
         for (String type : new String[] {"PROMOTION", "DEMOTION"}) {
-            mvc.perform(put("/api/salary-changes/" + id).session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+            mvc.perform(put("/api/salary-changes/" + id).cookie(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                             .content(body.formatted(emp, "\"position\":\"  \",\"changeType\":\"" + type + "\"")))
                     .andExpect(status().isBadRequest());
         }
         // a raise or cut has no position
         for (String type : new String[] {"RAISE", "CUT"}) {
-            mvc.perform(put("/api/salary-changes/" + id).session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+            mvc.perform(put("/api/salary-changes/" + id).cookie(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                             .content(body.formatted(emp, "\"position\":\"Lead\",\"changeType\":\"" + type + "\"")))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.changeType").value(type))
                     .andExpect(jsonPath("$.position").doesNotExist());
         }
         // the type itself is optional
-        mvc.perform(put("/api/salary-changes/" + id).session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(put("/api/salary-changes/" + id).cookie(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content(body.formatted(emp, "\"changeType\":null")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.changeType").doesNotExist());
-        mvc.perform(put("/api/salary-changes/" + id).session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(put("/api/salary-changes/" + id).cookie(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content(body.formatted(emp, "\"changeType\":\"OTHER\"")))
                 .andExpect(status().isBadRequest());
-        mvc.perform(delete("/api/salary-changes/" + id).session(s).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(delete("/api/salary-changes/" + id).cookie(s).with(csrf())).andExpect(status().isNoContent());
     }
 
     @Test
     void invalidEntriesAreRejected() throws Exception {
-        MockHttpSession s = login();
-        mvc.perform(post("/api/salary-changes").session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+        Cookie s = login();
+        mvc.perform(post("/api/salary-changes").cookie(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"employerId\":%d,\"effectiveOn\":\"2090-01-01\",\"grossMonthly\":0}".formatted(employerId(s))))
                 .andExpect(status().isBadRequest());
-        mvc.perform(post("/api/salary-changes").session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/api/salary-changes").cookie(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"employerId\":999999,\"effectiveOn\":\"2090-01-01\",\"grossMonthly\":5000}"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail").value("UNKNOWN_EMPLOYER"));
         // an entry needs an employer
-        mvc.perform(post("/api/salary-changes").session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/api/salary-changes").cookie(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"employerId\":null,\"effectiveOn\":\"2090-01-01\",\"grossMonthly\":5000}"))
                 .andExpect(status().isBadRequest());
         // a change before the entry date is not a raise: the start salary is edited on the employer
-        mvc.perform(post("/api/salary-changes").session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/api/salary-changes").cookie(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"employerId\":%d,\"effectiveOn\":\"2010-01-01\",\"grossMonthly\":5000}"
                                 .formatted(employerId(s))))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail").value("CHANGE_BEFORE_START"));
@@ -157,7 +150,7 @@ class SalaryChangeApiTest {
 
     @Test
     void theStartSalaryIsTheFirstEntryOfTheHistory() throws Exception {
-        MockHttpSession s = login();
+        Cookie s = login();
         String list = json(s, "/api/salary-changes");
         List<Boolean> starts = JsonPath.read(list, "$[?(@.start==true)].start");
         assertThat(starts).isNotEmpty();
