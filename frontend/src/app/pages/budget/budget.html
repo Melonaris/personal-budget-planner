@@ -4,190 +4,388 @@
   <p class="banner warn">{{ 'scenario.none' | translate }}</p>
 } @else {
   <div class="toolbar">
-    <label class="select">
-      <span class="hidden-visually">{{ 'scenario.select' | translate }}</span>
-      <select [value]="selectedId()" (change)="onSelect($any($event.target).value)">
-        @for (s of scenarios(); track s.id) { <option [value]="s.id" [selected]="s.id === selectedId()">{{ s.name }}{{ s.isBase ? ' ★' : '' }}</option> }
-      </select>
-    </label>
-    <button type="button" class="secondary" (click)="nameAction.set({ kind: 'newScenario' })">{{ 'scenario.new' | translate }}</button>
-    <button type="button" class="secondary" (click)="scenarioOpen.set(true)">{{ 'scenario.settings' | translate }}</button>
-    @if (!scenario()!.isBase) {
-      <button type="button" class="danger" (click)="deleteScenario()">{{ 'common.delete' | translate }}</button>
-    }
+    <div class="picker">
+      <label class="select">
+        <span class="hidden-visually">{{ 'scenario.select' | translate }}</span>
+        <select [value]="selectedId()" (change)="onSelect($any($event.target).value)">
+          @for (s of scenarios(); track s.id) { <option [value]="s.id" [selected]="s.id === selectedId()">{{ s.isBase ? '★ ' : '' }}{{ s.name }}</option> }
+        </select>
+      </label>
+      <button type="button" class="secondary tool" [title]="'scenario.duplicate' | translate" [attr.aria-label]="'scenario.duplicate' | translate" (click)="newScenario()">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" /></svg>
+      </button>
+      <button type="button" class="secondary tool" [title]="'scenario.settings' | translate" [attr.aria-label]="'scenario.settings' | translate" (click)="openScenario()">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M10.14 5.05L10.51 2.62L13.49 2.62L13.86 5.05L15.6 5.76L17.58 4.31L19.69 6.42L18.24 8.4L18.95 10.14L21.38 10.51L21.38 13.49L18.95 13.86L18.24 15.6L19.69 17.58L17.58 19.69L15.6 18.24L13.86 18.95L13.49 21.38L10.51 21.38L10.14 18.95L8.4 18.24L6.42 19.69L4.31 17.58L5.76 15.6L5.05 13.86L2.62 13.49L2.62 10.51L5.05 10.14L5.76 8.4L4.31 6.42L6.42 4.31L8.4 5.76z" /></svg>
+      </button>
+      @if (!scenario()!.isBase) {
+        <button type="button" class="danger tool" [title]="'common.delete' | translate" [attr.aria-label]="'common.delete' | translate" (click)="deleteScenario()">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /></svg>
+        </button>
+      }
+    </div>
+    <span class="muted small">{{ (scenario()!.yearFollowsCurrent ? 'scenario.yearShownCurrent' : 'scenario.yearShown') | translate: { year: scenario()!.year } }}</span>
   </div>
 
   @if (actionError()) {
     <div class="banner error" role="alert">{{ 'error.' + actionError() | translate }}</div>
   }
 
+
   <div class="layout">
     <!-- result: first on phones, right column on desktop -->
     <aside class="stack">
-      @if (calcError()) {
+      @if (calcError() && !shown()) {
         <section class="card stack" aria-live="polite">
           <h2>{{ 'calc.notPossible' | translate }}</h2>
           <div class="banner warn">{{ 'error.' + calcError() | translate }}</div>
           @switch (calcError()) {
-            @case ('NO_TAX_TABLE') { <button type="button" (click)="taxOpen.set(true)">{{ 'tax.open' | translate }}</button> }
-            @case ('NO_MUNICIPALITY') { <button type="button" (click)="taxOpen.set(true)">{{ 'tax.open' | translate }}</button> }
-            @case ('NO_EMPLOYER') { <button type="button" (click)="scenarioOpen.set(true)">{{ 'scenario.settings' | translate }}</button> }
             @case ('NO_SALARY_SETTINGS') { <a class="btn" routerLink="/einstellungen">{{ 'nav.settings' | translate }}</a> }
           }
         </section>
       }
 
-      @if (result(); as r) {
+      @if (shown()?.result; as r) {
+        <!-- false while the tax data is missing: everything that depends on it is pending -->
+        @let full = result() !== null;
         <section class="card" aria-labelledby="sum-h">
           <h2 id="sum-h">{{ 'calc.monthly' | translate }}</h2>
           <table class="kv">
             <tbody>
-              <tr><th scope="row">{{ 'calc.gross' | translate }}</th><td>{{ r.grossMonthly | chf }}</td></tr>
+              <tr class="strong"><th scope="row">{{ 'calc.gross' | translate }}</th><td>{{ r.grossMonthly | chf }}</td></tr>
               <tr class="sub"><th scope="row">{{ 'calc.ahv' | translate }}</th><td>−{{ r.ahv | chf }}</td></tr>
               <tr class="sub"><th scope="row">{{ 'calc.alv' | translate }}</th><td>−{{ r.alv | chf }}</td></tr>
               <tr class="sub"><th scope="row">{{ 'calc.nbu' | translate }}</th><td>−{{ r.nbu | chf }}</td></tr>
               <tr class="sub"><th scope="row">{{ 'calc.pk' | translate }}</th><td>−{{ r.pk | chf }}</td></tr>
               <tr class="total"><th scope="row">{{ 'calc.net' | translate }}</th><td>{{ r.net | chf }}</td></tr>
-              <tr>
-                <th scope="row">
-                  <button type="button" class="link" (click)="taxOpen.set(true)" [attr.aria-label]="'tax.open' | translate">{{ 'calc.tax' | translate }} ✎</button>
-                  <span class="muted small">({{ r.taxYearly | chf }} / {{ 'calc.year' | translate }})</span>
-                </th>
-                <td>−{{ r.taxMonthly | chf }}</td>
-              </tr>
-              <tr class="total"><th scope="row">{{ 'calc.disposable' | translate }}</th><td>{{ r.disposable | chf }}</td></tr>
-              <tr><th scope="row">{{ 'calc.costs' | translate }}</th><td>−{{ r.costsTotal | chf }}</td></tr>
-              @if (r.groupTotals['Darlehen']; as credit) {
-                <tr class="sub"><th scope="row"><a routerLink="/kredite">{{ 'calc.ofWhichCredits' | translate }}</a></th><td>−{{ credit | chf }}</td></tr>
+              @if (!full && taxLoading()) {
+                <tr class="tax-loading">
+                  <td colspan="2">
+                    <div class="banner warn small" role="status">
+                      <span class="grow">{{ 'tax.loadingRow' | translate }}</span>
+                      <span class="spinner" aria-hidden="true"></span>
+                    </div>
+                  </td>
+                </tr>
+              } @else {
+                <tr class="sub">
+                  <th scope="row">
+                    {{ 'calc.tax' | translate }}
+                    <!-- only a visual cue: the note below the row says the same in words -->
+                    @if (taxLoading()) { <span class="spinner" aria-hidden="true"></span> }
+                    @if (full) { <span class="muted small">({{ r.taxYearly | chf }} / {{ 'calc.year' | translate }})</span> }
+                  </th>
+                  <td>@if (full) { −{{ r.taxMonthly | chf }} } @else { <ng-container *ngTemplateOutlet="pending" /> }</td>
+                </tr>
               }
-              <tr class="total"><th scope="row">{{ 'calc.surplus' | translate }}</th><td>{{ r.surplus | chf }}</td></tr>
+              @if (full && taxLoading(); as st) {
+                <tr class="tax-loading">
+                  <td colspan="2">
+                    <div class="banner warn small" role="status">
+                      <span>
+                        @if (st.estimatedFrom !== null) { {{ 'tax.loadingEstimate' | translate: { year: st.estimatedFrom } }} }
+                        {{ 'tax.loadingData' | translate }}
+                      </span>
+                    </div>
+                  </td>
+                </tr>
+              }
+              <tr class="total"><th scope="row">{{ 'calc.disposable' | translate }}</th><td>@if (full) { {{ r.disposable | chf }} } @else { <ng-container *ngTemplateOutlet="pending" /> }</td></tr>
+              @for (gv of detail()!.groups; track gv.group.id) {
+                @if (gv.group.kind === 'SAVINGS') { <ng-container *ngTemplateOutlet="creditsLine" /> }
+                @if (gv.group.active && !gv.group.hidden) {
+                  <tr class="sub"><th scope="row">{{ gv.group.name }}</th><td>
+                    @if (gv.group.kind !== 'SAVINGS') { −{{ r.groupTotals[gv.group.name] | chf }} }
+                    @else if (full) { −{{ savingsTotal() | chf }} }
+                    @else { <ng-container *ngTemplateOutlet="pending" /> }
+                  </td></tr>
+                }
+              }
+              @if (!savingsGroup()) { <ng-container *ngTemplateOutlet="creditsLine" /> }
             </tbody>
           </table>
-          <p class="row">
-            @if (r.surplusPercent !== null) {
-              <span class="chip" [class.ok]="!r.lowSavings" [class.bad]="r.lowSavings">{{ r.surplusPercent }} % {{ 'calc.ofDisposable' | translate }}</span>
-            }
-            @if (r.lowSavings) {
-              <span class="small bad-text">{{ 'calc.lowSavings' | translate: { threshold: (scenario()!.savingsThreshold | pct: 0) } }}</span>
-            }
-          </p>
-          @for (w of calc()!.warnings; track w) {
-            @if (w !== 'LOW_SAVINGS') { <div class="banner warn small" role="alert">{{ 'warning.' + w | translate }}</div> }
+          <!-- the share belongs to the Sparen card; without that card it stays here, so the warning is not lost -->
+          @if (savingsHidden()) {
+            <p class="row">
+              @if (!full) {
+                <span class="chip"><ng-container *ngTemplateOutlet="pending" /> % {{ 'calc.ofDisposable' | translate }}</span>
+              } @else if (r.surplusPercent !== null) {
+                <span class="chip" [class.ok]="!r.lowSavings" [class.bad]="r.lowSavings">{{ r.surplusPercent }} % {{ 'calc.ofDisposable' | translate }}</span>
+              }
+              @if (r.lowSavings) {
+                <span class="small bad-text">{{ 'calc.lowSavings' | translate: { threshold: (scenario()!.savingsThreshold | pct: 0) } }}</span>
+              }
+            </p>
+          }
+          @if (!full && !taxLoading()) {
+            <div class="banner warn small" role="status">{{ 'error.' + calcError() | translate }}</div>
+          }
+          @for (w of shown()!.warnings; track w) {
+            <!-- while loading, the note at the tax row already says that the taxes are an estimate -->
+            @if (w !== 'LOW_SAVINGS' && !(taxLoading() && w.startsWith('TAX_ESTIMATED'))) { @let p = warningParts(w); <div class="banner warn small" role="alert">{{ p.key | translate: p.params }}</div> }
           }
         </section>
 
+        <!-- the Sparen card goes away together with the Sparen group (hidden in the scenario settings) -->
+        @if (!savingsHidden()) {
         <section class="card" aria-labelledby="sav-h">
-          <h2 id="sav-h">{{ 'savings.title' | translate }}</h2>
+          <h2 id="sav-h" class="row sav-title">
+            <span>{{ 'savings.title' | translate }}</span>
+            @if (!full) {
+              <span class="chip" [title]="'% ' + ('calc.ofDisposable' | translate)"><ng-container *ngTemplateOutlet="pending" /> %</span>
+            } @else if (r.surplusPercent !== null) {
+              <span class="chip" [class.ok]="!r.lowSavings" [class.bad]="r.lowSavings"
+                    [title]="r.surplusPercent + ' % ' + ('calc.ofDisposable' | translate)">{{ r.surplusPercent }} %</span>
+            }
+            <span class="grow num">@if (full) { {{ r.surplus | chf }} } @else { <ng-container *ngTemplateOutlet="pending" /> }</span>
+          </h2>
+          <!-- touch screens have no tooltip: say what the percentage is of -->
+          @if (r.surplusPercent !== null) { <p class="of-note muted small">{{ r.surplusPercent }} % {{ 'calc.ofDisposable' | translate }}</p> }
+          @if (r.lowSavings) {
+            <p class="small bad-text">{{ 'calc.lowSavings' | translate: { threshold: (scenario()!.savingsThreshold | pct: 0) } }}</p>
+          }
           <table class="kv">
             <tbody>
-              <tr><th scope="row">{{ 'savings.surplus' | translate }}</th><td>{{ r.surplus | chf }}</td></tr>
-              <tr class="sub"><th scope="row">{{ 'savings.pillar3a' | translate }}</th><td>−{{ r.pillar3aMonthly | chf }}</td></tr>
-              <tr class="total"><th scope="row">{{ 'savings.toSplit' | translate }}</th><td>{{ r.remainingToSplit | chf }}</td></tr>
+              @for (a of primaryRows(); track a[0]) {
+                <tr class="sub"><th scope="row">{{ a[0] }}</th><td>−{{ a[1] | chf }}</td></tr>
+              }
+              <tr class="total"><th scope="row">{{ 'savings.toSplit' | translate }}</th><td>@if (full) { {{ r.remainingToSplit | chf }} } @else { <ng-container *ngTemplateOutlet="pending" /> }</td></tr>
               @for (a of allocations(); track a[0]) {
-                <tr><th scope="row">{{ a[0] }}</th><td>{{ a[1] | chf }}</td></tr>
+                <tr class="sub"><th scope="row">{{ a[0] }}</th><td>{{ a[1] | chf }}</td></tr>
               }
             </tbody>
           </table>
-          <h3 class="emergency-h">{{ 'savings.emergency' | translate }}</h3>
-          <div class="bar" role="progressbar" [attr.aria-valuenow]="emergencyPercent()" aria-valuemin="0" aria-valuemax="100"
-               [attr.aria-label]="'savings.emergency' | translate"><span [style.width.%]="emergencyPercent()"></span></div>
-          <p class="small">
-            {{ calc()!.emergencyBalance | chf }} / {{ r.emergencyTarget | chf }}
-            @if (r.emergencyReached) { <span class="chip ok">{{ 'savings.reached' | translate }}</span> }
-            @else if (r.monthsToEmergencyTarget !== null) { <span class="muted">· {{ 'savings.monthsToGo' | translate: { months: (r.monthsToEmergencyTarget | number: '1.0-1') } }}</span> }
-          </p>
-          @if (editBalance() === null) {
-            <button type="button" class="secondary" (click)="startEditBalance()">{{ 'savings.changeBalance' | translate }}</button>
-          } @else {
-            <form class="row" (submit)="$event.preventDefault(); saveBalance()">
-              <input class="grow" type="number" inputmode="decimal" min="0" step="10" [value]="editBalance()"
-                     (input)="editBalance.set(+$any($event.target).value)" [attr.aria-label]="'savings.balance' | translate" />
-              <button type="submit">{{ 'common.save' | translate }}</button>
-              <button type="button" class="secondary" (click)="editBalance.set(null)">{{ 'common.cancel' | translate }}</button>
-            </form>
-          }
-          <p class="muted small">{{ 'savings.essentialInfo' | translate: { amount: (r.essentialMonthly | chf), months: scenario()!.emergencyMonths } }}</p>
         </section>
+        }
       }
 
-      <section class="card stack">
-        <h2>{{ 'required.title' | translate }}</h2>
-        <p class="muted small">{{ 'required.help' | translate }}</p>
-        <label>
-          {{ 'required.target' | translate }}
-          <input type="number" inputmode="decimal" min="0" step="50" [value]="requiredTarget() ?? ''"
-                 (input)="setRequiredTarget($any($event.target).value)" [placeholder]="'required.placeholder' | translate" />
-        </label>
-        @if (detail()!.extraEmployerIds.length > 0) { <p class="banner warn small">{{ 'required.singleJobOnly' | translate }}</p> }
-        <button type="button" class="secondary" (click)="computeRequired()" [disabled]="detail()!.extraEmployerIds.length > 0">{{ 'required.compute' | translate }}</button>
-        @if (requiredError()) { <div class="banner warn">{{ 'error.' + requiredError() | translate }}</div> }
-        @if (required(); as q) {
-          <table class="kv" aria-live="polite">
-            <tbody>
-              <tr><th scope="row">{{ 'required.wanted' | translate }}</th><td>{{ q.targetDisposable | chf }}</td></tr>
-              <tr class="total"><th scope="row">{{ 'required.grossMonthly' | translate }}</th><td>{{ q.result.grossMonthly | chf }}</td></tr>
-              <tr><th scope="row">{{ 'required.grossYearly' | translate }}</th><td>{{ q.result.grossYearly | chf }}</td></tr>
-              <tr><th scope="row">{{ 'required.tax' | translate }}</th><td>{{ q.result.taxYearly | chf }}</td></tr>
-            </tbody>
-          </table>
-          @if (!q.result.settled) { <p class="banner warn small">{{ 'required.notSettled' | translate }}</p> }
-        }
-      </section>
     </aside>
 
     <!-- groups and items -->
     <section class="groups stack" [attr.aria-label]="'group.title' | translate">
       @for (gv of detail()!.groups; track gv.group.id) {
+        @if (gv.group.kind === 'SAVINGS') { <ng-container *ngTemplateOutlet="creditsCard" /> }
+        @if (!gv.group.hidden) {
         <article class="card" [class.off]="!gv.group.active">
           <header class="row">
-            <h2 class="grow">{{ gv.group.name }}</h2>
-            <span class="total num">{{ result()?.groupTotals?.[gv.group.name] | chf }}</span>
-          </header>
-          <div class="row group-actions">
-            <label class="switch">
-              <input type="checkbox" [checked]="gv.group.active" (change)="toggleGroup(gv.group)" />{{ 'group.active' | translate }}
-            </label>
-            <span class="grow"></span>
-            <button type="button" class="link" (click)="nameAction.set({ kind: 'renameGroup', group: gv.group })">{{ 'group.rename' | translate }}</button>
-            <button type="button" class="link" (click)="deleteGroup(gv.group)">{{ 'common.delete' | translate }}</button>
-          </div>
-          <ul class="items">
-            @for (i of gv.items; track i.id) {
-              <li [class.off]="!i.active">
-                <button type="button" class="item-main" (click)="itemDialog.set({ item: i, groupId: gv.group.id })">
-                  <span class="name">{{ i.name }}
-                    @if (i.essential) { <span class="chip small">{{ 'item.essentialShort' | translate }}</span> }
-                  </span>
-                  <span class="meta muted small">{{ intervalKey(i) | translate: { n: i.timesPerYear } }}
-                    · {{ i.amount | chf }}{{ i.kind === 'SHARED' ? ' ÷ ' + i.sharedBy : '' }}</span>
-                </button>
-                <span class="num amount">{{ calc()?.itemMonthly?.[i.id] | chf }}</span>
-                <label class="switch" [attr.title]="'item.active' | translate">
-                  <input type="checkbox" [checked]="i.active" (change)="toggleItem(i, 'active')" [attr.aria-label]="('item.active' | translate) + ': ' + i.name" />
-                </label>
-              </li>
+            @if (!isBase() || !gv.group.active) {
+            <button type="button" class="count-toggle" [attr.aria-pressed]="!gv.group.active" (click)="toggleGroup(gv.group)"
+                    [attr.title]="(gv.group.active ? 'group.countOn' : 'group.countOff') | translate"
+                    [attr.aria-label]="(gv.group.active ? 'group.countOn' : 'group.countOff') | translate">
+              @if (gv.group.active) { <ng-container *ngTemplateOutlet="eyeIcon" /> } @else { <ng-container *ngTemplateOutlet="eyeOffIcon" /> }
+            </button>
             }
-          </ul>
-          <button type="button" class="secondary" (click)="itemDialog.set({ item: null, groupId: gv.group.id })">+ {{ 'item.new' | translate }}</button>
+            <h2 class="grow">
+              <button type="button" class="group-title" [attr.aria-expanded]="!isCollapsed(gv.group.id)"
+                      [attr.title]="(isCollapsed(gv.group.id) ? 'group.expand' : 'group.collapse') | translate"
+                      (click)="toggleCollapsed(gv.group.id)">
+                <span class="chev" aria-hidden="true">{{ isCollapsed(gv.group.id) ? '▸' : '▾' }}</span>{{ gv.group.name }}
+              </button>
+            </h2>
+            <span class="total num">
+              @if (gv.group.kind !== 'SAVINGS') { {{ shown()?.result?.groupTotals?.[gv.group.name] | chf }} }
+              @else if (result()) { {{ savingsTotal() | chf }} }
+              @else { <ng-container *ngTemplateOutlet="pending" /> }
+            </span>
+          </header>
+          @if (!isCollapsed(gv.group.id)) {
+          @if (gv.group.kind === 'SAVINGS') {
+            <!-- primary: Säule 3a first, then own positions -->
+            <ul class="items">
+              @for (a of primaryRows(); track a[0]) {
+                <ng-container *ngTemplateOutlet="settingsRow; context: { name: a[0], amount: a[1] }" />
+              }
+              @for (i of slotItems(gv, 'PRIMARY'); track i.id) {
+                <ng-container *ngTemplateOutlet="itemRow; context: { $implicit: i, gv: gv }" />
+              }
+            </ul>
+            <!-- the divider only separates: it needs at least one position above and one below -->
+            @if (!taxDataMissing() && (primaryRows().length || slotItems(gv, 'PRIMARY').length) && (allocations().length || slotItems(gv, 'SECONDARY').length)) {
+              <hr class="slot-divider" />
+            }
+            @if (taxDataMissing()) {
+              <!-- the split needs the tax data: the note stands in for everything below the separator -->
+              <div class="banner warn small no-tax" role="status">{{ 'savings.noTaxData' | translate }}</div>
+            } @else {
+              <!-- secondary: the savings targets (emergency fund, investment, savings), then own positions -->
+              <ul class="items">
+                @for (a of allocations(); track a[0]) {
+                  <ng-container *ngTemplateOutlet="settingsRow; context: { name: a[0], amount: a[1] }" />
+                }
+                @for (i of slotItems(gv, 'SECONDARY'); track i.id) {
+                  <ng-container *ngTemplateOutlet="itemRow; context: { $implicit: i, gv: gv }" />
+                }
+              </ul>
+            }
+          } @else {
+            <ul class="items">
+              @for (i of gv.items; track i.id) {
+                <ng-container *ngTemplateOutlet="itemRow; context: { $implicit: i, gv: gv }" />
+              }
+            </ul>
+          }
+          <div class="row group-footer">
+            @if (gv.group.kind !== 'SAVINGS') {
+              <button type="button" class="secondary" (click)="itemDialog.set({ item: null, groupId: gv.group.id, savings: false })">+ {{ 'item.new' | translate }}</button>
+            }
+            <span class="grow"></span>
+            <div class="menu">
+              <button type="button" class="icon menu-button" aria-haspopup="menu" [attr.aria-expanded]="openMenu() === gv.group.id"
+                      [attr.aria-label]="'group.menu' | translate" (click)="toggleMenu(gv.group.id)">⋯</button>
+              @if (openMenu() === gv.group.id) {
+                <div class="menu-pop" role="menu">
+                  @if (gv.group.kind === 'SAVINGS') {
+                    <button type="button" role="menuitem" class="menu-item" (click)="openMenu.set(null); savingsOpen.set(true)">{{ 'savingsDialog.edit' | translate }}</button>
+                  }
+                  <button type="button" role="menuitem" class="menu-item" (click)="openMenu.set(null); nameAction.set({ kind: 'renameGroup', group: gv.group })">{{ 'group.rename' | translate }}</button>
+                  @if (gv.group.kind !== 'SAVINGS') {
+                    <button type="button" role="menuitem" class="menu-item danger-text" (click)="openMenu.set(null); deleteGroup(gv.group)">{{ 'common.delete' | translate }}</button>
+                  }
+                </div>
+              }
+            </div>
+          </div>
+          }
         </article>
+        }
       }
+      @if (!savingsGroup()) { <ng-container *ngTemplateOutlet="creditsCard" /> }
       <button type="button" class="secondary add-group" (click)="nameAction.set({ kind: 'newGroup' })">+ {{ 'group.new' | translate }}</button>
+      @if (detail()!.credits.length === 0) {
+        <button type="button" class="secondary add-group" (click)="creditPicker.set(true)">+ {{ 'credit.add' | translate }}</button>
+      }
     </section>
   </div>
 }
 
+<!-- stands for a figure that needs the tax data: a spinner while it is on its way -->
+<ng-template #pending>
+  @if (taxLoading()) {
+    <span class="spinner" role="img" [attr.aria-label]="'tax.loadingData' | translate"></span>
+  } @else { <span class="muted">–</span> }
+</ng-template>
+
+<!-- the payments of the credits that count today -->
+<ng-template #creditsLine>
+  @if (shown()?.creditsTotal; as total) {
+    <tr class="sub"><th scope="row">{{ 'credit.title' | translate }}</th><td>−{{ total | chf }}</td></tr>
+  }
+</ng-template>
+
+<!-- the Kredite group: there as long as the scenario has a credit -->
+<ng-template #creditsCard>
+  @if (detail()!.credits.length > 0) {
+    <article class="card">
+      <header class="row">
+        @if (!isBase()) { <span class="count-spacer"></span> }
+        <h2 class="grow">
+          <button type="button" class="group-title" [attr.aria-expanded]="!isCollapsed(CREDITS_ID)"
+                  [attr.title]="(isCollapsed(CREDITS_ID) ? 'group.expand' : 'group.collapse') | translate"
+                  (click)="toggleCollapsed(CREDITS_ID)">
+            <span class="chev" aria-hidden="true">{{ isCollapsed(CREDITS_ID) ? '▸' : '▾' }}</span>{{ 'credit.title' | translate }}
+          </button>
+        </h2>
+        <span class="total num">{{ shown()?.creditsTotal | chf }}</span>
+      </header>
+      @if (!isCollapsed(CREDITS_ID)) {
+        <ul class="items">
+          @for (c of detail()!.credits; track c.credit.id) {
+            <!-- struck through when switched off by hand, only grey while its repayment has not started -->
+            <li [class.off]="c.active === false">
+              @if (!isBase()) {
+                <button type="button" class="count-toggle" [attr.aria-pressed]="!c.countsNow" (click)="toggleCredit(c)"
+                        [attr.title]="(c.countsNow ? 'credit.countOn' : 'credit.countOff') | translate"
+                        [attr.aria-label]="(c.countsNow ? 'credit.countOn' : 'credit.countOff') | translate">
+                  @if (c.countsNow) { <ng-container *ngTemplateOutlet="eyeIcon" /> } @else { <ng-container *ngTemplateOutlet="eyeOffIcon" /> }
+                </button>
+              }
+              <button type="button" class="item-main" (click)="creditInfo.set(c)">
+                <span class="name" [class.muted]="!c.countsNow">{{ c.credit.name }}</span>
+                <span class="meta muted small">{{ creditMeta(c).key | translate: creditMeta(c).params }}</span>
+              </button>
+              <span class="num amount" [class.muted]="!c.countsNow">{{ c.summary.monthlyPayment | chf }}</span>
+            </li>
+          }
+        </ul>
+        <div class="row group-footer">
+          <button type="button" class="secondary" (click)="creditPicker.set(true)">+ {{ 'credit.add' | translate }}</button>
+        </div>
+      }
+    </article>
+  }
+</ng-template>
+
+<!-- a row that comes from the scenario settings (Säule 3a, savings targets); click opens them -->
+<ng-template #settingsRow let-name="name" let-amount="amount">
+  <li>
+    @if (!isBase()) { <span class="count-spacer"></span> }
+    <button type="button" class="item-main" (click)="openDetail(name)">
+      <span class="name">{{ name }}</span>
+    </button>
+    <span class="num amount">{{ amount | chf }}</span>
+  </li>
+</ng-template>
+
+<!-- one item row; gv is the group it belongs to -->
+<ng-template #itemRow let-i let-gv="gv">
+  <!-- struck through when the group or the item itself is not counted; the item keeps its own flag -->
+  <li [class.off]="!gv.group.active || !i.active">
+    @if (!isBase() || !i.active) {
+    <button type="button" class="count-toggle" [attr.aria-pressed]="!i.active" (click)="toggleItem(i, 'active')"
+            [attr.title]="(i.active ? 'item.countOn' : 'item.countOff') | translate"
+            [attr.aria-label]="(i.active ? 'item.countOn' : 'item.countOff') | translate">
+      @if (gv.group.active && i.active) { <ng-container *ngTemplateOutlet="eyeIcon" /> } @else { <ng-container *ngTemplateOutlet="eyeOffIcon" /> }
+    </button>
+    }
+    <button type="button" class="item-main" (click)="itemDialog.set({ item: i, groupId: gv.group.id, savings: gv.group.kind === 'SAVINGS' })">
+      <span class="name">{{ i.name }}</span>
+      <span class="meta muted small">{{ intervalKey(i) | translate: { n: i.timesPerYear } }}
+        · {{ i.amount | chf }}{{ i.sharedBy > 1 ? ' ÷ ' + i.sharedBy : '' }}
+        @if (gv.group.kind === 'SAVINGS') { · {{ (i.free ? 'savings.free' : 'savings.bound') | translate }} }</span>
+    </button>
+    <span class="num amount">{{ shown()?.itemMonthly?.[i.id] | chf }}</span>
+  </li>
+</ng-template>
+
+<!-- eye = counted in the budget, eye with a slash = not counted -->
+<ng-template #eyeIcon>
+  <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">
+    <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+    <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2" />
+  </svg>
+</ng-template>
+<ng-template #eyeOffIcon>
+  <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">
+    <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+    <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M3 3l18 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+  </svg>
+</ng-template>
+
 @if (itemDialog(); as d) {
-  <app-item-dialog [item]="d.item" [groupId]="d.groupId" (saved)="refreshAfterChange()" (closed)="itemDialog.set(null)" />
+  <app-item-dialog [item]="d.item" [groupId]="d.groupId" [savings]="d.savings" [base]="isBase()" (saved)="refreshAfterChange()" (closed)="itemDialog.set(null)" />
 }
-@if (taxOpen() && scenario()) {
-  <app-tax-dialog [scenario]="scenario()!" (changed)="loadSelected()" (closed)="taxOpen.set(false)" />
+@if (creditPicker()) {
+  <app-credit-picker [scenarioId]="selectedId()!" [taken]="creditIds()" (saved)="refreshAfterChange()" (closed)="creditPicker.set(false)" />
 }
-@if (scenarioOpen() && scenario()) {
-  <app-scenario-dialog [scenario]="scenario()!" [savedTargets]="detail()!.savingsTargets" [emergencyFromLedger]="calc()?.emergencyFromLedger ?? false" [extraEmployerIds]="detail()!.extraEmployerIds"
-                       (saved)="refreshAfterChange()" (closed)="scenarioOpen.set(false)" />
+@if (creditInfo(); as c) {
+  <app-credit-info [scenarioId]="selectedId()!" [credit]="c" (saved)="refreshAfterChange()" (closed)="creditInfo.set(null)" />
+}
+@if (scenarioDialog(); as d) {
+  <app-scenario-dialog [scenario]="scenario()!" [savingsGroup]="savingsGroup()" [create]="d.create"
+                       (created)="onScenarioCreated($event)" (changed)="loadSelected()" (saved)="refreshAfterChange()"
+                       (closed)="scenarioDialog.set(null)" />
+}
+@if (detailTarget(); as dt) {
+  <app-position-detail [target]="dt" [scenario]="scenario()!" [calc]="calc()!"
+                       (changed)="refreshAfterChange()" (closed)="detailName.set(null)" />
+}
+@if (savingsOpen() && scenario()) {
+  <app-savings-dialog [scenario]="scenario()!" [savedTargets]="detail()!.savingsTargets"
+                      [emergencyFromLedger]="calc()?.emergencyFromLedger ?? false" [removeName]="removeName()"
+                      (saved)="removeName.set(null); savingsOpen.set(false); refreshAfterChange()" (closed)="savingsOpen.set(false); removeName.set(null)" />
 }
 @if (nameAction()) {
-  <app-name-dialog [title]="nameDialogTitle() | translate" [label]="nameDialogLabel() | translate"
+  <app-name-dialog [title]="nameDialogTitle() | translate" [label]="'group.name' | translate"
                    [initial]="nameDialogInitial()" [error]="nameError()"
                    (submitted)="submitName($event)" (cancelled)="nameAction.set(null); nameError.set(null)" />
 }

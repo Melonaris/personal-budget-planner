@@ -5,11 +5,12 @@ import { firstValueFrom } from 'rxjs';
 import { ApiService, errorCode } from '../../core/api.service';
 import { LedgerEntryBody, LedgerFund, PILLAR_3A } from '../../core/models';
 import { Modal } from '../../ui/modal';
+import { DatePicker } from '../../ui/date-picker';
 
 /** A withdrawal, an extraordinary deposit or a correction. The monthly amounts are booked by the app itself. */
 @Component({
   selector: 'app-entry-dialog',
-  imports: [Modal, ReactiveFormsModule, TranslatePipe],
+  imports: [DatePicker, Modal, ReactiveFormsModule, TranslatePipe],
   template: `
     <app-modal [title]="'ledger.newEntry' | translate" (closed)="closed.emit()">
       <form class="stack" [formGroup]="form" (ngSubmit)="save()">
@@ -28,10 +29,7 @@ import { Modal } from '../../ui/modal';
               <option value="CORRECTION">{{ 'ledger.kinds.CORRECTION' | translate }}</option>
             </select>
           </label>
-          <label>
-            {{ 'ledger.date' | translate }}
-            <input type="date" formControlName="date" [max]="today" />
-          </label>
+          <app-date-picker [label]="'ledger.date' | translate" formControlName="date" [max]="today" />
           <label>
             {{ (form.controls.kind.value === 'CORRECTION' ? 'ledger.amountSigned' : 'ledger.amount') | translate }}
             <input type="number" inputmode="decimal" step="0.05" formControlName="amount" />

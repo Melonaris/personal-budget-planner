@@ -5,7 +5,6 @@ import ch.personalbudget.data.Rows.AccountRow;
 import ch.personalbudget.security.AppUser;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -29,8 +28,7 @@ public class AccountController {
 
     public record AccountBody(
             @NotBlank @Size(max = 200) String name,
-            @Size(max = 200) String bank,
-            @NotBlank @Pattern(regexp = "SALARY|EXPENSES|SAVINGS|EMERGENCY|INVESTMENT") String kind) {
+            @Size(max = 200) String bank) {
     }
 
     private final AccountRepo accounts;
@@ -51,7 +49,7 @@ public class AccountController {
         if (accounts.nameExists(me.id(), name, -1)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "NAME_EXISTS");
         }
-        return get(me, accounts.insert(me.id(), name, blankToNull(b.bank()), b.kind()));
+        return get(me, accounts.insert(me.id(), name, blankToNull(b.bank())));
     }
 
     @PutMapping("/{id}")
@@ -62,7 +60,7 @@ public class AccountController {
         if (accounts.nameExists(me.id(), name, id)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "NAME_EXISTS");
         }
-        accounts.update(me.id(), id, name, blankToNull(b.bank()), b.kind());
+        accounts.update(me.id(), id, name, blankToNull(b.bank()));
         return get(me, id);
     }
 

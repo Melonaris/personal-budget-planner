@@ -13,7 +13,7 @@ import { TranslatePipe } from '@ngx-translate/core';
       <div class="box">
         <header class="row">
           <h2 class="grow">{{ title() }}</h2>
-          <button type="button" class="icon" (click)="dlg.close()" [attr.aria-label]="'common.close' | translate">×</button>
+          <button type="button" class="icon" (click)="dlg.close()" [attr.aria-label]="'common.close' | translate"><svg class="x" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
         </header>
         <ng-content />
       </div>

@@ -11,7 +11,10 @@ export interface Scenario {
   isBase: boolean;
   name: string;
   employerId: number | null;
+  /** The year the scenario is calculated with. */
   year: number;
+  /** true: always the current year */
+  yearFollowsCurrent: boolean;
   municipalityId: number | null;
   taxCivilStatus: string;
   taxDenomination: string;
@@ -28,8 +31,7 @@ export interface Scenario {
 }
 
 /** The editable part of a scenario (request body of PUT /api/scenarios/{id}). */
-/** extraEmployerIds: the further jobs of the scenario; left out = unchanged, empty = none. */
-export type ScenarioBody = Omit<Scenario, 'id' | 'userId' | 'isBase'> & { extraEmployerIds?: number[] };
+export type ScenarioBody = Omit<Scenario, 'id' | 'userId' | 'isBase'>;
 
 export interface Group {
   id: number;
@@ -37,6 +39,10 @@ export interface Group {
   name: string;
   active: boolean;
   sortOrder: number;
+  /** NORMAL, or SAVINGS for the Sparen group. */
+  kind: 'NORMAL' | 'SAVINGS';
+  /** Only the Sparen group can be hidden, and only while it has no positions. */
+  hidden: boolean;
 }
 
 export interface Item {
@@ -52,6 +58,10 @@ export interface Item {
   note: string | null;
   sortOrder: number;
   accountId: number | null;
+  /** Sparen group only. */
+  savingsSlot: 'PRIMARY' | 'SECONDARY' | null;
+  /** Sparen group only: true = Freiverfügbar, false = Gebunden. */
+  free: boolean;
 }
 
 export interface ItemBody {
@@ -64,6 +74,8 @@ export interface ItemBody {
   essential: boolean;
   note: string | null;
   accountId: number | null;
+  savingsSlot?: 'PRIMARY' | 'SECONDARY' | null;
+  free?: boolean;
 }
 
 export interface Target {
@@ -74,6 +86,13 @@ export interface Target {
   emergencyFund: boolean;
   sortOrder: number;
   accountId: number | null;
+  kind: 'PRIMARY' | 'FIXED' | 'PERCENT';
+  amount: number;
+  /** how often the amount is paid: 12 monthly, 4 quarterly, 2 half-yearly, 1 yearly */
+  timesPerYear: number;
+  limitAmount: number | null;
+  limitMonths: number | null;
+  startBalance: number | null;
 }
 
 export interface TargetBody {
@@ -81,6 +100,12 @@ export interface TargetBody {
   share: number;
   emergencyFund: boolean;
   accountId: number | null;
+  kind: 'PRIMARY' | 'FIXED' | 'PERCENT';
+  amount: number;
+  timesPerYear: number;
+  limitAmount: number | null;
+  limitMonths: number | null;
+  startBalance: number | null;
 }
 
 export interface GroupView {
@@ -92,8 +117,8 @@ export interface ScenarioDetail {
   scenario: Scenario;
   groups: GroupView[];
   savingsTargets: Target[];
-  /** employers of the further jobs; the main job is scenario.employerId */
-  extraEmployerIds: number[];
+  /** without the ones that are paid off */
+  credits: BudgetCredit[];
 }
 
 export interface CalcResult {
@@ -121,6 +146,8 @@ export interface CalcResult {
   emergencyReached: boolean;
   monthsToEmergencyTarget: number | null;
   allocations: Record<string, number>;
+  /** amounts of the primary positions (Säule 3a etc.) */
+  primaryAmounts: Record<string, number>;
   unallocated: number;
 }
 
@@ -131,39 +158,54 @@ export interface Calculation {
   /** the balance the budget works with: the ledger's if there is one, else the scenario's */
   emergencyBalance: number;
   emergencyFromLedger: boolean;
+  /** sum of the credit payments that count today */
+  creditsTotal: number;
 }
 
-export interface RequiredGross {
-  targetDisposable: number;
-  result: { grossMonthly: number; grossYearly: number; taxYearly: number; settled: boolean };
-}
-
+/** thirteenthMonths is empty when the 13th salary is spread over all payments, else the months (1 to 12) it is paid in. */
 export interface Employer {
   id: number;
   userId: number;
   name: string;
   active: boolean;
-}
-
-export interface YearSettings {
-  id: number;
-  employerId: number;
-  year: number;
+  startDate: string;
+  endDate: string | null;
   baseGrossMonthly: number;
   hasThirteenthSalary: boolean;
   paymentsPerYear: number;
+  thirteenthMonths: number[];
+}
+
+/** One version of the deductions: valid from a date until the next version. Rates are fractions (0.053 = 5.3 %). */
+export interface Deduction {
+  id: number;
+  employerId: number;
+  validFrom: string;
   ahvRate: number;
   alvRate: number;
   nbuRate: number;
   pkMonthly: number;
-  notes: string | null;
 }
 
-export type YearSettingsBody = Omit<YearSettings, 'id' | 'employerId' | 'year'>;
+export type DeductionValues = Pick<Deduction, 'ahvRate' | 'alvRate' | 'nbuRate' | 'pkMonthly'>;
+
+export type DeductionBody = DeductionValues & { validFrom: string };
+
+export interface EmployerBody {
+  name: string;
+  startDate: string;
+  endDate: string | null;
+  baseGrossMonthly: number;
+  hasThirteenthSalary: boolean;
+  paymentsPerYear: number;
+  thirteenthMonths: number[];
+  /** only when an employer is created: the deductions valid from the entry date */
+  deduction?: DeductionValues;
+}
 
 export interface EmployerView {
   employer: Employer;
-  years: YearSettings[];
+  deductions: Deduction[];
 }
 
 export interface Municipality {
@@ -174,39 +216,108 @@ export interface Municipality {
   canton: string | null;
 }
 
+/** Own table (OK), earlier table in use while the real one is fetched (ESTIMATE), or nothing to calculate with (MISSING). */
+export interface TaxStatus {
+  state: 'OK' | 'ESTIMATE' | 'MISSING';
+  estimatedFrom: number | null;
+  fetched: number;
+  needed: number;
+  error: string | null;
+  lastAttemptAt: string | null;
+  age: number | null;
+  wealth: number | null;
+  wealthSource: 'LEDGER' | 'MANUAL' | null;
+  /** rows are being fetched right now */
+  loading: boolean;
+  /** waiting for the background fetch */
+  queued: boolean;
+  /** a saved scenario uses these inputs, so they get fetched */
+  planned: boolean;
+}
+
+/** A place found by the search at the Federal Tax Administration. */
+export interface EstvLocation {
+  locationId: string;
+  city: string;
+  canton: string;
+  zip: string;
+}
+
+export interface Task {
+  id: number;
+  userId: number;
+  kind: string;
+  year: number;
+  dueOn: string;
+  doneAt: string | null;
+}
+
+export interface TaskOverview {
+  open: Task[];
+  done: Task[];
+}
+
+export interface PersonalSettings {
+  birthday: string | null;
+  splitItems: boolean;
+}
+
+export interface WealthView {
+  taxYear: number;
+  asOf: string;
+  exact: number;
+  rounded: number;
+  source: 'LEDGER' | 'MANUAL';
+}
+
+/** Tax inputs that need not be saved yet. */
+export interface TaxPreviewBody {
+  municipalityId: number;
+  year: number;
+  taxCivilStatus: string;
+  taxDenomination: string;
+  taxChildren: number;
+  taxPartnerIncome: number | null;
+  taxWealth: number | null;
+}
+
+/** estimatedFrom: year of the table standing in for a missing one. */
+export interface TaxPreview {
+  rows: TaxRow[];
+  estimatedFrom: number | null;
+}
+
 export interface TaxRow {
   income: number;
   tax: number;
 }
-
-export type AccountKind = 'SALARY' | 'EXPENSES' | 'SAVINGS' | 'EMERGENCY' | 'INVESTMENT';
 
 export interface Account {
   id: number;
   userId: number;
   name: string;
   bank: string | null;
-  kind: AccountKind;
 }
 
 export interface AccountBody {
   name: string;
   bank: string | null;
-  kind: AccountKind;
 }
 
 export interface Credit {
   id: number;
-  scenarioId: number;
+  userId: number;
   name: string;
   /** a fraction: 0.007 = 0.7 % */
   yearlyRate: number;
+  /** null: interest from the first draw */
+  interestFrom: string | null;
   repaymentStart: string;
   runtimeMonths: number;
-  active: boolean;
-  autoActivate: boolean;
   essential: boolean;
   accountId: number | null;
+  /** the day it was marked as paid off by hand */
+  paidOffOn: string | null;
 }
 
 export interface Draw {
@@ -229,18 +340,30 @@ export interface CreditSummary {
 export interface CreditView {
   credit: Credit;
   draws: Draw[];
+  /** marked as paid off, or the month of the last payment is over: no budget shows it any more */
+  finished: boolean;
+  /** month, e.g. 2033-12 */
+  lastPayment: string;
+  summary: CreditSummary;
+}
+
+/** A credit that was added to a scenario. */
+export interface BudgetCredit {
+  credit: Credit;
+  /** null: counts from its repayment start on; true or false: switched by hand */
+  active: boolean | null;
   /** true if the payment is part of the budget today */
   countsNow: boolean;
+  lastPayment: string;
   summary: CreditSummary;
 }
 
 export interface CreditBody {
   name: string;
   yearlyRate: number;
+  interestFrom: string | null;
   repaymentStart: string;
   runtimeMonths: number;
-  active: boolean;
-  autoActivate: boolean;
   essential: boolean;
   accountId: number | null;
   draws: { date: string; amount: number }[];
@@ -257,7 +380,6 @@ export interface AccountTransfer {
   accountId: number | null;
   name: string | null;
   bank: string | null;
-  kind: AccountKind | null;
   total: number;
   lines: TransferLine[];
 }
@@ -268,20 +390,28 @@ export interface SalaryChange {
   employerId: number | null;
   effectiveOn: string;
   grossMonthly: number;
+  position: string | null;
+  changeType: SalaryChangeType | null;
 }
+
+export type SalaryChangeType = 'PROMOTION' | 'DEMOTION' | 'RAISE' | 'CUT';
 
 /** A log entry with its change against the previous entry of the same employer (null for the first one). */
 export interface SalaryChangeView {
   change: SalaryChange;
+  /** true for the start salary of an employer (change.id is 0, it is edited with the employer) */
+  start: boolean;
   previousGross: number | null;
   changeChf: number | null;
   changePercent: number | null;
 }
 
 export interface SalaryChangeBody {
-  employerId: number | null;
+  employerId: number;
   effectiveOn: string;
   grossMonthly: number;
+  position: string | null;
+  changeType: SalaryChangeType | null;
 }
 
 export type LedgerKind = 'OPENING' | 'MONTHLY' | 'DEPOSIT' | 'WITHDRAWAL' | 'CORRECTION';

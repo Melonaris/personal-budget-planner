@@ -6,11 +6,13 @@ import ch.personalbudget.calc.Model.Item;
 import ch.personalbudget.calc.Model.Params;
 import ch.personalbudget.calc.Model.Salary;
 import ch.personalbudget.calc.Model.SavingsPlan;
+import ch.personalbudget.calc.Model.Rule;
 import ch.personalbudget.calc.Model.SavingsTarget;
 import ch.personalbudget.calc.Model.TaxLookup;
 import ch.personalbudget.calc.Model.TaxTable;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,7 +47,17 @@ public final class BudgetCalculator {
             BigDecimal pillar3aMonthly, BigDecimal remainingToSplit, boolean shortfall,
             BigDecimal essentialMonthly, BigDecimal emergencyTarget, boolean emergencyReached,
             BigDecimal monthsToEmergencyTarget,
-            Map<String, BigDecimal> allocations, BigDecimal unallocated) {
+            Map<String, BigDecimal> allocations, BigDecimal unallocated, Map<String, BigDecimal> primaryAmounts) {
+
+        /**
+         * The result without everything that depends on the tax: it stays empty (null, no split), so it can be
+         * shown while there is no tax table yet.
+         */
+        public Result withoutTax() {
+            return new Result(grossYearly, grossMonthly, ahv, alv, nbu, pk, net, null, null, false, null,
+                    groupTotals, costsTotal, null, null, false, pillar3aMonthly, null, false, essentialMonthly,
+                    emergencyTarget, emergencyReached, null, Map.of(), null, primaryAmounts);
+        }
 
         /** Same result with all amounts rounded to {@code scale} decimals, for display and for the API. */
         public Result rounded(int scale) {
@@ -53,12 +65,14 @@ public final class BudgetCalculator {
             groupTotals.forEach((k, v) -> totals.put(k, r(v, scale)));
             Map<String, BigDecimal> alloc = new LinkedHashMap<>();
             allocations.forEach((k, v) -> alloc.put(k, r(v, scale)));
+            Map<String, BigDecimal> prim = new LinkedHashMap<>();
+            primaryAmounts.forEach((k, v) -> prim.put(k, r(v, scale)));
             return new Result(r(grossYearly, scale), r(grossMonthly, scale), r(ahv, scale), r(alv, scale),
                     r(nbu, scale), r(pk, scale), r(net, scale), r(taxYearly, scale), r(taxMonthly, scale),
                     taxAboveTable, r(disposable, scale), totals, r(costsTotal, scale), r(surplus, scale),
                     surplusPercent, lowSavings, r(pillar3aMonthly, scale), r(remainingToSplit, scale), shortfall,
                     r(essentialMonthly, scale), r(emergencyTarget, scale), emergencyReached,
-                    r(monthsToEmergencyTarget, scale), alloc, r(unallocated, scale));
+                    r(monthsToEmergencyTarget, scale), alloc, r(unallocated, scale), prim);
         }
 
         private static BigDecimal r(BigDecimal v, int scale) {
@@ -68,14 +82,15 @@ public final class BudgetCalculator {
 
     /** Monthly amount of one item. Spreadsheet: IF(interval="jährlich", D/12, IF("quartal", D*4/12, D)). */
     public static BigDecimal monthlyAmount(Item item, Params params) {
+        // sharedBy applies to every kind: only this person's part of the amount counts
+        BigDecimal amount = item.sharedBy() == 1 ? item.amount() : div(item.amount(), bd(item.sharedBy()));
         return switch (item.kind()) {
-            case FIXED -> perMonth(item.amount(), item);
-            case SHARED -> perMonth(div(item.amount(), bd(item.sharedBy())), item);
-            case PER_WEEK -> item.amount().multiply(WEEKS_PER_YEAR).divide(TWELVE, Money.MC);
+            case FIXED, SHARED -> perMonth(amount, item);
+            case PER_WEEK -> amount.multiply(WEEKS_PER_YEAR).divide(TWELVE, Money.MC);
             case PER_WORKDAY -> {
                 BigDecimal days = WORKDAYS_PER_WEEK.subtract(params.homeofficeDaysPerWeek());
                 BigDecimal weeks = div(WEEKS_PER_YEAR.subtract(params.holidayWeeks()), TWELVE);
-                yield item.amount().multiply(days).multiply(weeks);
+                yield amount.multiply(days).multiply(weeks);
             }
         };
     }
@@ -84,47 +99,29 @@ public final class BudgetCalculator {
         return amount.multiply(bd(item.interval().timesPerYear())).divide(TWELVE, Money.MC);
     }
 
+    /** One social deduction on the monthly gross, rounded to 5 Rappen. */
+    private static BigDecimal deduction(BigDecimal grossMonthly, BigDecimal rate) {
+        return Money.mround(grossMonthly.multiply(rate), RAPPEN_STEP);
+    }
+
     public static BigDecimal grossYearly(Salary salary) {
         return salary.baseGrossMonthly().multiply(bd(salary.hasThirteenthSalary() ? 13 : 12));
     }
 
     public static Result calculate(Salary salary, TaxTable taxTable, List<Group> groups,
                                    Params params, SavingsPlan plan) {
-        return calculate(List.of(salary), taxTable, groups, params, plan);
-    }
-
-    /**
-     * Several jobs at once: every job is deducted with its own rates and PK, the results are added up, and the
-     * tax is looked up once on the sum of the yearly grosses (same rule as with one job).
-     */
-    public static Result calculate(List<Salary> salaries, TaxTable taxTable, List<Group> groups,
-                                   Params params, SavingsPlan plan) {
         validateShares(plan);
-        if (salaries.isEmpty()) {
-            throw new IllegalArgumentException("at least one job is needed");
-        }
 
-        // 1. gross -> net, job by job
-        BigDecimal grossYearly = BigDecimal.ZERO;
-        BigDecimal gross = BigDecimal.ZERO;
-        BigDecimal ahv = BigDecimal.ZERO;
-        BigDecimal alv = BigDecimal.ZERO;
-        BigDecimal nbu = BigDecimal.ZERO;
-        BigDecimal pk = BigDecimal.ZERO;
-        for (Salary salary : salaries) {
-            BigDecimal yearly = grossYearly(salary);
-            BigDecimal monthly = div(yearly, TWELVE);
-            grossYearly = grossYearly.add(yearly);
-            gross = gross.add(monthly);
-            ahv = ahv.add(Money.mround(monthly.multiply(salary.ahvRate()), RAPPEN_STEP));
-            alv = alv.add(Money.mround(monthly.multiply(salary.alvRate()), RAPPEN_STEP));
-            nbu = nbu.add(Money.mround(monthly.multiply(salary.nbuRate()), RAPPEN_STEP));
-            pk = pk.add(salary.pkMonthly());
-        }
-        BigDecimal net = gross.subtract(ahv).subtract(alv).subtract(nbu).subtract(pk);
+        // 1. gross -> net
+        BigDecimal grossYearly = grossYearly(salary);
+        BigDecimal gross = div(grossYearly, TWELVE);
+        BigDecimal ahv = deduction(gross, salary.ahvRate());
+        BigDecimal alv = deduction(gross, salary.alvRate());
+        BigDecimal nbu = deduction(gross, salary.nbuRate());
+        BigDecimal net = gross.subtract(ahv).subtract(alv).subtract(nbu).subtract(salary.pkMonthly());
 
-        // 2. tax (looked up on the yearly gross of all jobs together) and disposable income
-        TaxLookup lookup = taxTable.lookup(grossYearly);
+        // 2. tax (looked up on the yearly NET income: the tax tables are keyed by net) and disposable income
+        TaxLookup lookup = taxTable.lookup(net.multiply(TWELVE));
         BigDecimal taxMonthly = div(lookup.tax(), TWELVE);
         BigDecimal disposable = net.subtract(taxMonthly);
 
@@ -137,6 +134,10 @@ public final class BudgetCalculator {
             if (group.active()) {
                 for (Item item : group.items()) {
                     if (!item.active()) {
+                        continue;
+                    }
+                    // Freiverfügbar savings are not a cost: they stay in the surplus
+                    if (group.savings() && item.free()) {
                         continue;
                     }
                     BigDecimal monthly = monthlyAmount(item, params);
@@ -157,35 +158,55 @@ public final class BudgetCalculator {
         boolean low = surplus.compareTo(params.savingsThreshold().multiply(disposable)) < 0;
 
         // 5. savings: pillar 3a first, then the user-defined split
-        BigDecimal pillar3a = div(plan.pillar3aYearly(), TWELVE);
-        BigDecimal remainingRaw = surplus.subtract(pillar3a);
+        // primary positions (and the old single pillar 3a amount) are paid in full, whatever the income;
+        // a primary position that has reached its limit is skipped. The planned total (also the full ones)
+        // is what "months of costs" limits are measured with.
+        BigDecimal pillar3aLegacy = div(plan.pillar3aYearly(), TWELVE);
+        BigDecimal pillar3a = pillar3aLegacy;   // planned total
+        BigDecimal primaryPaid = pillar3aLegacy;
+        for (SavingsTarget t : plan.targets()) {
+            if (t.rule() == Rule.PRIMARY) {
+                pillar3a = pillar3a.add(t.monthly());
+            }
+        }
+        Map<String, BigDecimal> primaryAmounts = new LinkedHashMap<>();
+        for (SavingsTarget t : plan.targets()) {
+            if (t.rule() == Rule.PRIMARY) {
+                BigDecimal limit = limitOf(t, essential, pillar3a);
+                boolean full = limit != null && t.balance().compareTo(limit) >= 0;
+                BigDecimal paid = full ? BigDecimal.ZERO : t.monthly();
+                primaryAmounts.put(t.name(), paid);
+                primaryPaid = primaryPaid.add(paid);
+            }
+        }
+        BigDecimal remainingRaw = surplus.subtract(primaryPaid);
         boolean shortfall = remainingRaw.signum() < 0;
         BigDecimal remaining = shortfall ? BigDecimal.ZERO : remainingRaw;
 
         BigDecimal emergencyTarget = bd(plan.emergencyMonths()).multiply(essential.add(pillar3a));
         boolean reached = plan.emergencyBalance().compareTo(emergencyTarget) >= 0;
 
-        Map<String, BigDecimal> allocations = new LinkedHashMap<>();
-        BigDecimal activeShare = BigDecimal.ZERO;
+        // the emergency fund is limited by its target: once the balance has reached it, it gets nothing and the
+        // rest goes to the other entries (see SavingsAllocator)
+        List<SavingsAllocator.Entry> entries = new ArrayList<>();
         for (SavingsTarget t : plan.targets()) {
-            if (!(reached && t.emergencyFund())) {
-                activeShare = activeShare.add(t.share());
+            if (t.rule() == Rule.PRIMARY) {
+                continue;
             }
+            // the month it crosses the limit it may go past it; from the next month on it is full
+            BigDecimal limit = limitOf(t, essential, pillar3a);
+            boolean full = t.emergencyFund() ? reached : limit != null && t.balance().compareTo(limit) >= 0;
+            BigDecimal room = full ? BigDecimal.ZERO : null;
+            entries.add(t.rule() == Rule.FIXED ? SavingsAllocator.Entry.fixed(t.name(), t.monthly(), room)
+                    : SavingsAllocator.Entry.percent(t.name(), t.share(), room));
         }
-        BigDecimal allocated = BigDecimal.ZERO;
+        SavingsAllocator.Allocation split = SavingsAllocator.allocate(remaining, entries);
+        Map<String, BigDecimal> allocations = split.amounts();
+        BigDecimal allocated = remaining.subtract(split.unallocated());
         BigDecimal emergencyContribution = BigDecimal.ZERO;
         for (SavingsTarget t : plan.targets()) {
-            BigDecimal amount;
-            if (reached && t.emergencyFund() || activeShare.signum() == 0) {
-                amount = BigDecimal.ZERO;
-            } else {
-                // when the emergency fund is full, its share is spread over the others in proportion
-                amount = remaining.multiply(div(t.share(), activeShare));
-            }
-            allocations.put(t.name(), amount);
-            allocated = allocated.add(amount);
-            if (t.emergencyFund()) {
-                emergencyContribution = emergencyContribution.add(amount);
+            if (t.emergencyFund() && t.rule() != Rule.PRIMARY) {
+                emergencyContribution = emergencyContribution.add(allocations.get(t.name()));
             }
         }
 
@@ -196,12 +217,20 @@ public final class BudgetCalculator {
             months = div(emergencyTarget.subtract(plan.emergencyBalance()), emergencyContribution);
         }
 
-        return new Result(grossYearly, gross, ahv, alv, nbu, pk, net,
+        return new Result(grossYearly, gross, ahv, alv, nbu, salary.pkMonthly(), net,
                 lookup.tax(), taxMonthly, lookup.aboveTable(), disposable,
                 groupTotals, costs, surplus, percent, low,
-                pillar3a, remaining, shortfall,
+                primaryPaid, remaining, shortfall,
                 essential, emergencyTarget, reached, months,
-                allocations, remaining.subtract(allocated));
+                allocations, remaining.subtract(allocated), primaryAmounts);
+    }
+
+    /** Limit of a position in CHF: a fixed amount, or N months of (essential costs + primary savings); null = none. */
+    private static BigDecimal limitOf(SavingsTarget t, BigDecimal essential, BigDecimal primaryPlanned) {
+        if (t.limitAmount() != null) {
+            return t.limitAmount();
+        }
+        return t.limitMonths() != null ? bd(t.limitMonths()).multiply(essential.add(primaryPlanned)) : null;
     }
 
     private static void validateShares(SavingsPlan plan) {
@@ -209,10 +238,14 @@ public final class BudgetCalculator {
             return; // no savings targets defined yet: nothing to split
         }
         BigDecimal sum = BigDecimal.ZERO;
+        boolean any = false;
         for (SavingsTarget t : plan.targets()) {
-            sum = sum.add(t.share());
+            if (t.rule() == Rule.PERCENT) {
+                sum = sum.add(t.share());
+                any = true;
+            }
         }
-        if (sum.subtract(BigDecimal.ONE).abs().compareTo(TOLERANCE) > 0) {
+        if (any && sum.subtract(BigDecimal.ONE).abs().compareTo(TOLERANCE) > 0) {
             throw new IllegalArgumentException("savings shares must add up to 100 %, got " + sum.multiply(HUNDRED) + " %");
         }
     }

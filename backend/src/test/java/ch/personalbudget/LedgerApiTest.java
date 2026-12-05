@@ -83,7 +83,7 @@ class LedgerApiTest {
 
     @Container
     @ServiceConnection
-    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
+    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17");
 
     @Autowired
     MockMvc mvc;
@@ -163,7 +163,7 @@ class LedgerApiTest {
         String ledger = json(s, "/api/ledger");
         assertThat((Boolean) JsonPath.read(ledger, "$.state.started")).isFalse();
         List<String> names = JsonPath.read(ledger, "$.state.funds[*].name");
-        assertThat(names).containsExactly("Notfallkonto", "Anlage Fonds", "Sparkonto", "PILLAR3A");
+        assertThat(names).containsExactly("Säule 3a", "Notfallkonto", "Anlage Fonds", "Sparkonto");
         mvc.perform(post("/api/ledger/entries").session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content(entry("Sparkonto", "DEPOSIT", "2026-01-10", "10")))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.detail").value("LEDGER_NOT_STARTED"));
@@ -206,7 +206,7 @@ class LedgerApiTest {
         clock.setDate("2026-01-31");
         assertThat(count(s, "@.kind=='MONTHLY'")).isEqualTo(4);  // 3 targets + 3a
         assertThat(balance(s, "Sparkonto")).isCloseTo(allocation(s, base, "Sparkonto"), within(0.01));
-        assertThat(balance(s, "PILLAR3A")).isCloseTo(105.0, within(0.01));
+        assertThat(balance(s, "Säule 3a")).isCloseTo(105.0, within(0.01));
         // booked on the day itself: not a catch-up
         assertThat(count(s, "@.kind=='MONTHLY' && @.caughtUp==true")).isZero();
     }
@@ -389,7 +389,7 @@ class LedgerApiTest {
     void theProjectionStopsFillingTheEmergencyFundOnceItIsFull() throws Exception {
         MockHttpSession s = login();
         long base = baseId(s);
-        // opening just below the target: it fills in the first month and stays flat afterwards
+        // opening just below the target: it may pass the limit in the month it crosses it, then it stays flat
         double target = ((Number) JsonPath.read(json(s, "/api/scenarios/" + base + "/calculation"),
                 "$.result.emergencyTarget")).doubleValue();
         open(s, "{\"Notfallkonto\":" + (target - 10) + "}");
@@ -415,13 +415,18 @@ class LedgerApiTest {
         MockHttpSession s = login();
         open(s, "{}");
         long sc = copyScenario(s, "Ledger Kredit");
-        // 1200 drawn, no interest, 12 months: payment 100 from June 2026 on (auto-activated)
-        mvc.perform(post("/api/scenarios/" + sc + "/credits").session(s).with(csrf())
+        // 1200 drawn, no interest, 12 months: payment 100 from June 2026 on
+        String created = mvc.perform(post("/api/credits").session(s).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                         {"name":"Start im Juni","yearlyRate":0,"repaymentStart":"2026-06-01","runtimeMonths":12,
-                         "active":false,"autoActivate":true,"essential":false,"accountId":null,
-                         "draws":[{"date":"2026-01-10","amount":1200}]}""")).andExpect(status().isCreated());
+                         "essential":false,"accountId":null,
+                         "draws":[{"date":"2026-01-10","amount":1200}]}""")).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        mvc.perform(post("/api/scenarios/" + sc + "/credits").session(s).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"creditId\":%s}".formatted((Object) JsonPath.read(created, "$.credit.id"))))
+                .andExpect(status().isNoContent());
         clock.setDate("2026-03-10");
         List<Number> spar = JsonPath.read(json(s, "/api/scenarios/" + sc + "/savings-chart?horizon=THIS_YEAR"),
                 "$.projection[*].balances.Sparkonto");
@@ -435,12 +440,11 @@ class LedgerApiTest {
     @Test
     void creditCurveGrowsThenFallsToZero() throws Exception {
         MockHttpSession s = login();
-        long sc = copyScenario(s, "Kurve");
-        String created = mvc.perform(post("/api/scenarios/" + sc + "/credits").session(s).with(csrf())
+        String created = mvc.perform(post("/api/credits").session(s).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"name":"Kurvenkredit","yearlyRate":0,"repaymentStart":"2060-01-01","runtimeMonths":12,
-                                 "active":false,"autoActivate":false,"essential":false,"accountId":null,
+                                 "essential":false,"accountId":null,
                                  "draws":[{"date":"2059-01-15","amount":12000}]}"""))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         long id = ((Number) JsonPath.read(created, "$.credit.id")).longValue();
@@ -463,4 +467,43 @@ class LedgerApiTest {
 
     @SuppressWarnings("unused")
     private static final Map<String, String> UNUSED = Map.of();
+
+    // ---- new balance of one fund ----
+
+    private void setBalance(MockHttpSession s, String fund, String balance, int expected) throws Exception {
+        mvc.perform(put("/api/ledger/balance").session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"fund\":\"%s\",\"balance\":%s}".formatted(fund, balance))).andExpect(status().is(expected));
+    }
+
+    @Test
+    void aNewBalanceIsBookedAsDepositOrWithdrawalDependingOnTheDifference() throws Exception {
+        MockHttpSession s = login();
+        open(s, "{\"Sparkonto\":100}");
+        setBalance(s, "Sparkonto", "160", 200);
+        assertThat(balance(s, "Sparkonto")).isEqualTo(160.0);
+        assertThat(count(s, "@.kind=='DEPOSIT' && @.fund=='Sparkonto' && @.amount==60")).isEqualTo(1);
+        setBalance(s, "Sparkonto", "40", 200);
+        assertThat(balance(s, "Sparkonto")).isEqualTo(40.0);
+        assertThat(count(s, "@.kind=='WITHDRAWAL' && @.fund=='Sparkonto' && @.amount==-120")).isEqualTo(1);
+        // the same balance again books nothing
+        setBalance(s, "Sparkonto", "40", 200);
+        assertThat(count(s, "@.fund=='Sparkonto' && (@.kind=='DEPOSIT' || @.kind=='WITHDRAWAL')")).isEqualTo(2);
+    }
+
+    @Test
+    void aNewBalanceNeedsAStartedLedgerAKnownFundAndNoNegativeAmount() throws Exception {
+        MockHttpSession s = login();
+        setBalance(s, "Sparkonto", "10", 409);
+        open(s, "{}");
+        setBalance(s, "Gibt es nicht", "10", 400);
+        setBalance(s, "Sparkonto", "-1", 400);
+    }
+
+    @Test
+    void positionsWithAStartBalanceOpenWithIt() throws Exception {
+        MockHttpSession s = login();
+        open(s, "{}");   // nothing listed: the emergency fund starts with its tracked balance of the budget (5000)
+        assertThat(balance(s, "Notfallkonto")).isEqualTo(5000.0);
+        assertThat(balance(s, "Sparkonto")).isEqualTo(0.0);
+    }
 }

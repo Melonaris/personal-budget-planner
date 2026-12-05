@@ -1,32 +1,48 @@
 package ch.personalbudget.service;
 
 import ch.personalbudget.calc.Money;
+import ch.personalbudget.data.PeopleRepo;
 import ch.personalbudget.data.Rows.SalaryChangeRow;
 import ch.personalbudget.data.SalaryChangeRepo;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 
-/** The salary-change log with the change against the previous entry of the same employer. Read-only information. */
+/**
+ * The salary history: per employer the start salary (the first entry, id 0, start = true) followed by every raise
+ * or cut, each with the change against the previous entry of the same employer.
+ */
 @Service
 public class SalaryChangeService {
 
-    /** The change fields are null for the first entry of an employer. */
-    public record ChangeView(SalaryChangeRow change, BigDecimal previousGross, BigDecimal changeChf,
+    /** The change fields are null for the first entry of an employer. start = the entry is the start salary. */
+    public record ChangeView(SalaryChangeRow change, boolean start, BigDecimal previousGross, BigDecimal changeChf,
                              BigDecimal changePercent) {
     }
 
-    private final SalaryChangeRepo repo;
+    /** Id of the synthetic row that stands for an employer's start salary (real ids start at 1). */
+    public static final long START_ID = 0;
 
-    public SalaryChangeService(SalaryChangeRepo repo) {
+    private final SalaryChangeRepo repo;
+    private final PeopleRepo people;
+
+    public SalaryChangeService(SalaryChangeRepo repo, PeopleRepo people) {
         this.repo = repo;
+        this.people = people;
     }
 
     public List<ChangeView> views(long userId) {
-        return withChanges(repo.list(userId));
+        List<SalaryChangeRow> rows = new ArrayList<>(repo.list(userId));
+        for (var e : people.employers(userId)) {
+            rows.add(new SalaryChangeRow(START_ID, userId, e.id(), e.startDate(), e.baseGrossMonthly(), null, null));
+        }
+        rows.sort(Comparator.comparing(SalaryChangeRow::effectiveOn)
+                .thenComparing(r -> r.id() != START_ID).thenComparing(SalaryChangeRow::id));
+        return withChanges(rows);
     }
 
     /** rows must be sorted by date. Entries without employer form one group of their own. */
@@ -42,12 +58,12 @@ public class SalaryChangeService {
                 }
             }
             if (previous == null) {
-                result.add(new ChangeView(row, null, null, null));
+                result.add(new ChangeView(row, row.id() == START_ID, null, null, null));
             } else {
                 BigDecimal chf = row.grossMonthly().subtract(previous.grossMonthly());
                 BigDecimal percent = Money.round(
                         Money.div(chf, previous.grossMonthly()).multiply(Money.HUNDRED), 2);
-                result.add(new ChangeView(row, previous.grossMonthly(), chf, percent));
+                result.add(new ChangeView(row, row.id() == START_ID, previous.grossMonthly(), chf, percent));
             }
         }
         return result;

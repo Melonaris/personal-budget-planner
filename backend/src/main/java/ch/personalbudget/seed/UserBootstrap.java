@@ -62,9 +62,10 @@ public class UserBootstrap implements ApplicationRunner {
         }
         long user = people.insertUser(username, encoder.encode(password));
         // an empty base scenario with neutral defaults; employer, municipality, tax table and costs come from the UI
-        scenarios.insert(user, true, new ScenarioSettings("Monatsbudget", null, Year.now().getValue(), null,
+        long base = scenarios.insert(user, true, new ScenarioSettings("Monatsbudget", null, Year.now().getValue(), true, null,
                 "LEDIG", "KONFESSIONSLOS", 0, null, null, new BigDecimal("0.03"), BigDecimal.ZERO,
                 new BigDecimal("5"), new BigDecimal("0.2"), BigDecimal.ZERO, 6, BigDecimal.ZERO));
+        scenarios.insertGroup(base, "Sparen", true, 1000, "SAVINGS");
         log.info("First user '{}' created.", username);
     }
 }

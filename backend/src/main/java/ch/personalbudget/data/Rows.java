@@ -12,62 +12,105 @@ public final class Rows {
     public record UserRow(long id, String username, String passwordHash) {
     }
 
-    public record EmployerRow(long id, long userId, String name, boolean active) {
+    /**
+     * An employer with the entry and exit date, the start salary and the pay model. thirteenthMonths is empty when
+     * the 13th salary is spread over all payments, else the months (1 to 12) in which a part of it is paid out.
+     */
+    public record EmployerRow(long id, long userId, String name, boolean active, LocalDate startDate,
+                              LocalDate endDate, BigDecimal baseGrossMonthly, boolean hasThirteenthSalary,
+                              int paymentsPerYear, java.util.List<Integer> thirteenthMonths) {
     }
 
-    public record YearSettingsRow(long id, long employerId, int year, BigDecimal baseGrossMonthly,
-                                  boolean hasThirteenthSalary, int paymentsPerYear,
-                                  BigDecimal ahvRate, BigDecimal alvRate, BigDecimal nbuRate,
-                                  BigDecimal pkMonthly, String notes) {
+    /** The editable part of an employer. */
+    public record EmployerData(String name, LocalDate startDate, LocalDate endDate, BigDecimal baseGrossMonthly,
+                               boolean hasThirteenthSalary, int paymentsPerYear,
+                               java.util.List<Integer> thirteenthMonths) {
+    }
+
+    /** Deductions of an employer from validFrom until the next version. */
+    public record DeductionRow(long id, long employerId, LocalDate validFrom, BigDecimal ahvRate,
+                               BigDecimal alvRate, BigDecimal nbuRate, BigDecimal pkMonthly) {
     }
 
     public record MunicipalityRow(long id, long userId, String name, String estvId, String canton) {
     }
 
     public record ScenarioRow(long id, long userId, boolean isBase, String name, Long employerId, int year,
-                              Long municipalityId, String taxCivilStatus, String taxDenomination, int taxChildren,
+                              boolean yearFollowsCurrent, Long municipalityId, String taxCivilStatus, String taxDenomination, int taxChildren,
                               BigDecimal taxPartnerIncome, BigDecimal taxWealth, BigDecimal safetyMargin,
                               BigDecimal homeofficeDays, BigDecimal holidayWeeks, BigDecimal savingsThreshold,
                               BigDecimal pillar3aYearly, int emergencyMonths, BigDecimal emergencyBalance) {
+
+        public ScenarioRow withYear(int newYear) {
+            return new ScenarioRow(id, userId, isBase, name, employerId, newYear, yearFollowsCurrent, municipalityId,
+                    taxCivilStatus, taxDenomination, taxChildren, taxPartnerIncome, taxWealth, safetyMargin,
+                    homeofficeDays, holidayWeeks, savingsThreshold, pillar3aYearly, emergencyMonths, emergencyBalance);
+        }
     }
 
-    /** The editable part of a scenario. Also used as the request body. */
-    public record ScenarioSettings(String name, Long employerId, int year, Long municipalityId,
+    /**
+     * The editable part of a scenario. Also used as the request body. With yearFollowsCurrent the scenario always
+     * uses the current year and the stored year is ignored.
+     */
+    public record ScenarioSettings(String name, Long employerId, int year, boolean yearFollowsCurrent,
+                                   Long municipalityId,
                                    String taxCivilStatus, String taxDenomination, int taxChildren,
                                    BigDecimal taxPartnerIncome, BigDecimal taxWealth, BigDecimal safetyMargin,
                                    BigDecimal homeofficeDays, BigDecimal holidayWeeks, BigDecimal savingsThreshold,
                                    BigDecimal pillar3aYearly, int emergencyMonths, BigDecimal emergencyBalance) {
+
+        public ScenarioSettings withName(String newName) {
+            return new ScenarioSettings(newName, employerId, year, yearFollowsCurrent, municipalityId, taxCivilStatus, taxDenomination,
+                    taxChildren, taxPartnerIncome, taxWealth, safetyMargin, homeofficeDays, holidayWeeks,
+                    savingsThreshold, pillar3aYearly, emergencyMonths, emergencyBalance);
+        }
     }
 
-    public record GroupRow(long id, long scenarioId, String name, boolean active, int sortOrder) {
+    /** hidden: only the Sparen group can be hidden, and only while it has no positions. */
+    public record GroupRow(long id, long scenarioId, String name, boolean active, int sortOrder, String kind,
+                           boolean hidden) {
     }
 
+    /** savingsSlot and free are only set in the Sparen group (PRIMARY / SECONDARY, free = Freiverfügbar). */
     public record ItemRow(long id, long groupId, String name, BigDecimal amount, int timesPerYear, String kind,
                           int sharedBy, boolean active, boolean essential, String note, int sortOrder,
-                          Long accountId) {
+                          Long accountId, String savingsSlot, boolean free) {
     }
 
+    /** kind = FIXED (up to amount (x timesPerYear / 12), served first) or PERCENT (share of the rest). Limits and start balance are optional. */
     public record TargetRow(long id, long scenarioId, String name, BigDecimal share, boolean emergencyFund,
-                            int sortOrder, Long accountId) {
+                            int sortOrder, Long accountId, String kind, BigDecimal amount, int timesPerYear,
+                            BigDecimal limitAmount, Integer limitMonths, BigDecimal startBalance) {
     }
 
     public record SalaryChangeRow(long id, long userId, Long employerId, LocalDate effectiveOn,
-                                  BigDecimal grossMonthly) {
+                                  BigDecimal grossMonthly, String position, String changeType) {
     }
 
     public record LedgerEntryRow(long id, long userId, String fund, String kind, LocalDate entryDate,
                                   BigDecimal amount, String note, boolean caughtUp) {
     }
 
-    public record AccountRow(long id, long userId, String name, String bank, String kind) {
+    public record AccountRow(long id, long userId, String name, String bank) {
     }
 
-    public record CreditRow(long id, long scenarioId, String name, BigDecimal yearlyRate, LocalDate repaymentStart,
-                            int runtimeMonths, boolean active, boolean autoActivate, boolean essential,
-                            Long accountId) {
+    /** A credit belongs to the user. interestFrom null = interest from the first draw; paidOffOn is set by hand. */
+    public record CreditRow(long id, long userId, String name, BigDecimal yearlyRate, LocalDate interestFrom,
+                            LocalDate repaymentStart, int runtimeMonths, boolean essential, Long accountId,
+                            LocalDate paidOffOn) {
+    }
+
+    /** A credit that was added to a scenario. active null = it follows its dates, else switched on or off by hand. */
+    public record ScenarioCreditRow(long scenarioId, long creditId, Boolean active) {
     }
 
     public record DrawRow(long id, long creditId, LocalDate drawDate, BigDecimal amount) {
+    }
+
+    /** status OK = complete, FETCHING = rows are still being fetched (not used for the calculation). */
+    public record TaxTableRow(long id, long userId, long municipalityId, int year, String profileHash,
+                              String householdHash, String status, String origin, java.time.Instant fetchedAt,
+                              java.time.Instant lastAttemptAt, int failures, String lastError) {
     }
 
     public record TaxRowEntry(BigDecimal income, BigDecimal tax) {

@@ -15,7 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class CreditCurveTest {
 
     private static Credit credit(String rate, int runtime, Draw... draws) {
-        return new Credit(new BigDecimal(rate), LocalDate.of(2030, 1, 1), runtime, List.of(draws));
+        return new Credit(new BigDecimal(rate), null, LocalDate.of(2030, 1, 1), runtime, List.of(draws));
     }
 
     private static Draw draw(String date, String amount) {
@@ -48,14 +48,15 @@ class CreditCurveTest {
     }
 
     @Test
-    void debtGrowsWithInterestBeforeTheRepaymentAndFallsAfterIt() {
+    void debtGrowsOnlyAtTheYearEndsBeforeTheRepaymentAndFallsAfterIt() {
         List<CurvePoint> curve = CreditCalculator.balanceCurve(credit("0.05", 24, draw("2028-01-10", "10000")));
         YearMonth start = YearMonth.of(2030, 1);
         for (int k = 1; k < curve.size(); k++) {
             BigDecimal before = curve.get(k - 1).balance();
             BigDecimal now = curve.get(k).balance();
             if (!curve.get(k).month().isAfter(start)) {
-                assertThat(now).isGreaterThan(before);
+                // the interest of 31 December shows in the balance of January
+                assertThat(now.compareTo(before)).isEqualTo(curve.get(k).month().getMonthValue() == 1 ? 1 : 0);
             } else {
                 assertThat(now).isLessThan(before);
             }

@@ -4,6 +4,7 @@ import ch.personalbudget.calc.Model.AmountKind;
 import ch.personalbudget.calc.Model.Group;
 import ch.personalbudget.calc.Model.Interval;
 import ch.personalbudget.calc.Model.Item;
+import ch.personalbudget.calc.Model.Rule;
 import ch.personalbudget.calc.Model.Salary;
 import ch.personalbudget.calc.Model.SavingsPlan;
 import ch.personalbudget.calc.Model.SavingsTarget;
@@ -48,53 +49,25 @@ class BudgetCalculatorTest {
         assertThat(r.net()).isEqualByComparingTo("5351.45");
     }
 
-    // ---- several jobs at once ----
-
-    @Test
-    void twoJobsAreDeductedSeparatelyAndTaxedOnTheCombinedGross() {
-        Salary second = new Salary(bd(1000), false, bd("0.053"), bd("0.011"), bd("0.002425"), bd(40));
-        var both = BudgetCalculator.calculate(List.of(DemoData.salary(), second), DemoData.taxTable(),
-                DemoData.groups(), DemoData.params(), DemoData.plan("0"));
-        var first = run("0");
-        assertThat(both.grossYearly()).isEqualByComparingTo("84000");
-        assertThat(both.grossMonthly()).isEqualByComparingTo("7000");
-        // each job is rounded on its own: 318.00 + 53.00, 66.00 + 11.00, 14.55 + 2.45 (2.425 rounds to 2.45)
-        assertThat(both.ahv()).isEqualByComparingTo("371.00");
-        assertThat(both.alv()).isEqualByComparingTo("77.00");
-        assertThat(both.nbu()).isEqualByComparingTo(first.nbu().add(bd("2.45")));
-        assertThat(both.pk()).isEqualByComparingTo(first.pk().add(bd(40)));
-        assertThat(both.net()).isEqualByComparingTo(
-                bd(7000).subtract(both.ahv()).subtract(both.alv()).subtract(both.nbu()).subtract(both.pk()));
-        // one tax lookup on 84000, not one per job
-        assertThat(both.taxYearly()).isEqualByComparingTo(DemoData.taxTable().lookup(bd(84000)).tax());
-        assertThat(both.taxYearly()).isGreaterThan(first.taxYearly());
-    }
-
-    @Test
-    void aListWithOneJobGivesTheSameResultAsTheSingleJobCall() {
-        var one = BudgetCalculator.calculate(List.of(DemoData.salary()), DemoData.taxTable(), DemoData.groups(),
-                DemoData.params(), DemoData.plan("0"));
-        assertThat(one).isEqualTo(run("0"));
-    }
-
-    @Test
-    void noJobAtAllIsRejected() {
-        assertThatThrownBy(() -> BudgetCalculator.calculate(List.<Salary>of(), DemoData.taxTable(),
-                DemoData.groups(), DemoData.params(), DemoData.plan("0")))
-                .isInstanceOf(IllegalArgumentException.class);
-    }
-
     @Test
     void thirteenthSalaryRaisesYearlyGrossAndIsTaxedAsNormalIncome() {
         Salary s = new Salary(bd(5000), true, bd("0.053"), bd("0.011"), bd("0.002425"), bd(250));
         var r = BudgetCalculator.calculate(s, DemoData.taxTable(), List.of(), DemoData.params(), DemoData.plan("0"));
         assertThat(r.grossYearly()).isEqualByComparingTo("65000");
         assertThat(r.grossMonthly()).isCloseTo(bd("5416.6667"), within(bd("0.0001")));
-        // 65000 is exactly a step: that step's tax is used
-        assertThat(r.taxYearly()).isEqualByComparingTo("7020");
+        // the tax is looked up on the yearly NET income: 57681.80 -> first step above is 60000
+        assertThat(r.taxYearly()).isEqualByComparingTo("6074");
     }
 
     // ---- tax lookup ----
+
+    @Test
+    void taxIsLookedUpOnTheYearlyNetNotOnTheGross() {
+        // gross 72000 (a step of the demo table), but the net is 64217.40: the step above it (65000) counts
+        var r = run("0");
+        assertThat(r.grossYearly()).isEqualByComparingTo("72000");
+        assertThat(r.taxYearly()).isEqualByComparingTo("7020");
+    }
 
     @Test
     void taxUsesFirstStepStrictlyAboveIncome() {
@@ -152,15 +125,15 @@ class BudgetCalculatorTest {
     @Test
     void budgetTotalsAndTaxAreCorrect() {
         var r = run("0");
-        assertThat(r.taxYearly()).isEqualByComparingTo("8444");
-        assertThat(r.taxMonthly()).isCloseTo(bd("703.6667"), within(bd("0.0001")));
-        assertThat(r.disposable()).isCloseTo(bd("4647.7833"), within(bd("0.0001")));
+        assertThat(r.taxYearly()).isEqualByComparingTo("7020");
+        assertThat(r.taxMonthly()).isEqualByComparingTo("585");
+        assertThat(r.disposable()).isCloseTo(bd("4766.45"), within(bd("0.0001")));
         assertThat(r.groupTotals().get("Fixkosten")).isCloseTo(bd("1855"), CENT);
         assertThat(r.groupTotals().get("Leben")).isCloseTo(bd("603.3333"), within(bd("0.0001")));
         assertThat(r.groupTotals().get("Weiteres")).isCloseTo(bd("20"), CENT);
         assertThat(r.costsTotal()).isCloseTo(bd("2478.3333"), within(bd("0.0001")));
-        assertThat(r.surplus()).isCloseTo(bd("2169.45"), CENT);
-        assertThat(r.surplusPercent()).isEqualByComparingTo("47");
+        assertThat(r.surplus()).isCloseTo(bd("2288.1167"), within(bd("0.0001")));
+        assertThat(r.surplusPercent()).isEqualByComparingTo("48");
         assertThat(r.lowSavings()).isFalse();
     }
 
@@ -183,13 +156,13 @@ class BudgetCalculatorTest {
                 List.of(Item.fixed("Miete", "3500", Interval.MONTHLY, true))));
         var r = BudgetCalculator.calculate(DemoData.salary(), DemoData.taxTable(), groups,
                 DemoData.params(), DemoData.plan("0"));
-        // disposable 4647.78, surplus 1147.78 = 24.7 %  -> not low at 20 %
+        // disposable 4766.45, surplus 1266.45 = 26.6 %  -> not low at 20 %
         assertThat(r.lowSavings()).isFalse();
         List<Group> tooExpensive = List.of(new Group("Teuer", true,
                 List.of(Item.fixed("Miete", "3900", Interval.MONTHLY, true))));
         var r2 = BudgetCalculator.calculate(DemoData.salary(), DemoData.taxTable(), tooExpensive,
                 DemoData.params(), DemoData.plan("0"));
-        // surplus 747.78 = 16 % -> low
+        // surplus 866.45 = 18.2 % -> low
         assertThat(r2.lowSavings()).isTrue();
     }
 
@@ -199,10 +172,10 @@ class BudgetCalculatorTest {
     void savingsSplitAfterPillar3a() {
         var r = run("5000");
         assertThat(r.pillar3aMonthly()).isEqualByComparingTo("105");
-        assertThat(r.remainingToSplit()).isCloseTo(bd("2064.45"), CENT);
-        assertThat(r.allocations().get("Notfallkonto")).isCloseTo(bd("1032.225"), CENT);
-        assertThat(r.allocations().get("Anlage Fonds")).isCloseTo(bd("516.1125"), CENT);
-        assertThat(r.allocations().get("Sparkonto")).isCloseTo(bd("516.1125"), CENT);
+        assertThat(r.remainingToSplit()).isCloseTo(bd("2183.1167"), within(bd("0.0001")));
+        assertThat(r.allocations().get("Notfallkonto")).isCloseTo(bd("1091.5583"), within(bd("0.0001")));
+        assertThat(r.allocations().get("Anlage Fonds")).isCloseTo(bd("545.7792"), within(bd("0.0001")));
+        assertThat(r.allocations().get("Sparkonto")).isCloseTo(bd("545.7792"), within(bd("0.0001")));
         assertThat(r.unallocated()).isEqualByComparingTo("0");
     }
 
@@ -213,7 +186,7 @@ class BudgetCalculatorTest {
         assertThat(r.essentialMonthly()).isCloseTo(bd("2183.3333"), within(bd("0.0001")));
         assertThat(r.emergencyTarget()).isCloseTo(bd("13730"), CENT);
         assertThat(r.emergencyReached()).isFalse();
-        assertThat(r.monthsToEmergencyTarget()).isCloseTo(bd("8.4575"), within(bd("0.001")));
+        assertThat(r.monthsToEmergencyTarget()).isCloseTo(bd("7.9977"), within(bd("0.001")));
     }
 
     @Test
@@ -221,8 +194,8 @@ class BudgetCalculatorTest {
         var r = run("13730");
         assertThat(r.emergencyReached()).isTrue();
         assertThat(r.allocations().get("Notfallkonto")).isEqualByComparingTo("0");
-        assertThat(r.allocations().get("Anlage Fonds")).isCloseTo(bd("1032.225"), CENT);
-        assertThat(r.allocations().get("Sparkonto")).isCloseTo(bd("1032.225"), CENT);
+        assertThat(r.allocations().get("Anlage Fonds")).isCloseTo(bd("1091.5583"), within(bd("0.0001")));
+        assertThat(r.allocations().get("Sparkonto")).isCloseTo(bd("1091.5583"), within(bd("0.0001")));
         assertThat(r.monthsToEmergencyTarget()).isEqualByComparingTo("0");
     }
 
@@ -236,10 +209,10 @@ class BudgetCalculatorTest {
     @Test
     void shortfallClampsTheSplitToZeroAndIsFlagged() {
         List<Group> groups = List.of(new Group("Alles", true,
-                List.of(Item.fixed("Teuer", "4600", Interval.MONTHLY, true))));
+                List.of(Item.fixed("Teuer", "4700", Interval.MONTHLY, true))));
         var r = BudgetCalculator.calculate(DemoData.salary(), DemoData.taxTable(), groups,
                 DemoData.params(), DemoData.plan("0"));
-        assertThat(r.surplus()).isLessThan(bd(105)); // less than the monthly 3a
+        assertThat(r.surplus()).isLessThan(bd(105)); // 66.45: less than the monthly 3a
         assertThat(r.shortfall()).isTrue();
         assertThat(r.remainingToSplit()).isEqualByComparingTo("0");
         assertThat(r.allocations().values()).allMatch(v -> v.signum() == 0);
@@ -252,5 +225,106 @@ class BudgetCalculatorTest {
         assertThatThrownBy(() -> BudgetCalculator.calculate(DemoData.salary(), DemoData.taxTable(),
                 List.of(), DemoData.params(), bad))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("100 %");
+    }
+
+    private BudgetCalculator.Result withTargets(SavingsTarget... targets) {
+        return BudgetCalculator.calculate(DemoData.salary(), DemoData.taxTable(), DemoData.groups(), DemoData.params(),
+                new SavingsPlan(bd(1260), 6, bd(0), List.of(targets)));
+    }
+
+    @Test
+    void aFixedEntryIsServedFirstAndThePercentEntriesShareTheRest() {
+        var r = withTargets(
+                new SavingsTarget("Reise", bd(0), false, Rule.FIXED, bd("300"), null, null, bd(0)),
+                new SavingsTarget("A", bd("0.5"), false), new SavingsTarget("B", bd("0.5"), false));
+        assertThat(r.allocations().get("Reise")).isEqualByComparingTo("300");
+        assertThat(r.allocations().get("A")).isCloseTo(r.remainingToSplit().subtract(bd(300)).divide(bd(2)), within(bd("0.000001")));
+        assertThat(r.unallocated()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void anEntryAtItsAmountLimitGetsNothingAndTheOthersTakeOver() {
+        var full = new SavingsTarget("A", bd("0.5"), false, Rule.PERCENT, bd(0), bd("1000"), null, bd("1000"));
+        var open = new SavingsTarget("A", bd("0.5"), false, Rule.PERCENT, bd(0), bd("1000"), null, bd("999.99"));
+        var other = new SavingsTarget("B", bd("0.5"), false);
+        assertThat(withTargets(full, other).allocations().get("A")).isEqualByComparingTo("0");
+        assertThat(withTargets(full, other).allocations().get("B")).isCloseTo(withTargets(full, other).remainingToSplit(), within(bd("0.000001")));
+        // one cent below the limit: still gets its share (it may pass the limit in this month)
+        assertThat(withTargets(open, other).allocations().get("A")).isGreaterThan(bd(0));
+    }
+
+    @Test
+    void aLimitInMonthsOfEssentialCostsIsMeasuredWithPillar3aIncluded() {
+        // essential 2183.33 + 3a 105 = 2288.33 per month; 2 months = 4576.67
+        var below = new SavingsTarget("A", bd("0.5"), false, Rule.PERCENT, bd(0), null, 2, bd("4576"));
+        var reached = new SavingsTarget("A", bd("0.5"), false, Rule.PERCENT, bd(0), null, 2, bd("4577"));
+        var other = new SavingsTarget("B", bd("0.5"), false);
+        assertThat(withTargets(below, other).allocations().get("A")).isGreaterThan(bd(0));
+        assertThat(withTargets(reached, other).allocations().get("A")).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void aFullFixedEntryFreesItsMoneyForThePercentEntriesOnly() {
+        var fixedFull = new SavingsTarget("F", bd(0), false, Rule.FIXED, bd("300"), bd("500"), null, bd("500"));
+        var a = new SavingsTarget("A", bd("1"), false);
+        var r = withTargets(fixedFull, a);
+        assertThat(r.allocations().get("F")).isEqualByComparingTo("0");
+        assertThat(r.allocations().get("A")).isCloseTo(r.remainingToSplit(), within(bd("0.000001")));
+    }
+
+    @Test
+    void sharesOfFixedEntriesDoNotCountForThe100Percent() {
+        var fixed = new SavingsTarget("F", bd(0), false, Rule.FIXED, bd("100"), null, null, bd(0));
+        var a = new SavingsTarget("A", bd("1"), false);
+        assertThat(withTargets(fixed, a).allocations()).containsKeys("F", "A");
+    }
+
+    private BudgetCalculator.Result withoutLegacy3a(SavingsTarget... targets) {
+        return BudgetCalculator.calculate(DemoData.salary(), DemoData.taxTable(), DemoData.groups(), DemoData.params(),
+                new SavingsPlan(bd(0), 6, bd(0), List.of(targets)));
+    }
+
+    @Test
+    void primaryPositionsAreTakenFirstAndReduceWhatIsLeftToSplit() {
+        var pillar = new SavingsTarget("Säule 3a", bd(0), false, Rule.PRIMARY, bd("105"), null, null, bd(0));
+        var buffer = new SavingsTarget("Puffer", bd(0), false, Rule.PRIMARY, bd("50"), null, null, bd(0));
+        var a = new SavingsTarget("A", bd("1"), false);
+        var r = withoutLegacy3a(pillar, buffer, a);
+        assertThat(r.primaryAmounts().get("Säule 3a")).isEqualByComparingTo("105");
+        assertThat(r.primaryAmounts().get("Puffer")).isEqualByComparingTo("50");
+        assertThat(r.pillar3aMonthly()).isEqualByComparingTo("155");
+        assertThat(r.remainingToSplit()).isEqualByComparingTo(r.surplus().subtract(bd(155)));
+    }
+
+    @Test
+    void aPrimaryPositionAtItsLimitIsSkipped() {
+        var pillar = new SavingsTarget("Säule 3a", bd(0), false, Rule.PRIMARY, bd("105"), bd("7000"), null, bd("7000"));
+        var r = withoutLegacy3a(pillar, new SavingsTarget("A", bd("1"), false));
+        assertThat(r.primaryAmounts().get("Säule 3a")).isEqualByComparingTo("0");
+        assertThat(r.remainingToSplit()).isEqualByComparingTo(r.surplus());
+    }
+
+    @Test
+    void primaryPositionsAreMatchedEvenIfTheIncomeDoesNotCoverThem() {
+        var big = new SavingsTarget("Muss", bd(0), false, Rule.PRIMARY, bd("99999"), null, null, bd(0));
+        var r = withoutLegacy3a(big, new SavingsTarget("A", bd("1"), false));
+        assertThat(r.primaryAmounts().get("Muss")).isEqualByComparingTo("99999");
+        assertThat(r.shortfall()).isTrue();
+        assertThat(r.allocations().get("A")).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void aYearlyFixbetragIsSpreadOverTwelveMonths() {
+        var yearly = new SavingsTarget("Säule 3a", bd(0), false, Rule.PRIMARY, bd("1250"), 1, null, null, bd(0));
+        var r = withoutLegacy3a(yearly, new SavingsTarget("A", bd("1"), false));
+        assertThat(r.primaryAmounts().get("Säule 3a")).isCloseTo(bd("104.1667"), within(bd("0.0001")));
+        assertThat(r.pillar3aMonthly()).isCloseTo(bd("104.1667"), within(bd("0.0001")));
+    }
+
+    @Test
+    void aQuarterlyBetragszielAimsForAQuarterOfTheAmountPerMonthTimesFour() {
+        var quarterly = new SavingsTarget("Steuern", bd(0), false, Rule.FIXED, bd("600"), 4, null, null, bd(0));
+        var r = withoutLegacy3a(quarterly, new SavingsTarget("A", bd("1"), false));
+        assertThat(r.allocations().get("Steuern")).isEqualByComparingTo("200");
     }
 }

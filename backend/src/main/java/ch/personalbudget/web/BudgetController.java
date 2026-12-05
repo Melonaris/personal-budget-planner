@@ -10,6 +10,10 @@ import ch.personalbudget.data.Rows.TargetRow;
 import ch.personalbudget.data.ScenarioRepo;
 import ch.personalbudget.security.AppUser;
 import ch.personalbudget.service.CalculationService;
+import ch.personalbudget.service.CreditService;
+import ch.personalbudget.service.CreditService.BudgetCredit;
+import ch.personalbudget.service.LedgerService;
+import ch.personalbudget.tax.TaxFetchService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
@@ -48,6 +52,8 @@ public class BudgetController {
             @NotBlank @Size(max = 200) String name,
             Long employerId,
             @Min(2000) @Max(2200) int year,
+            /** true: always the current year; null keeps the stored value. */
+            Boolean yearFollowsCurrent,
             Long municipalityId,
             @NotBlank @Pattern(regexp = "[A-Z_]{3,30}") String taxCivilStatus,
             @NotBlank @Pattern(regexp = "[A-Z_]{3,30}") String taxDenomination,
@@ -60,20 +66,28 @@ public class BudgetController {
             @NotNull @DecimalMin("0") @DecimalMax("1") BigDecimal savingsThreshold,
             @NotNull @DecimalMin("0") BigDecimal pillar3aYearly,
             @Min(0) @Max(120) int emergencyMonths,
-            @NotNull @DecimalMin("0") BigDecimal emergencyBalance,
-            @Size(max = 5) List<Long> extraEmployerIds) {
+            @NotNull @DecimalMin("0") BigDecimal emergencyBalance) {
 
-        ScenarioSettings toSettings() {
-            return new ScenarioSettings(name.trim(), employerId, year, municipalityId, taxCivilStatus,
+        ScenarioSettings toSettings(boolean storedFollowsCurrent) {
+            return new ScenarioSettings(name.trim(), employerId, year,
+                    yearFollowsCurrent == null ? storedFollowsCurrent : yearFollowsCurrent, municipalityId,
+                    taxCivilStatus,
                     taxDenomination, taxChildren, taxPartnerIncome, taxWealth, safetyMargin, homeofficeDays,
                     holidayWeeks, savingsThreshold, pillar3aYearly, emergencyMonths, emergencyBalance);
         }
     }
 
-    public record NewScenario(@NotBlank @Size(max = 200) String name, Long copyFromId) {
+    /**
+     * settings (optional) replace the copied ones right away, savingsHidden (optional) shows or hides the Sparen
+     * group. Without them the new scenario is a plain copy.
+     */
+    public record NewScenario(@NotBlank @Size(max = 200) String name, Long copyFromId, @Valid ScenarioBody settings,
+                              Boolean savingsHidden) {
     }
 
-    public record GroupBody(@NotBlank @Size(max = 200) String name, Boolean active, Integer sortOrder) {
+    /** hidden: only for the Sparen group; null keeps the stored value. */
+    public record GroupBody(@NotBlank @Size(max = 200) String name, Boolean active, Integer sortOrder,
+                            Boolean hidden) {
     }
 
     public record ItemBody(
@@ -86,27 +100,47 @@ public class BudgetController {
             Boolean essential,
             String note,
             Integer sortOrder,
-            Long accountId) {
+            Long accountId,
+            /** Sparen group only: PRIMARY or SECONDARY; null keeps the stored value. */
+            @Pattern(regexp = "PRIMARY|SECONDARY") String savingsSlot,
+            /** Sparen group only: true = Freiverfügbar, false = Gebunden; null keeps the stored value. */
+            Boolean free) {
     }
 
+    /**
+     * kind FIXED: up to amount (x timesPerYear / 12) per month, served first. PERCENT: share of the rest (shares of all PERCENT
+     * entries add up to 100 %). Limit (limitAmount or limitMonths) and startBalance are optional.
+     */
     public record TargetBody(@NotBlank String name, @NotNull @DecimalMin("0") @DecimalMax("1") BigDecimal share,
-                             boolean emergencyFund, Long accountId) {
+                             boolean emergencyFund, Long accountId,
+                             @Pattern(regexp = "PRIMARY|FIXED|PERCENT") String kind, @DecimalMin("0") BigDecimal amount,
+                             @Min(1) @Max(12) Integer timesPerYear,
+                             @DecimalMin("0") BigDecimal limitAmount, @Min(0) @Max(240) Integer limitMonths,
+                             @DecimalMin("0") BigDecimal startBalance) {
     }
 
     public record GroupView(GroupRow group, List<ItemRow> items) {
     }
 
+    /** credits: the ones added to this scenario that are not paid off yet. */
     public record ScenarioDetail(ScenarioRow scenario, List<GroupView> groups, List<TargetRow> savingsTargets,
-                                 List<Long> extraEmployerIds) {
+                                 List<BudgetCredit> credits) {
     }
 
     private final ScenarioRepo scenarios;
     private final PeopleRepo people;
     private final CalculationService calculation;
     private final AccountRepo accounts;
+    private final TaxFetchService fetch;
+    private final LedgerService ledger;
+    private final CreditService credits;
 
     public BudgetController(ScenarioRepo scenarios, PeopleRepo people, CalculationService calculation,
-                            AccountRepo accounts) {
+                            AccountRepo accounts, TaxFetchService fetch, LedgerService ledger,
+                            CreditService credits) {
+        this.credits = credits;
+        this.fetch = fetch;
+        this.ledger = ledger;
         this.scenarios = scenarios;
         this.people = people;
         this.calculation = calculation;
@@ -125,7 +159,7 @@ public class BudgetController {
         ScenarioRow s = scenario(me, id);
         List<GroupView> groups = scenarios.groups(id).stream()
                 .map(g -> new GroupView(g, scenarios.items(g.id()))).toList();
-        return new ScenarioDetail(s, groups, scenarios.targets(id), scenarios.extraEmployers(id));
+        return new ScenarioDetail(s, groups, scenarios.targets(id), credits.ofScenario(me.id(), id));
     }
 
     /** Creates a scenario as a full copy of another one (default: the base scenario "Monatsbudget"). */
@@ -140,42 +174,44 @@ public class BudgetController {
         if (scenarios.nameExists(me.id(), name, -1)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "NAME_EXISTS");
         }
-        return Map.of("id", scenarios.copy(me.id(), source, name));
+        // check everything before copying, so a refused request leaves no half-made scenario behind
+        ScenarioSettings settings = null;
+        if (body.settings() != null) {
+            settings = body.settings().toSettings(source.yearFollowsCurrent()).withName(name);
+            checkReferences(me, settings);
+        }
+        if (Boolean.TRUE.equals(body.savingsHidden()) && scenarios.groups(source.id()).stream()
+                .anyMatch(g -> "SAVINGS".equals(g.kind()) && !scenarios.items(g.id()).isEmpty())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "SAVINGS_NOT_EMPTY");
+        }
+        long id = scenarios.copy(me.id(), source, name);
+        if (settings != null) {
+            scenarios.update(me.id(), id, settings);
+        }
+        if (body.savingsHidden() != null) {
+            scenarios.groups(id).stream().filter(g -> "SAVINGS".equals(g.kind()))
+                    .forEach(g -> scenarios.setGroupHidden(g.id(), body.savingsHidden()));
+        }
+        if (settings != null) {
+            fetch.requestCheck(me.id(), false);
+        }
+        return Map.of("id", id);
     }
 
     @PutMapping("/scenarios/{id}")
     public ScenarioRow update(@AuthenticationPrincipal AppUser me, @PathVariable long id,
                               @Valid @RequestBody ScenarioBody body) {
         ScenarioRow current = scenario(me, id);
-        ScenarioSettings settings = body.toSettings();
+        ScenarioSettings settings = body.toSettings(current.yearFollowsCurrent());
         if (current.isBase() && !settings.name().equals(current.name())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "BASE_SCENARIO_NAME_FIXED");
         }
         if (scenarios.nameExists(me.id(), settings.name(), id)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "NAME_EXISTS");
         }
-        if (settings.employerId() != null && people.findEmployer(me.id(), settings.employerId()).isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "UNKNOWN_EMPLOYER");
-        }
-        if (settings.municipalityId() != null && people.findMunicipality(me.id(), settings.municipalityId()).isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "UNKNOWN_MUNICIPALITY");
-        }
-        // a missing list leaves the further jobs as they are; an empty list removes them
-        boolean changeJobs = body.extraEmployerIds() != null;
-        List<Long> extra = changeJobs ? body.extraEmployerIds() : scenarios.extraEmployers(id);
-        if (!extra.isEmpty() && settings.employerId() == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "NO_EMPLOYER");
-        }
-        if (extra.stream().distinct().count() != extra.size() || extra.contains(settings.employerId())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "DUPLICATE_EMPLOYER");
-        }
-        if (extra.stream().anyMatch(e -> people.findEmployer(me.id(), e).isEmpty())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "UNKNOWN_EMPLOYER");
-        }
+        checkReferences(me, settings);
         scenarios.update(me.id(), id, settings);
-        if (changeJobs) {
-            scenarios.replaceExtraEmployers(id, extra);
-        }
+        fetch.requestCheck(me.id(), false);
         return scenario(me, id);
     }
 
@@ -194,15 +230,26 @@ public class BudgetController {
                                           @RequestBody List<@Valid TargetBody> body) {
         scenario(me, id);
         body.forEach(t -> checkAccount(me, t.accountId()));
-        BigDecimal sum = body.stream().map(TargetBody::share).reduce(BigDecimal.ZERO, BigDecimal::add);
-        if (!body.isEmpty() && sum.compareTo(BigDecimal.ONE) != 0) {
+        if (body.stream().anyMatch(t -> t.timesPerYear() != null && !List.of(1, 2, 4, 12).contains(t.timesPerYear()))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_INTERVAL");
+        }
+        List<TargetBody> percent = body.stream().filter(t -> t.kind() == null || "PERCENT".equals(t.kind())).toList();
+        BigDecimal sum = percent.stream().map(TargetBody::share).reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (!percent.isEmpty() && sum.compareTo(BigDecimal.ONE) != 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "SHARES_MUST_BE_100_PERCENT");
         }
         if (body.stream().filter(TargetBody::emergencyFund).count() > 1) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ONLY_ONE_EMERGENCY_FUND");
         }
         scenarios.replaceTargets(id, body.stream()
-                .map(t -> new TargetRow(0, id, t.name(), t.share(), t.emergencyFund(), 0, t.accountId())).toList());
+                .map(t -> new TargetRow(0, id, t.name(), t.kind() == null || "PERCENT".equals(t.kind()) ? t.share() : BigDecimal.ZERO,
+                        t.emergencyFund(), 0, t.accountId(), t.kind() == null ? "PERCENT" : t.kind(),
+                        t.amount() == null ? BigDecimal.ZERO : t.amount(),
+                        t.timesPerYear() == null ? 12 : t.timesPerYear(), t.limitAmount(),
+                        t.limitMonths(), t.startBalance())).toList());
+        if (scenarios.find(me.id(), id).map(ScenarioRow::isBase).orElse(false)) {
+            ledger.syncStartBalances(me.id()); // a new position with a start balance gets its opening entry
+        }
         return scenarios.targets(id);
     }
 
@@ -213,6 +260,7 @@ public class BudgetController {
     public GroupRow addGroup(@AuthenticationPrincipal AppUser me, @PathVariable long id,
                              @Valid @RequestBody GroupBody body) {
         scenario(me, id);
+        checkSwitch(me, id, true, body.active());
         int order = body.sortOrder() != null ? body.sortOrder() : scenarios.groups(id).size();
         long gid = scenarios.insertGroup(id, body.name().trim(), body.active() == null || body.active(), order);
         return group(me, gid);
@@ -222,15 +270,28 @@ public class BudgetController {
     public GroupRow updateGroup(@AuthenticationPrincipal AppUser me, @PathVariable long id,
                                 @Valid @RequestBody GroupBody body) {
         GroupRow g = group(me, id);
+        checkSwitch(me, g.scenarioId(), g.active(), body.active());
         scenarios.updateGroup(id, body.name().trim(), body.active() == null ? g.active() : body.active(),
                 body.sortOrder() == null ? g.sortOrder() : body.sortOrder());
+        if (body.hidden() != null && body.hidden() != g.hidden()) {
+            if (!"SAVINGS".equals(g.kind())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ONLY_SAVINGS_CAN_BE_HIDDEN");
+            }
+            if (body.hidden() && !scenarios.items(id).isEmpty()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "SAVINGS_NOT_EMPTY");
+            }
+            scenarios.setGroupHidden(id, body.hidden());
+        }
         return group(me, id);
     }
 
     @DeleteMapping("/groups/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteGroup(@AuthenticationPrincipal AppUser me, @PathVariable long id) {
-        group(me, id);
+        if ("SAVINGS".equals(group(me, id).kind())) {
+            // the Sparen group always exists; it can only be hidden in the scenario settings
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "SAVINGS_GROUP_REQUIRED");
+        }
         scenarios.deleteGroup(id);
     }
 
@@ -240,12 +301,12 @@ public class BudgetController {
     @ResponseStatus(HttpStatus.CREATED)
     public ItemRow addItem(@AuthenticationPrincipal AppUser me, @PathVariable long id,
                            @Valid @RequestBody ItemBody b) {
-        group(me, id);
+        checkSwitch(me, group(me, id).scenarioId(), true, b.active());
         checkAccount(me, b.accountId());
         int order = b.sortOrder() != null ? b.sortOrder() : scenarios.items(id).size();
         long iid = scenarios.insertItem(id, b.name().trim(), b.amount(), orElse(b.timesPerYear(), 12),
                 b.kind() == null ? "FIXED" : b.kind(), orElse(b.sharedBy(), 1), flag(b.active(), true),
-                flag(b.essential(), false), b.note(), order, b.accountId());
+                flag(b.essential(), false), b.note(), order, b.accountId(), b.savingsSlot(), flag(b.free(), false));
         return item(me, iid);
     }
 
@@ -253,11 +314,13 @@ public class BudgetController {
     public ItemRow updateItem(@AuthenticationPrincipal AppUser me, @PathVariable long id,
                               @Valid @RequestBody ItemBody b) {
         ItemRow i = item(me, id);
+        checkSwitch(me, group(me, i.groupId()).scenarioId(), i.active(), b.active());
         checkAccount(me, b.accountId());
         scenarios.updateItem(id, b.name().trim(), b.amount(), orElse(b.timesPerYear(), i.timesPerYear()),
                 b.kind() == null ? i.kind() : b.kind(), orElse(b.sharedBy(), i.sharedBy()),
                 flag(b.active(), i.active()), flag(b.essential(), i.essential()),
-                b.note() == null ? i.note() : b.note(), orElse(b.sortOrder(), i.sortOrder()), b.accountId());
+                b.note() == null ? i.note() : b.note(), orElse(b.sortOrder(), i.sortOrder()), b.accountId(),
+                b.savingsSlot() == null ? i.savingsSlot() : b.savingsSlot(), flag(b.free(), i.free()));
         return item(me, id);
     }
 
@@ -275,14 +338,22 @@ public class BudgetController {
         return calculation.calculate(me.id(), id);
     }
 
-    @GetMapping("/scenarios/{id}/required-gross")
-    public CalculationService.RequiredGross requiredGross(@AuthenticationPrincipal AppUser me,
-                                                          @PathVariable long id,
-                                                          @RequestParam(required = false) BigDecimal target) {
-        return calculation.requiredGross(me.id(), id, target);
+    @GetMapping("/scenarios/{id}/calculation/without-tax")
+    public CalculationService.Calculation calculateWithoutTax(@AuthenticationPrincipal AppUser me,
+                                                              @PathVariable long id) {
+        return calculation.calculateWithoutTax(me.id(), id);
     }
 
     // ---- helpers: 404 for anything that is not the user's own ----
+
+    private void checkReferences(AppUser me, ScenarioSettings settings) {
+        if (settings.employerId() != null && people.findEmployer(me.id(), settings.employerId()).isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "UNKNOWN_EMPLOYER");
+        }
+        if (settings.municipalityId() != null && people.findMunicipality(me.id(), settings.municipalityId()).isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "UNKNOWN_MUNICIPALITY");
+        }
+    }
 
     private ScenarioRow scenario(AppUser me, long id) {
         return scenarios.find(me.id(), id)
@@ -297,6 +368,16 @@ public class BudgetController {
     private ItemRow item(AppUser me, long id) {
         return scenarios.findItem(me.id(), id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "NOT_FOUND"));
+    }
+
+    /**
+     * The base scenario shows what is real: nothing in it can be switched off, only deleted. What was already off
+     * can be switched on again.
+     */
+    private void checkSwitch(AppUser me, long scenarioId, boolean current, Boolean wanted) {
+        if (current && Boolean.FALSE.equals(wanted) && scenario(me, scenarioId).isBase()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "BASE_SCENARIO_HAS_NO_SWITCHES");
+        }
     }
 
     /** An account id, if given, must belong to the user. */

@@ -32,14 +32,14 @@ public class AccountRepo {
                 .param("u", userId).param("n", name).param("id", exceptId).query(Long.class).single() > 0;
     }
 
-    public long insert(long userId, String name, String bank, String kind) {
-        return jdbc.sql("insert into account (user_id, name, bank, kind) values (:u,:n,:b,:k) returning id")
-                .param("u", userId).param("n", name).param("b", bank).param("k", kind).query(Long.class).single();
+    public long insert(long userId, String name, String bank) {
+        return jdbc.sql("insert into account (user_id, name, bank) values (:u,:n,:b) returning id")
+                .param("u", userId).param("n", name).param("b", bank).query(Long.class).single();
     }
 
-    public boolean update(long userId, long id, String name, String bank, String kind) {
-        return jdbc.sql("update account set name=:n, bank=:b, kind=:k where id=:id and user_id=:u")
-                .param("n", name).param("b", bank).param("k", kind).param("id", id).param("u", userId).update() > 0;
+    public boolean update(long userId, long id, String name, String bank) {
+        return jdbc.sql("update account set name=:n, bank=:b where id=:id and user_id=:u")
+                .param("n", name).param("b", bank).param("id", id).param("u", userId).update() > 0;
     }
 
     public boolean delete(long userId, long id) {

@@ -37,7 +37,7 @@ class ApiIntegrationTest {
 
     @Container
     @ServiceConnection
-    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
+    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17");
 
     @Autowired
     MockMvc mvc;
@@ -101,7 +101,105 @@ class ApiIntegrationTest {
                  "emergencyBalance":5000}""".formatted(name, children);
     }
 
+
+    /** A complete employer request body (start salary, pay model and the first deductions). */
+    private static String employerBody(String name) {
+        return """
+                {"name":"%s","startDate":"2026-01-01","baseGrossMonthly":5000,"hasThirteenthSalary":false,
+                 "paymentsPerYear":12,"thirteenthMonths":[],
+                 "deduction":{"ahvRate":0.053,"alvRate":0.011,"nbuRate":0.002425,"pkMonthly":250}}""".formatted(name);
+    }
+
+    @Test
+    void withoutATaxTableEverythingThatDoesNotNeedTheTaxIsStillCalculated() throws Exception {
+        MockHttpSession s = demo();
+        long id = copyScenario(s, "Ohne Steuertabelle");
+        try {
+            // no municipality: the full calculation refuses, the partial one leaves the tax-dependent figures empty
+            String base = mvc.perform(get("/api/scenarios/" + baseScenarioId(s)).session(s)).andReturn()
+                    .getResponse().getContentAsString();
+            Matcher employer = Pattern.compile("\"employerId\":(\\d+)").matcher(base);
+            employer.find();
+            mvc.perform(put("/api/scenarios/" + id).session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                    .content(scenarioJson("Ohne Steuertabelle", 0)
+                            .replace("\"employerId\":null", "\"employerId\":" + employer.group(1))))
+                    .andExpect(status().isOk());
+            mvc.perform(get("/api/scenarios/" + id + "/calculation").session(s))
+                    .andExpect(status().isUnprocessableEntity());
+            mvc.perform(get("/api/scenarios/" + id + "/calculation/without-tax").session(s))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.result.net").isNumber())
+                    .andExpect(jsonPath("$.result.groupTotals.Fixkosten").isNumber())
+                    .andExpect(jsonPath("$.result.primaryAmounts").isNotEmpty())
+                    .andExpect(jsonPath("$.result.taxMonthly").value(org.hamcrest.Matchers.nullValue()))
+                    .andExpect(jsonPath("$.result.disposable").value(org.hamcrest.Matchers.nullValue()))
+                    .andExpect(jsonPath("$.result.surplus").value(org.hamcrest.Matchers.nullValue()))
+                    .andExpect(jsonPath("$.result.surplusPercent").value(org.hamcrest.Matchers.nullValue()))
+                    .andExpect(jsonPath("$.result.allocations").isEmpty())
+                    .andExpect(jsonPath("$.warnings").isEmpty());
+        } finally {
+            mvc.perform(delete("/api/scenarios/" + id).session(s).with(csrf()));
+        }
+    }
+
+    @Test
+    void scenariosAreListedWithTheBaseFirstThenAToZ() throws Exception {
+        MockHttpSession s = demo();
+        java.util.List<Long> ids = new java.util.ArrayList<>();
+        try {
+            for (String name : new String[]{"zz Umzug", "Zz Ferien", "ÄÄ Auto", "AB Velo"}) {
+                ids.add(copyScenario(s, name));
+            }
+            String body = mvc.perform(get("/api/scenarios").session(s)).andReturn().getResponse()
+                    .getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+            Matcher m = Pattern.compile("\"name\":\"([^\"]*)\"").matcher(body);
+            java.util.List<String> names = new java.util.ArrayList<>();
+            while (m.find()) {
+                names.add(m.group(1));
+            }
+            org.assertj.core.api.Assertions.assertThat(names).first().isEqualTo("Monatsbudget");
+            org.assertj.core.api.Assertions.assertThat(names)
+                    .containsSubsequence("ÄÄ Auto", "AB Velo", "Zz Ferien", "zz Umzug");
+        } finally {
+            for (long id : ids) {
+                mvc.perform(delete("/api/scenarios/" + id).session(s).with(csrf()));
+            }
+        }
+    }
+
     // ---- login and protection ----
+
+    @Test
+    void demoModeOffersALoginWithoutCredentials() throws Exception {
+        mvc.perform(get("/api/auth/mode")).andExpect(status().isOk()).andExpect(jsonPath("$.demo").value(true));
+        MvcResult result = mvc.perform(post("/api/auth/demo-login").with(csrf()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.username").value(demoUser)).andReturn();
+        MockHttpSession s = (MockHttpSession) result.getRequest().getSession(false);
+        mvc.perform(get("/api/scenarios").session(s)).andExpect(status().isOk());
+
+        // the empty demo user has a budget without any group except Sparen
+        MvcResult emptyResult = mvc.perform(post("/api/auth/demo-login").with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"empty\":true}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.username").value("demo-leer")).andReturn();
+        MockHttpSession empty = (MockHttpSession) emptyResult.getRequest().getSession(false);
+        mvc.perform(get("/api/employers").session(empty)).andExpect(jsonPath("$.length()").value(0));
+        // whatever was entered there is gone at the next empty demo login
+        mvc.perform(post("/api/employers").session(empty).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(employerBody("Test AG"))).andExpect(status().isCreated());
+        MvcResult again = mvc.perform(post("/api/auth/demo-login").with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"empty\":true}")).andExpect(status().isOk()).andReturn();
+        mvc.perform(get("/api/employers").session((MockHttpSession) again.getRequest().getSession(false)))
+                .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void anEmployerNameCanBeUsedOnlyOnce() throws Exception {
+        MockHttpSession s = demo();
+        mvc.perform(post("/api/employers").session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(employerBody("Zweite AG"))).andExpect(status().isCreated());
+        mvc.perform(post("/api/employers").session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(employerBody(" zweite ag "))).andExpect(status().isConflict());
+    }
 
     @Test
     void apiRequiresLogin() throws Exception {
@@ -146,22 +244,40 @@ class ApiIntegrationTest {
         long id = baseScenarioId(s);
         mvc.perform(get("/api/scenarios/" + id + "/calculation").session(s)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.result.net").value(5351.45))
-                .andExpect(jsonPath("$.result.taxYearly").value(8444))
-                .andExpect(jsonPath("$.result.surplusPercent").value(47))
+                .andExpect(jsonPath("$.result.taxYearly").value(7020))
+                .andExpect(jsonPath("$.result.surplusPercent").value(48))
                 .andExpect(jsonPath("$.result.emergencyTarget").value(near(13730.0, 0.01)))
                 .andExpect(jsonPath("$.warnings").isEmpty());
     }
 
-    @Test
-    void requiredGrossEndpointUsesCostsAsTargetByDefault() throws Exception {
-        MockHttpSession s = demo();
-        long id = baseScenarioId(s);
-        mvc.perform(get("/api/scenarios/" + id + "/required-gross").session(s)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.targetDisposable").value(near(3097.9167, 0.001)))
-                .andExpect(jsonPath("$.result.grossMonthly").isNumber());
-    }
-
     // ---- scenarios ----
+
+    @Test
+    void aNewScenarioCanBeCreatedWithItsOwnSettings() throws Exception {
+        MockHttpSession s = demo();
+        String settings = """
+                {"name":"ignored","year":2027,"taxCivilStatus":"VERHEIRATET","taxDenomination":"KONFESSIONSLOS",
+                 "taxChildren":2,"safetyMargin":0.05,"homeofficeDays":3,"holidayWeeks":6,"savingsThreshold":0.1,
+                 "pillar3aYearly":0,"emergencyMonths":3,"emergencyBalance":0%s}""";
+        String body = "{\"name\":\"Neu mit Werten\",\"settings\":" + settings.formatted("") + "}";
+        String created = mvc.perform(post("/api/scenarios").session(s).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        Matcher m = Pattern.compile("\"id\":(\\d+)").matcher(created);
+        m.find();
+        mvc.perform(get("/api/scenarios/" + m.group(1)).session(s))
+                .andExpect(jsonPath("$.scenario.name").value("Neu mit Werten"))
+                .andExpect(jsonPath("$.scenario.year").value(2027))
+                .andExpect(jsonPath("$.scenario.taxChildren").value(2))
+                .andExpect(jsonPath("$.groups.length()").value(4));
+
+        // a refused request leaves no scenario behind
+        String unknown = "{\"name\":\"Kaputt\",\"settings\":" + settings.formatted(",\"employerId\":999999") + "}";
+        mvc.perform(post("/api/scenarios").session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(unknown)).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/scenarios").session(s))
+                .andExpect(jsonPath("$[?(@.name == 'Kaputt')]").isEmpty());
+    }
 
     @Test
     void copiedScenarioChangesIndependentlyFromTheBase() throws Exception {
@@ -169,8 +285,8 @@ class ApiIntegrationTest {
         long base = baseScenarioId(s);
         long copy = copyScenario(s, "Mit Umzug");
         String detail = mvc.perform(get("/api/scenarios/" + copy).session(s)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.groups.length()").value(3))
-                .andExpect(jsonPath("$.savingsTargets.length()").value(3))
+                .andExpect(jsonPath("$.groups.length()").value(4))
+                .andExpect(jsonPath("$.savingsTargets.length()").value(4))
                 .andReturn().getResponse().getContentAsString();
         Matcher rent = Pattern.compile("\"id\":(\\d+),\"groupId\":\\d+,\"name\":\"Miete\"").matcher(detail);
         rent.find();
@@ -241,21 +357,108 @@ class ApiIntegrationTest {
     // ---- employer settings ----
 
     @Test
-    void thirteenthSalaryChangesYearlyGross() throws Exception {
+    void anEmployerIsUpdatedWithItsPayModel() throws Exception {
         MockHttpSession s = demo();
-        long copy = copyScenario(s, "Mit 13. Lohn");
+        String created = mvc.perform(post("/api/employers").session(s).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(employerBody("Modell AG")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.employer.startDate").value("2026-01-01"))
+                .andExpect(jsonPath("$.employer.thirteenthMonths.length()").value(0))
+                .andExpect(jsonPath("$.deductions.length()").value(1))
+                .andExpect(jsonPath("$.deductions[0].validFrom").value("2026-01-01"))
+                .andReturn().getResponse().getContentAsString();
+        int id = com.jayway.jsonpath.JsonPath.read(created, "$.employer.id");
+
+        // 13th salary paid out in June and December (given in the wrong order and twice)
+        mvc.perform(put("/api/employers/" + id).session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Modell AG","startDate":"2026-01-01","endDate":"2027-06-30",
+                                 "baseGrossMonthly":5200,"hasThirteenthSalary":true,"paymentsPerYear":13,
+                                 "thirteenthMonths":[12,6,6]}"""))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.employer.hasThirteenthSalary").value(true))
+                .andExpect(jsonPath("$.employer.paymentsPerYear").value(13))
+                .andExpect(jsonPath("$.employer.endDate").value("2027-06-30"))
+                .andExpect(jsonPath("$.employer.thirteenthMonths[0]").value(6))
+                .andExpect(jsonPath("$.employer.thirteenthMonths[1]").value(12))
+                .andExpect(jsonPath("$.employer.thirteenthMonths.length()").value(2));
+
+        // without a 13th salary no months are kept
+        mvc.perform(put("/api/employers/" + id).session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Modell AG","startDate":"2026-01-01","baseGrossMonthly":5200,
+                                 "hasThirteenthSalary":false,"paymentsPerYear":12,"thirteenthMonths":[6]}"""))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.employer.thirteenthMonths.length()").value(0));
+    }
+
+    @Test
+    void anEmployerNeedsValidDatesAndDeductions() throws Exception {
+        MockHttpSession s = demo();
+        mvc.perform(post("/api/employers").session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Ohne Abzüge","startDate":"2026-01-01","baseGrossMonthly":5000,
+                                 "hasThirteenthSalary":false,"paymentsPerYear":12}"""))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail").value("DEDUCTION_REQUIRED"));
+        mvc.perform(post("/api/employers").session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(employerBody("Rückwärts AG").replace("\"startDate\":\"2026-01-01\"",
+                                "\"startDate\":\"2026-01-01\",\"endDate\":\"2025-12-31\"")))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail").value("INVALID_PERIOD"));
+    }
+
+    @Test
+    void deductionsAreDatedVersions() throws Exception {
+        MockHttpSession s = demo();
+        String created = mvc.perform(post("/api/employers").session(s).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(employerBody("Versions AG")))
+                .andReturn().getResponse().getContentAsString();
+        int id = com.jayway.jsonpath.JsonPath.read(created, "$.employer.id");
+        int first = com.jayway.jsonpath.JsonPath.read(created, "$.deductions[0].id");
+
+        // the last version cannot be deleted
+        mvc.perform(delete("/api/employers/" + id + "/deductions/" + first).session(s).with(csrf()))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.detail").value("LAST_DEDUCTION"));
+
+        String json = "{\"validFrom\":\"2026-03-14\",\"ahvRate\":0.053,\"alvRate\":0.011,"
+                + "\"nbuRate\":0.002425,\"pkMonthly\":%s}";
+        mvc.perform(post("/api/employers/" + id + "/deductions").session(s).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(json.formatted(300)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.deductions.length()").value(2))
+                .andExpect(jsonPath("$.deductions[0].validFrom").value("2026-03-14")); // newest first
+        // the same date again replaces the version
+        mvc.perform(post("/api/employers/" + id + "/deductions").session(s).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(json.formatted(310)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.deductions.length()").value(2))
+                .andExpect(jsonPath("$.deductions[0].pkMonthly").value(310));
+        mvc.perform(delete("/api/employers/" + id + "/deductions/" + first).session(s).with(csrf()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.deductions.length()").value(1));
+    }
+
+    @Test
+    void aRaiseChangesTheSalaryOfTheBudget() throws Exception {
+        MockHttpSession s = demo();
+        long base = baseScenarioId(s);
+        double before = ((Number) com.jayway.jsonpath.JsonPath.read(mvc.perform(get("/api/scenarios/" + base
+                + "/calculation").session(s)).andReturn().getResponse().getContentAsString(),
+                "$.result.grossMonthly")).doubleValue();
+        org.assertj.core.api.Assertions.assertThat(before).isEqualTo(6000.0);
+
         String employers = mvc.perform(get("/api/employers").session(s)).andReturn().getResponse().getContentAsString();
-        Matcher e = Pattern.compile("\"employer\":\\{\"id\":(\\d+)").matcher(employers);
-        e.find();
-        // 2027 settings with a 13th salary; the copy uses year 2027 and needs a tax table for that year
-        mvc.perform(put("/api/employers/" + e.group(1) + "/years/2027").session(s).with(csrf())
+        java.util.List<Number> found = com.jayway.jsonpath.JsonPath.read(employers, "$[?(@.employer.name=='Demo AG')].employer.id");
+        long employer = found.get(0).longValue();
+        String raise = mvc.perform(post("/api/salary-changes").session(s).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("""
-                        {"baseGrossMonthly":5000,"hasThirteenthSalary":true,"paymentsPerYear":12,"ahvRate":0.053,
-                         "alvRate":0.011,"nbuRate":0.002425,"pkMonthly":250}""")).andExpect(status().isOk())
-                .andExpect(jsonPath("$.hasThirteenthSalary").value(true));
-        mvc.perform(get("/api/employers").session(s)).andExpect(jsonPath("$[0].years.length()").value(2));
-        org.assertj.core.api.Assertions.assertThat(copy).isPositive();
+                .content("{\"employerId\":%d,\"effectiveOn\":\"2026-01-02\",\"grossMonthly\":6500}"
+                        .formatted(employer))).andExpect(status().isCreated()).andReturn().getResponse()
+                .getContentAsString();
+        int raiseId = com.jayway.jsonpath.JsonPath.read(raise, "$.id");
+        try {
+            mvc.perform(get("/api/scenarios/" + base + "/calculation").session(s))
+                    .andExpect(jsonPath("$.result.grossMonthly").value(6500));
+        } finally {
+            // the demo data is shared with the other tests of this class
+            mvc.perform(delete("/api/salary-changes/" + raiseId).session(s).with(csrf()))
+                    .andExpect(status().isNoContent());
+        }
     }
 
     // ---- data separation between users ----
@@ -288,5 +491,42 @@ class ApiIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("[{\"name\":\"A\",\"share\":0.6,\"emergencyFund\":false},{\"name\":\"B\",\"share\":0.6,\"emergencyFund\":false}]"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void savingsEntriesKeepTheirRuleLimitAndStartBalance() throws Exception {
+        MockHttpSession s = demo();
+        long copy = copyScenario(s, "Mit Regeln");
+        // the FIXED entry does not count for the 100 %, the two PERCENT entries must
+        mvc.perform(put("/api/scenarios/" + copy + "/savings-targets").session(s).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("[{\"name\":\"Reise\",\"share\":0,\"emergencyFund\":false,\"kind\":\"FIXED\",\"amount\":1200,\"timesPerYear\":1,\"limitAmount\":1500,\"startBalance\":300},"
+                                + "{\"name\":\"A\",\"share\":0.7,\"emergencyFund\":false,\"kind\":\"PERCENT\",\"limitMonths\":3},"
+                                + "{\"name\":\"B\",\"share\":0.3,\"emergencyFund\":false}]"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].kind").value("FIXED"))
+                .andExpect(jsonPath("$[0].amount").value(1200)).andExpect(jsonPath("$[0].timesPerYear").value(1))
+                .andExpect(jsonPath("$[0].limitAmount").value(1500))
+                .andExpect(jsonPath("$[0].startBalance").value(300))
+                .andExpect(jsonPath("$[1].limitMonths").value(3))
+                .andExpect(jsonPath("$[2].kind").value("PERCENT"));
+        mvc.perform(put("/api/scenarios/" + copy + "/savings-targets").session(s).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("[{\"name\":\"A\",\"share\":0.7,\"emergencyFund\":false},{\"name\":\"B\",\"share\":0.2,\"emergencyFund\":false}]"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/scenarios/" + copy + "/calculation").session(s)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.allocations.Reise").value(100.0));
+    }
+
+    @Test
+    void newGroupsAppearAboveTheSparenGroupWhichStaysLast() throws Exception {
+        MockHttpSession s = demo();
+        long copy = copyScenario(s, "Gruppen");
+        mvc.perform(post("/api/scenarios/" + copy + "/groups").session(s).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Hobby\"}")).andExpect(status().isCreated());
+        mvc.perform(post("/api/scenarios/" + copy + "/groups").session(s).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Ferien\",\"sortOrder\":5000}")).andExpect(status().isCreated());
+        mvc.perform(get("/api/scenarios/" + copy).session(s)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.groups[-1:].group.kind").value(org.hamcrest.Matchers.contains("SAVINGS")));
     }
 }

@@ -29,7 +29,7 @@ public final class Model {
     public enum AmountKind {
         /** Plain amount. */
         FIXED,
-        /** Amount divided by sharedBy (rent shared by two people). */
+        /** Same as FIXED; sharedBy is applied to every kind. Kept for items saved before the split setting. */
         SHARED,
         /** Amount per week, converted to a month with 52/12. Interval is ignored. */
         PER_WEEK,
@@ -37,12 +37,24 @@ public final class Model {
         PER_WORKDAY
     }
 
+    /** Place of a position in the Sparen group: primary is paid first, secondary gets what is left. */
+    public enum Slot { PRIMARY, SECONDARY }
+
+    /**
+     * slot and free are only used in the Sparen group. free = Freiverfügbar (a saving that can be emptied any time,
+     * not a cost); otherwise Gebunden (locked, e.g. Säule 3a, counted as a cost).
+     */
     public record Item(String name, BigDecimal amount, Interval interval, AmountKind kind, int sharedBy,
-                       boolean active, boolean essential) {
+                       boolean active, boolean essential, Slot slot, boolean free) {
         public Item {
             if (sharedBy < 1) {
                 throw new IllegalArgumentException("sharedBy must be >= 1");
             }
+        }
+
+        public Item(String name, BigDecimal amount, Interval interval, AmountKind kind, int sharedBy,
+                    boolean active, boolean essential) {
+            this(name, amount, interval, kind, sharedBy, active, essential, null, false);
         }
 
         public static Item fixed(String name, String amount, Interval interval, boolean essential) {
@@ -50,15 +62,19 @@ public final class Model {
         }
 
         public Item inactive() {
-            return new Item(name, amount, interval, kind, sharedBy, false, essential);
+            return new Item(name, amount, interval, kind, sharedBy, false, essential, slot, free);
         }
 
         public Item withKind(AmountKind newKind, int newSharedBy) {
-            return new Item(name, amount, interval, newKind, newSharedBy, active, essential);
+            return new Item(name, amount, interval, newKind, newSharedBy, active, essential, slot, free);
         }
     }
 
-    public record Group(String name, boolean active, List<Item> items) {
+    /** savings: the Sparen group. Its free items are savings, its bound items are costs. */
+    public record Group(String name, boolean active, List<Item> items, boolean savings) {
+        public Group(String name, boolean active, List<Item> items) {
+            this(name, active, items, false);
+        }
     }
 
     /** Salary settings of one employer for one year. */
@@ -91,10 +107,10 @@ public final class Model {
          * The first step strictly above Y; an income exactly on a step uses that step.
          * Above the last step the last row is used and aboveTable is set.
          */
-        public TaxLookup lookup(BigDecimal yearlyGross) {
+        public TaxLookup lookup(BigDecimal yearlyNet) {
             int smaller = 0;
             for (TaxRow row : rows) {
-                if (row.income().compareTo(yearlyGross) < 0) {
+                if (row.income().compareTo(yearlyNet) < 0) {
                     smaller++;
                 }
             }
@@ -109,8 +125,35 @@ public final class Model {
     public record Params(BigDecimal homeofficeDaysPerWeek, BigDecimal holidayWeeks, BigDecimal savingsThreshold) {
     }
 
-    public record SavingsTarget(String name, BigDecimal share, boolean emergencyFund) {
+    /**
+     * One savings position. rule FIXED: up to the amount per month (amount per payment x times per year / 12), served first. PERCENT: share of the rest.
+     * Limit: limitAmount (CHF) or limitMonths x (essential costs + pillar 3a); balance = what is saved so far.
+     * Once balance has reached the limit the entry is full and gets nothing (it may pass the limit in the month it crosses it).
+     */
+    public record SavingsTarget(String name, BigDecimal share, boolean emergencyFund, Rule rule,
+                                BigDecimal amount, int timesPerYear, BigDecimal limitAmount, Integer limitMonths,
+                                BigDecimal balance) {
+        public SavingsTarget(String name, BigDecimal share, boolean emergencyFund) {
+            this(name, share, emergencyFund, Rule.PERCENT, BigDecimal.ZERO, 12, null, null, BigDecimal.ZERO);
+        }
+
+        /** Amount per month as a monthly payment: amount x times per year / 12. */
+        public SavingsTarget(String name, BigDecimal share, boolean emergencyFund, Rule rule, BigDecimal monthlyAmount,
+                             BigDecimal limitAmount, Integer limitMonths, BigDecimal balance) {
+            this(name, share, emergencyFund, rule, monthlyAmount, 12, limitAmount, limitMonths, balance);
+        }
+
+        /** What the position takes per month: amount x times per year / 12. */
+        public BigDecimal monthly() {
+            return amount.multiply(BigDecimal.valueOf(timesPerYear)).divide(BigDecimal.valueOf(12), 12, java.math.RoundingMode.HALF_EVEN);
+        }
     }
+
+    /**
+     * PRIMARY: must-save positions (e.g. Säule 3a), paid in full before anything else, whatever the income.
+     * FIXED / PERCENT: secondary positions that share what is left (fixed amounts first, then percentages).
+     */
+    public enum Rule { PRIMARY, FIXED, PERCENT }
 
     /** Shares of all targets must add up to 1 (100 %). */
     public record SavingsPlan(BigDecimal pillar3aYearly, int emergencyMonths, BigDecimal emergencyBalance,

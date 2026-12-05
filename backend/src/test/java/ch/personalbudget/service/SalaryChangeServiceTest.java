@@ -14,7 +14,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SalaryChangeServiceTest {
 
     private static SalaryChangeRow row(long id, Long employer, String date, String gross) {
-        return new SalaryChangeRow(id, 1, employer, LocalDate.parse(date), new BigDecimal(gross));
+        return new SalaryChangeRow(id, 1, employer, LocalDate.parse(date), new BigDecimal(gross), null, null);
     }
 
     @Test

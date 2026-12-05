@@ -8,6 +8,7 @@ import ch.personalbudget.service.LedgerService.Chart;
 import ch.personalbudget.service.LedgerService.Horizon;
 import ch.personalbudget.service.LedgerService.State;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -92,6 +93,16 @@ public class LedgerController {
     @PutMapping("/ledger/emergency-balance")
     public LedgerView setEmergencyBalance(@AuthenticationPrincipal AppUser me, @Valid @RequestBody BalanceBody b) {
         ledger.setEmergencyBalance(me.id(), b.balance());
+        return view(me);
+    }
+
+    /** Sets one fund to a new balance: the difference is booked as a deposit or withdrawal. */
+    public record FundBalanceBody(@NotBlank String fund, @NotNull @DecimalMin("0") BigDecimal balance) {
+    }
+
+    @PutMapping("/ledger/balance")
+    public LedgerView setBalance(@AuthenticationPrincipal AppUser me, @Valid @RequestBody FundBalanceBody b) {
+        ledger.setBalance(me.id(), b.fund(), b.balance());
         return view(me);
     }
 

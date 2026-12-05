@@ -2,7 +2,28 @@
 
 Web app that replaces `budget_lohnprogression.xlsx`. Requirements: [REQUIREMENTS.md](REQUIREMENTS.md).
 
-Stack: Java 21 + Spring Boot 4 (backend), Angular 22 (frontend), PostgreSQL. The whole stack runs with Docker Compose.
+Stack: Java 21 + Spring Boot 4 (backend), Angular 22 (frontend), PostgreSQL. `docker compose up` here runs the demo; production runs the released images from
+`generic-reverse-proxy`.
+
+## Git workflow (git-flow)
+
+| Branch | Rule |
+|---|---|
+| `main` | Released versions only. It takes merges from `release/*` and `hotfix/*`, no commits. |
+| `develop` | The integration branch. It takes finished `feature/*` branches, no commits. |
+| `feature/<name>` | One piece of work, started from `develop`. Tests must pass before it is finished. |
+
+Once per clone: `sh scripts/setup-git-flow.sh` (git flow config, `merge.ff=false` and the hooks in `.githooks/`:
+`pre-commit` refuses commits on `main` / `develop`, `pre-push` refuses a tag whose commit is not on `main`).
+
+```powershell
+git flow feature start <name>      # branch off develop
+git flow feature finish <name>     # merge into develop with a merge commit and delete the branch
+```
+
+Run `./mvnw test` (backend) and `npx ng test --watch=false` (frontend) before finishing a feature.
+Versions are only made by `scripts/release.sh` (see "Release"). Never tag by hand.
+Never committed (see `.gitignore`): `.env`, the original spreadsheet, logs, backups and build output.
 
 ## Status
 
@@ -11,13 +32,14 @@ Stack: Java 21 + Spring Boot 4 (backend), Angular 22 (frontend), PostgreSQL. The
 | Calculation engine (`backend/src/main/java/ch/personalbudget/calc`) | Done, 26 unit tests |
 | Database schema (Flyway `V1__init.sql`) and data access | Done |
 | Login (session cookie, CSRF, bcrypt hashes), demo user | Done |
-| REST API: scenarios (copy/save), groups, items, savings targets, employers + yearly settings, municipalities, tax table import, calculation, required gross | Done, 14 integration tests against a real PostgreSQL |
-| Credits (draws, deferred repayment, on/off) and bank accounts (assign items, credits, savings targets; monthly transfer summary): database, API, UI | Done, 14 more backend tests |
-| Salary-change view (log with change in CHF and %, step chart, what-if calculation): database, API, UI | Done, 14 more backend tests, 4 more frontend tests |
+| REST API: scenarios (copy/save), groups, items, savings targets, employers + yearly settings, municipalities, tax table import, calculation | Done, 14 integration tests against a real PostgreSQL |
+| Credits (of the user, added to scenarios; draws, yearly interest, deferred repayment, paid off) and bank accounts (assign items, credits, savings targets; monthly transfer summary): database, API, UI | Done, 14 more backend tests |
+| Salary-change view (log with change in CHF and %, step chart): database, API, UI | Done, 14 more backend tests, 4 more frontend tests |
 | Charts page "Diagramme" (cost breakdown, savings over time with booked history + projection, credit balance curve) and the savings ledger: database, API, UI | Done, 20 more backend tests, 6 more frontend tests |
-| Several jobs at once per scenario (own deductions per job, one tax lookup on the combined gross), what-if per job | Done, 10 more backend tests |
 | Full-stack Docker Compose (db + backend + frontend/nginx, db unpublished, first user from `.env`) | Done, 5 more backend tests; image build and login through nginx checked by hand |
-| Automatic tax fetching | Not started (feasibility looks OK, see notes) |
+| Lohn page: employers with entry date, start salary, pay model (13th salary spread or paid in chosen months), salary history (list/graph, raises and cuts, 10 per page), dated deductions, birthday task "Abzüge prüfen" (also in "Aufgaben"); replaces the yearly employer settings (migration V19) | Done, 15 more backend tests, 14 more frontend tests |
+| Task tab "Aufgaben" (task rules, year-end check from 31 December, badge in the navigation) | Done, 9 backend tests, 3 frontend tests |
+| Automatic tax fetching (ESTV, throttled background job, estimate while incomplete, birthday and wealth inputs) | Done, 44 more backend tests (fake ESTV + local fake HTTP server), 2 more frontend tests; checked once against the real ESTV with demo data |
 | Frontend (Angular, German UI, phone layout): login, budget, scenarios, tax dialog, comparison, settings | Done, 7 unit tests |
 
 ## Run the tests
@@ -30,56 +52,38 @@ cd backend
 .\mvnw.cmd test
 ```
 
-## Run the full stack (Docker Compose)
+## Run the demo (development)
 
-Starts the database, the backend and the frontend (nginx) as containers.
-
-```powershell
-copy .env.example .env      # then edit .env: set POSTGRES_PASSWORD, APP_ADMIN_USERNAME, APP_ADMIN_PASSWORD
-docker compose up -d --build
-```
-
-- Open `http://localhost:8081`. The backend is also published on `http://localhost:8082` (the frontend already passes `/api` to it).
-- **Only the frontend and the backend are published, and only on this computer (127.0.0.1).** The database has no
-  published port and is reachable only by the backend inside the Compose network.
-- **First login:** while there is no user yet, the backend creates one from `APP_ADMIN_USERNAME` and `APP_ADMIN_PASSWORD`
-  (at least 12 characters; stored as a bcrypt hash). It does nothing once any user exists, so you can empty
-  these two lines in `.env` afterwards. There is no sign-up page. The new user gets an empty base budget "Monatsbudget":
-  add your employer, municipality and tax table under "Einstellungen" and in the scenario settings, then your costs.
-- No demo data and no demo login in this mode (the `dev` profile is not used).
-- Time zone: `TZ` (default `Europe/Zurich`) decides when a month ends for the savings ledger.
-- Data lives in the Docker volume `db-data`. `docker compose down` keeps it, `docker compose down -v` deletes it.
-- Update after a code change: `docker compose up -d --build`. Logs: `docker compose logs -f backend`.
-
-### Reaching it from a phone
-
-Both ports are bound to `127.0.0.1` on purpose. Setting `PUBLISH_HOST=0.0.0.0` in `.env` makes them reachable from your whole
-local network, **without HTTPS** (passwords and the session cookie would travel unencrypted). Do that only on a network you
-trust. Reaching it from outside your home (VPN or other hosting) is Phase B and needs HTTPS and a decision first.
-
-## Run the app for development
-
-Backend and frontend run from the IDE or terminal, only the database is a container:
-
-1. Start the database (published on `127.0.0.1:5432` only):
+Needs only a running Docker: no `.env`, Java or Node. In this folder:
 
 ```powershell
-copy .env.example .env      # then edit .env and set a password
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --wait db
+docker compose up -d
 ```
 
-2. Start the backend with the demo profile (creates an invented demo user and demo budget on first start):
+Open `http://localhost:8091` and click "Demo (leer)" or "Demo (Testdaten)".
+
+- This is the **only** thing `docker compose up` starts. It uses invented data in a database held in memory (`tmpfs`),
+  its own Compose project (`budget-demo`), and never the real data.
+- Every `up` rebuilds from the current files; `--build` is not needed.
+- Stop: `docker compose down` (the demo data goes with it).
+- The footer shows `development-SNAPSHOT`.
+- Everything is bound to `127.0.0.1`, because the demo logs in without a password. `DEMO_PORT` (8091) and
+  `DEMO_DB_PORT` (5434) change the ports.
+
+### Backend or frontend from source
+
+```powershell
+docker compose up -d db
+```
 
 ```powershell
 cd backend
-$env:POSTGRES_PASSWORD = "<the password from .env>"
 .\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=dev"
 ```
 
-The API runs on `http://127.0.0.1:8080`. The demo login is in `backend/src/main/resources/application-dev.yml`
-(invented credentials for local development only; never use the `dev` profile when the app is reachable from outside).
-
-3. Start the frontend (needs Node 20+; `/api` is proxied to the backend):
+The API runs on `http://127.0.0.1:8080` against the demo database (`127.0.0.1:5434`); the `dev` profile creates the
+invented users `demo` (filled budget) and `demo-leer` (empty), logins in
+`backend/src/main/resources/application-dev.yml`. Never use the `dev` profile when the app is reachable from outside.
 
 ```powershell
 cd frontend
@@ -87,9 +91,69 @@ npm install
 npm start
 ```
 
-Open `http://localhost:4200`. Frontend tests: `npx ng test --watch=false`.
+Open `http://localhost:4200` (`/api` is proxied to the backend). Frontend tests: `npx ng test --watch=false`.
 
-4. Stop with Ctrl+C, then `docker compose stop`. (The dev database and the full stack share the volume `db-data`; do not run both at once.)
+## Run the tests
+
+Needs Java 21 and a running Docker (the integration tests start their own temporary PostgreSQL).
+
+```powershell
+cd backend
+.\mvnw.cmd test
+```
+
+## Release
+
+One command, from a clean `develop`, in Git Bash:
+
+```bash
+sh scripts/release.sh all 1.0.0
+```
+
+It does the git flow release (`develop` into `main`, tag `v1.0.0` on `main`, merge back into `develop`), builds both
+images from the tag's files (not the working tree), and pushes `main`, `develop`, the tag and the images
+`ghcr.io/melonaris/budget-planner-backend` and `ghcr.io/melonaris/budget-planner-frontend` (`:1.0.0` and `:1.0`).
+It refuses uncommitted changes and a version that already exists. No file is edited for the version. It does not run
+the tests.
+
+Step by step:
+
+| Command | What |
+|---|---|
+| `sh scripts/release.sh start 1.0.0` | `release/1.0.0` from `develop`; last fixes go there |
+| `sh scripts/release.sh finish 1.0.0` | merge, tag, merge back, build the images; pushes nothing |
+| `sh scripts/release.sh image 1.0.0` | rebuild the images of an existing tag |
+| `sh scripts/release.sh publish 1.0.0` | push branches, tag and images (can be repeated if it stopped half way) |
+
+Needs once: git flow, `sh scripts/setup-git-flow.sh`, and `gh` signed in with the `write:packages` scope
+(`gh auth refresh -h github.com -s write:packages`). A new package on ghcr.io is private.
+Hotfix: `git flow hotfix start 1.0.1`, fix, `git flow hotfix finish -m "Release 1.0.1" 1.0.1`, then
+`sh scripts/release.sh image 1.0.1` and `sh scripts/release.sh publish 1.0.1`.
+
+## Production
+
+Production is part of `generic-reverse-proxy` (`apps/budget/`), reached over HTTPS through the proxy. It only pulls the
+released images. To run another version, change `APP_VERSION` in `apps/budget/.env` there and run
+`docker compose up -d`. Its README has the details, including the first start, which replaces the old stack that used to be in
+this folder.
+
+- **First login:** while there is no user yet, the backend creates one from `APP_ADMIN_USERNAME` and
+  `APP_ADMIN_PASSWORD` (at least 12 characters; stored as a bcrypt hash). There is no sign-up page.
+- Time zone: `TZ` decides when a month ends for the savings ledger.
+
+## Backup and restore
+
+For the production database (container `budget-db`), in Git Bash in this folder:
+
+```bash
+scripts/backup.sh                                  # writes backups/budget-<time>.dump
+docker stop budget-backend                         # restore refuses while the backend runs
+scripts/restore.sh backups/budget-<time>.dump      # replaces the whole database
+docker start budget-backend
+```
+
+`--container NAME` (both) and `--app-container NAME` (restore) point them at other containers. The dumps hold salary
+data; `backups/` is git-ignored.
 
 ## API overview
 
@@ -101,31 +165,58 @@ header: read the `XSRF-TOKEN` cookie and send its value as `X-XSRF-TOKEN`.
 | `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me` | Session login |
 | `GET/POST /api/scenarios`, `GET/PUT/DELETE /api/scenarios/{id}` | Scenarios. POST copies the base scenario "Monatsbudget" (or `copyFromId`). |
 | `PUT /api/scenarios/{id}/savings-targets` | Savings split (shares must add up to 100 %) |
-| `POST /api/scenarios/{id}/groups`, `PUT/DELETE /api/groups/{id}` | Budget groups (can be switched off) |
-| `POST /api/groups/{id}/items`, `PUT/DELETE /api/items/{id}` | Budget items |
+| `POST /api/scenarios/{id}/groups`, `PUT/DELETE /api/groups/{id}` | Budget groups (can be switched off, except in the base scenario) |
+| `POST /api/groups/{id}/items`, `PUT/DELETE /api/items/{id}` | Budget items (same rule for switching off) |
 | `GET /api/scenarios/{id}/calculation` | Monthly budget result and warning codes |
-| `GET /api/scenarios/{id}/required-gross?target=` | Gross salary needed for a target (default: costs = 80 %) |
 | `GET/POST /api/employers`, `PUT /api/employers/{id}/years/{year}` | Employers and yearly salary, rates, PK |
 | `GET/POST /api/accounts`, `PUT/DELETE /api/accounts/{id}` | Bank accounts. Deleting one only clears the links. |
-| `GET/POST /api/scenarios/{id}/credits`, `PUT/DELETE /api/credits/{id}` | Credits of a scenario with their draws (the monthly payment is calculated) |
+| `GET/POST /api/credits`, `PUT/DELETE /api/credits/{id}` | Credits of the user with their draws (the monthly payment is calculated) |
+| `PUT /api/credits/{id}/paid-off` | Mark as paid off (gone from every budget) or take that back |
+| `POST /api/scenarios/{id}/credits`, `PUT/DELETE /api/scenarios/{id}/credits/{creditId}` | Add a credit to a scenario, switch it on or off there (not in the base scenario), remove it. `GET /api/scenarios/{id}` lists them |
 | `GET /api/scenarios/{id}/transfers` | What flows to each account per month |
 | `GET/POST /api/salary-changes`, `PUT/DELETE /api/salary-changes/{id}` | Salary-change log (date, employer, new monthly gross). Never feeds the budget. |
-| `GET /api/scenarios/{id}/what-if?gross=` | Same calculation as the budget with another monthly gross. Nothing is saved. |
 | `GET /api/ledger`, `POST /api/ledger/opening`, `POST /api/ledger/entries`, `DELETE /api/ledger/entries/{id}`, `PUT /api/ledger/emergency-balance` | Savings ledger (real balances). Opening balances are entered once. The app books the base budget's monthly amounts at each month-end (missed months are caught up and flagged). You add withdrawals, extra deposits and corrections; only those can be deleted. |
 | `GET /api/scenarios/{id}/savings-chart?horizon=THIS_YEAR\|NEXT_YEAR\|FIVE_YEARS` | Booked history plus projection per fund |
-| `GET /api/credits/{id}/curve` | Balance per month: grows to the repayment start, then falls to 0 |
-| `GET/POST /api/municipalities` | Tax municipalities |
+| `GET /api/credits/{id}/curve` | Balance per month: grows at each year end until the repayment starts, then falls to 0 |
+| `GET/POST /api/municipalities` | Tax municipalities. `POST` takes an optional `estvId` (ESTV location id) |
+| `GET /api/municipalities/search?q=8887 Mels&year=2026` | Looks a place up at the ESTV (one request, at most one per second); returns `locationId`, `city`, `canton`, `zip` |
 | `GET/PUT /api/scenarios/{id}/tax-table` | Tax table of the scenario's municipality, year and tax profile (manual import) |
+| `GET /api/scenarios/{id}/tax-status`, `POST /api/scenarios/{id}/tax-status/retry` | State of the table (OK / ESTIMATE / MISSING), fetch progress, last error; "retry now" |
+| `GET/PUT /api/settings` | Birthday (age for the tax request) |
+| `GET /api/tasks`, `POST /api/tasks/{id}/done`, `POST /api/tasks/{id}/reopen` | Task list ("Aufgaben"): open and done tasks. Due tasks are created when the list is opened, at startup and every night |
+| `GET /api/wealth/{taxYear}` | Wealth on 31 Dec of the year before (from the savings ledger) |
 
 Items and savings targets carry an optional `accountId`. On `PUT /api/items/{id}` a missing `accountId` clears the account.
 
 The tax profile (civil status, denomination, children, ...) belongs to the scenario. A scenario with a different
 profile needs its own tax table.
 
+### Automatic tax tables
+
+The app fetches the tax tables from the ESTV calculator itself (rules: `REQUIREMENTS.md` section 5.8). It sends
+only tax inputs (municipality, year, civil status, denomination, children, age, net income, wealth), one request
+every 5 seconds, in the background. While a table is incomplete the latest complete table of the same municipality
+and household is used and marked as an estimate. Settings (`application.yml` / environment):
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `app.tax.fetch-enabled` | `true` | `false` switches the fetch off (tests do this) |
+| `app.tax.from` / `to` / `step` | 65000 / 140000 / 2500 | net income steps of a table |
+| `app.tax.delay` | `PT5S` | pause between requests |
+| `app.tax.max-delay` | `PT5M` | longest pause after "too many requests" |
+| `app.tax.retry-after-failure` | `PT6H` | when a failed table is tried again |
+| `app.tax.retry-year-missing` | `P14D` | re-check while the ESTV has no rates for the year |
+| `app.estv.base-url` | the ESTV URL | for tests with a fake server |
+
+The ESTV service is internal and undocumented: if it changes, the fetch fails with an error shown in the tax dialog
+and the manual import still works. A change of the birthday, wealth, household data or municipality creates a new table profile, so a new table is fetched
+(the old one serves as estimate meanwhile). Tables are keyed by **net** income; tables saved before that change
+(gross steps) are kept in the database but not used.
+
 ## Data and privacy
 
 All tests and seed data are invented. The real spreadsheet is never read by the app and `*.xlsx` is git-ignored.
-The database password lives in `.env` (git-ignored).
+The production database password lives in `generic-reverse-proxy/apps/budget/.env` (git-ignored).
 
 ## Savings ledger (decisions)
 

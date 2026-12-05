@@ -27,7 +27,7 @@ public class TransferService {
     }
 
     /** accountId is null for the entry that collects everything without an account. */
-    public record AccountTransfer(Long accountId, String name, String bank, String kind, BigDecimal total,
+    public record AccountTransfer(Long accountId, String name, String bank, BigDecimal total,
                                   List<Line> lines) {
     }
 
@@ -60,29 +60,26 @@ public class TransferService {
                 }
             }
         }
-        for (CreditService.CreditView v : credits.views(scenarioId)) {
+        for (CreditService.BudgetCredit v : credits.ofScenario(userId, scenarioId)) {
             if (v.countsNow() && v.summary().monthlyPayment().signum() > 0) {
                 add(byAccount, unassigned, v.credit().accountId(),
                         new Line("CREDIT", v.credit().name(), v.summary().monthlyPayment()));
             }
         }
         for (TargetRow t : scenarios.targets(scenarioId)) {
-            BigDecimal amount = calc.result().allocations().getOrDefault(t.name(), BigDecimal.ZERO);
+            BigDecimal amount = calc.result().allocations().containsKey(t.name())
+                    ? calc.result().allocations().get(t.name())
+                    : calc.result().primaryAmounts().getOrDefault(t.name(), BigDecimal.ZERO);
             add(byAccount, unassigned, t.accountId(), new Line("SAVING", t.name(), amount));
-        }
-        // the pillar 3a payment has no account of its own
-        BigDecimal pillar3a = calc.result().pillar3aMonthly();
-        if (pillar3a.signum() > 0) {
-            unassigned.add(new Line("PILLAR3A", "3a", pillar3a));
         }
 
         List<AccountTransfer> result = new ArrayList<>();
         for (AccountRow a : accounts.list(userId)) {
             List<Line> lines = byAccount.getOrDefault(a.id(), List.of());
-            result.add(new AccountTransfer(a.id(), a.name(), a.bank(), a.kind(), sum(lines), lines));
+            result.add(new AccountTransfer(a.id(), a.name(), a.bank(), sum(lines), lines));
         }
         if (!unassigned.isEmpty()) {
-            result.add(new AccountTransfer(null, null, null, null, sum(unassigned), unassigned));
+            result.add(new AccountTransfer(null, null, null, sum(unassigned), unassigned));
         }
         return result;
     }

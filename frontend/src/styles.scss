@@ -14,6 +14,7 @@
   --line: #d5dbe3;
   --bg: #f4f6f9;
   --card: #ffffff;
+  --excluded: #e6e9ee;
   --radius: 12px;
   --tap: 44px;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -62,16 +63,29 @@ button:hover:not(:disabled) { background: var(--primary-dark); }
 button:disabled { opacity: .5; cursor: not-allowed; }
 button.secondary { background: #fff; color: var(--primary); }
 button.secondary:hover:not(:disabled) { background: var(--primary-soft); }
+/* a button that is just a plus: "new account", "new credit" */
+button.add { flex: none; width: var(--tap); padding: 0; }
+button.add svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+/* what a link-like button for a rarely used action opens */
+.panel { padding: .75rem; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
 button.danger { background: #fff; color: var(--danger); border-color: var(--danger); }
 button.danger:hover:not(:disabled) { background: var(--danger-soft); }
 button.link { background: none; border: none; color: var(--primary); padding: 0 .25rem; min-height: 32px; font-weight: 500; text-decoration: underline; }
-button.icon { background: none; border: none; color: var(--muted); font-size: 1.5rem; width: var(--tap); padding: 0; }
+button.icon { background: none; border: none; color: var(--text); font-size: 1.5rem; width: var(--tap); padding: 0; }
+/* the closing cross is drawn: a "×" character sits off centre, differently in every font. It never shrinks in a row. */
+button.icon svg.x { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.25; stroke-linecap: round; }
+/* the generic button hover (dark fill) must not hide the text of these flat buttons */
+button.icon:hover:not(:disabled) { background: var(--primary-soft); color: var(--primary-dark); }
+button.link:hover:not(:disabled) { background: var(--primary-soft); color: var(--primary-dark); }
 :focus-visible { outline: 3px solid #f2a900; outline-offset: 2px; }
 
 label { display: flex; flex-direction: column; gap: .25rem; font-size: .9rem; font-weight: 600; }
 label.inline { flex-direction: row; align-items: center; gap: .6rem; font-weight: 500; min-height: var(--tap); }
 input, select, textarea {
   font: inherit;
+  /* what is entered looks the same everywhere, also inside a (bold, smaller) label */
+  font-size: 1rem;
+  font-weight: 400;
   min-height: var(--tap);
   padding: .4rem .6rem;
   border: 1px solid #98a3b3;
@@ -80,10 +94,20 @@ input, select, textarea {
   color: var(--text);
   width: 100%;
 }
+/* dropdowns: same look everywhere, with our own arrow instead of the browser's */
+select {
+  appearance: none;
+  padding-right: 2.4rem;
+  cursor: pointer;
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M3 6l5 5 5-5' fill='none' stroke='%231f4e79' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right .8rem center / 1rem;
+}
+select:hover { border-color: var(--primary); }
 input[type='checkbox'] { width: 22px; height: 22px; min-height: 0; accent-color: var(--primary); }
 textarea { min-height: 120px; font-family: ui-monospace, Consolas, monospace; }
 .field-error { color: var(--danger); font-size: .85rem; font-weight: 500; }
 .form-grid { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+/* a label that wraps to two lines must not push its input lower than its neighbour's: inputs share one baseline */
+.form-grid > label { justify-content: flex-end; }
 
 .banner { border-radius: 10px; padding: .75rem 1rem; border: 1px solid; }
 .banner.warn { background: var(--warn-soft); border-color: #e6c36a; color: var(--warn); }
@@ -99,6 +123,7 @@ table.kv { width: 100%; border-collapse: collapse; }
 table.kv th, table.kv td { padding: .35rem 0; text-align: left; font-weight: 400; vertical-align: baseline; }
 table.kv td { text-align: right; font-variant-numeric: tabular-nums; }
 table.kv tr.total th, table.kv tr.total td { font-weight: 700; border-top: 1px solid var(--line); padding-top: .5rem; }
+table.kv tr.strong th, table.kv tr.strong td { font-weight: 700; }
 table.kv tr.sub th { color: var(--muted); padding-left: 1rem; font-size: .92rem; }
 table.kv tr.sub td { color: var(--muted); font-size: .92rem; }
 
@@ -117,4 +142,7 @@ table.grid thead th { background: var(--primary-soft); position: sticky; top: 0;
 dialog { border: none; border-radius: 14px; padding: 0; width: min(560px, calc(100vw - 1.5rem)); max-height: calc(100vh - 2rem); color: var(--text); }
 dialog::backdrop { background: rgba(20, 30, 45, .5); }
 
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+.spinner { display: inline-block; width: .9rem; height: .9rem; vertical-align: -.1rem; border: 2px solid var(--line); border-top-color: var(--primary); border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } .spinner { animation: none; } }

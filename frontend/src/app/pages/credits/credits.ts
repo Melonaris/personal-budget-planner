@@ -1,158 +1,214 @@
-import { Component, inject, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { Component, HostListener, computed, inject, signal } from '@angular/core';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { firstValueFrom } from 'rxjs';
+import { Observable, firstValueFrom } from 'rxjs';
 import { ApiService, errorCode } from '../../core/api.service';
 import { ChfPipe, PctPipe } from '../../core/chf.pipe';
-import { CreditBody, CreditView, Scenario } from '../../core/models';
-import { pickScenario, rememberScenario } from '../../core/selected-scenario';
+import { CreditCurve, CreditView } from '../../core/models';
+import { monthText } from '../../core/month';
+import { monthIndex } from '../charts/chart-geometry';
+import { LineChart, LineSeries, VMark } from '../charts/line-chart';
 import { CreditDialog } from './credit-dialog';
 
-/** Credits of the selected scenario. A credit that counts today is an extra cost line in the budget. */
+interface Curve { series: LineSeries[]; marks: VMark[] }
+
+const MONTH_FORMAT = new Intl.DateTimeFormat('de-CH', { month: 'long', year: 'numeric' });
+
+/** All credits of the user. They belong to no scenario; the budget page adds them to one. */
 @Component({
   selector: 'app-credits',
-  imports: [TranslatePipe, ChfPipe, PctPipe, CreditDialog],
+  imports: [NgTemplateOutlet, TranslatePipe, ChfPipe, PctPipe, CreditDialog, LineChart],
   template: `
-    <h1>{{ 'credit.title' | translate }}</h1>
-    <section class="card stack">
-      <div class="row">
-        <label class="grow">
-          {{ 'scenario.select' | translate }}
-          <select (change)="onSelect($any($event.target).value)">
-            @for (s of scenarios(); track s.id) { <option [value]="s.id" [selected]="s.id === selectedId()">{{ s.name }}</option> }
-          </select>
-        </label>
-        <button type="button" (click)="dialog.set({ credit: null })" [disabled]="selectedId() === null">{{ 'credit.new' | translate }}</button>
-      </div>
-      <p class="muted small">{{ 'credit.help' | translate }}</p>
-    </section>
+    <div class="row head">
+      <h1 class="grow">{{ 'credit.title' | translate }}</h1>
+      <button type="button" class="secondary add" (click)="dialog.set({ credit: null })"
+              [attr.aria-label]="'credit.new' | translate" [title]="'credit.new' | translate"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
+    </div>
+    <p class="muted small">{{ 'credit.help' | translate }}</p>
 
     @if (error()) { <div class="banner error" role="alert">{{ error() }}</div> }
 
-    @for (v of credits(); track v.credit.id) {
-      <section class="card stack credit">
+    @for (v of open(); track v.credit.id) {
+      <section class="card stack">
         <div class="row">
           <h2 class="grow">{{ v.credit.name }}</h2>
-          <span class="chip" [class.ok]="v.countsNow">{{ statusKey(v) | translate: statusParams(v) }}</span>
+          <span class="chip" [class.ok]="started(v)">{{ (started(v) ? 'credit.until' : 'credit.from') | translate: { month: monthText(started(v) ? v.lastPayment : v.credit.repaymentStart) } }}</span>
+          <ng-container *ngTemplateOutlet="menu; context: { $implicit: v }" />
         </div>
-        <table class="kv">
-          <tbody>
-            <tr><th>{{ 'credit.payment' | translate }}</th><td><strong>{{ v.summary.monthlyPayment | chf }}</strong></td></tr>
-            <tr class="sub"><th>{{ 'credit.paymentHelp' | translate }}</th><td></td></tr>
-            <tr><th>{{ 'credit.totalDrawn' | translate }}</th><td>{{ v.summary.totalDrawn | chf }}</td></tr>
-            <tr><th>{{ 'credit.balanceAtStart' | translate }}</th><td>{{ v.summary.balanceAtStart | chf }}</td></tr>
-            <tr><th>{{ 'credit.totalInterest' | translate }}</th><td>{{ v.summary.totalInterest | chf }}</td></tr>
-            <tr><th>{{ 'credit.rateShort' | translate }}</th><td>{{ v.credit.yearlyRate | pct }}</td></tr>
-            <tr><th>{{ 'credit.start' | translate }}</th><td>{{ v.credit.repaymentStart }}</td></tr>
-            <tr><th>{{ 'credit.runtime' | translate }}</th><td>{{ v.credit.runtimeMonths }} {{ 'credit.months' | translate }}</td></tr>
-          </tbody>
-        </table>
-        <div class="row">
-          <label class="switch">
-            <input type="checkbox" [checked]="v.countsNow" (change)="toggle(v, $any($event.target))" />{{ 'credit.inBudget' | translate }}
-          </label>
-          <span class="grow"></span>
-          <button type="button" class="secondary" (click)="dialog.set({ credit: v })">{{ 'credit.edit' | translate }}</button>
-          <button type="button" class="danger" (click)="remove(v)">{{ 'common.delete' | translate }}</button>
+        <div class="columns">
+          <table class="kv">
+            <tbody>
+              <tr class="strong"><th scope="row">{{ 'credit.payment' | translate }}</th><td>{{ v.summary.monthlyPayment | chf }}</td></tr>
+              <tr><th scope="row">{{ 'credit.totalDrawn' | translate }}</th><td>{{ v.summary.totalDrawn | chf }}</td></tr>
+              <tr><th scope="row">{{ 'credit.balanceAtStart' | translate }}</th><td>{{ v.summary.balanceAtStart | chf }}</td></tr>
+              <tr><th scope="row">{{ 'credit.totalInterest' | translate }}</th><td>{{ v.summary.totalInterest | chf }}</td></tr>
+              <tr><th scope="row">{{ 'credit.rateShort' | translate }}</th><td>{{ v.credit.yearlyRate | pct }}</td></tr>
+              @if (v.credit.interestFrom; as from) {
+                <tr><th scope="row">{{ 'credit.interestFrom' | translate }}</th><td>{{ monthText(from) }}</td></tr>
+              }
+              <tr><th scope="row">{{ 'credit.repayment' | translate }}</th><td class="num">{{ monthText(v.credit.repaymentStart) }} – {{ monthText(v.lastPayment) }}</td></tr>
+            </tbody>
+          </table>
+          @if (curves()[v.credit.id]; as c) {
+            <app-line-chart [series]="c.series" [vMarks]="c.marks" [area]="true" [yearsOnly]="true" [label]="'charts.creditCurve' | translate" [labelOf]="monthLabel" />
+          }
         </div>
       </section>
     } @empty {
-      @if (!loading()) { <p class="muted">{{ 'credit.none' | translate }}</p> }
+      @if (loaded()) { <p class="muted">{{ (finished().length > 0 ? 'credit.noneOpen' : 'credit.none') | translate }}</p> }
     }
 
-    @if (dialog(); as d) {
-      <app-credit-dialog [credit]="d.credit" [scenarioId]="selectedId()!" (saved)="afterSave()" (closed)="dialog.set(null)" />
+    @if (finished().length > 0) {
+      <section class="card">
+        <h2 class="paid-title">
+          <button type="button" class="fold" [attr.aria-expanded]="showFinished()" (click)="showFinished.set(!showFinished())">
+            <span class="muted" aria-hidden="true">{{ showFinished() ? '▾' : '▸' }}</span>{{ 'credit.paidOff' | translate }} ({{ finished().length }})
+          </button>
+        </h2>
+        @if (showFinished()) {
+          <ul>
+            @for (v of finished(); track v.credit.id) {
+              <li class="row">
+                <span class="grow">
+                  {{ v.credit.name }}
+                  <span class="muted small line">{{ 'credit.paidOffLine' | translate: { drawn: (v.summary.totalDrawn | chf), month: monthText(v.credit.paidOffOn ?? v.lastPayment) } }}</span>
+                </span>
+                <ng-container *ngTemplateOutlet="menu; context: { $implicit: v }" />
+              </li>
+            }
+          </ul>
+        }
+      </section>
     }
+
+    <ng-template #menu let-v>
+      <div class="actions">
+        <button type="button" class="icon" aria-haspopup="menu" [attr.aria-expanded]="openMenu() === v.credit.id"
+                [attr.aria-label]="'credit.menu' | translate: { name: v.credit.name }"
+                (click)="openMenu.set(openMenu() === v.credit.id ? null : v.credit.id)">⋯</button>
+        @if (openMenu() === v.credit.id) {
+          <div class="menu" role="menu">
+            <button type="button" role="menuitem" (click)="openMenu.set(null); dialog.set({ credit: v })">{{ 'common.edit' | translate }}</button>
+            @if (!v.finished) {
+              <button type="button" role="menuitem" (click)="markPaidOff(v)">{{ 'credit.markPaidOff' | translate }}</button>
+            } @else if (v.credit.paidOffOn) {
+              <button type="button" role="menuitem" (click)="takeBack(v)">{{ 'credit.notPaidOff' | translate }}</button>
+            }
+            <button type="button" role="menuitem" class="delete" (click)="remove(v)">{{ 'common.delete' | translate }}</button>
+          </div>
+        }
+      </div>
+    </ng-template>
+
+    @if (dialog(); as d) {
+      <app-credit-dialog [credit]="d.credit" (saved)="afterSave()" (closed)="dialog.set(null)" />
+    }
+  `,
+  styles: `
+    section { margin-bottom: 1rem; }
+    .head h1, h2 { margin: 0; }
+    .columns { display: grid; gap: 1rem 2rem; align-items: center; }
+    @media (min-width: 800px) { .columns { grid-template-columns: 1fr 1fr; } }
+    .fold { background: none; border: none; color: inherit; font: inherit; padding: 0; gap: .5rem; width: 100%; justify-content: flex-start; }
+    .fold:hover:not(:disabled) { background: none; color: var(--primary-dark); }
+    ul { list-style: none; margin: .5rem 0 0; padding: 0; }
+    li { border-top: 1px solid var(--line); padding: .4rem 0; }
+    .line { display: block; }
+    .actions { position: relative; margin: -.5rem 0; }
+    .menu { position: absolute; top: 100%; right: 0; z-index: 5; min-width: 220px; display: flex; flex-direction: column; padding: .3rem; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(20, 30, 45, .15); }
+    .menu button { justify-content: flex-start; background: none; border: none; color: var(--text); font-weight: 500; white-space: nowrap; }
+    .menu button:hover:not(:disabled) { background: var(--primary-soft); color: var(--primary-dark); }
+    .menu button.delete { color: var(--danger); }
+    .menu button.delete:hover:not(:disabled) { background: var(--danger-soft); color: var(--danger); }
   `,
 })
 export class CreditsPage {
   private readonly api = inject(ApiService);
   private readonly translate = inject(TranslateService);
 
-  protected readonly loading = signal(true);
-  protected readonly scenarios = signal<Scenario[]>([]);
-  protected readonly selectedId = signal<number | null>(null);
-  protected readonly credits = signal<CreditView[]>([]);
+  protected readonly monthText = monthText;
+  protected readonly monthLabel = (x: number): string => {
+    const m = Math.round(x);
+    return MONTH_FORMAT.format(new Date(Math.floor(m / 12), m % 12, 1));
+  };
+
+  private readonly credits = signal<CreditView[]>([]);
+  protected readonly loaded = signal(false);
+  protected readonly open = computed(() => this.credits().filter((v) => !v.finished));
+  protected readonly finished = computed(() => this.credits().filter((v) => v.finished));
+  protected readonly curves = signal<Record<number, Curve>>({});
+  protected readonly showFinished = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly dialog = signal<{ credit: CreditView | null } | null>(null);
+  /** Id of the credit whose "⋯" menu is open (at most one). */
+  protected readonly openMenu = signal<number | null>(null);
 
   constructor() {
-    void this.init();
+    void this.run();
   }
 
-  private async init(): Promise<void> {
-    const list = await firstValueFrom(this.api.scenarios());
-    this.scenarios.set(list);
-    this.selectedId.set(pickScenario(list)?.id ?? null);
-    await this.load();
-  }
-
-  private async load(): Promise<void> {
-    const id = this.selectedId();
-    this.loading.set(true);
-    this.credits.set(id === null ? [] : await firstValueFrom(this.api.credits(id)));
-    this.loading.set(false);
-  }
-
-  protected async onSelect(value: string): Promise<void> {
-    this.selectedId.set(Number(value));
-    rememberScenario(Number(value));
-    await this.load();
+  /** The repayment has begun: the payment is due this month. */
+  protected started(v: CreditView): boolean {
+    const now = new Date();
+    return monthIndex(v.credit.repaymentStart) <= now.getFullYear() * 12 + now.getMonth();
   }
 
   protected async afterSave(): Promise<void> {
     this.dialog.set(null);
-    await this.load();
+    await this.run();
   }
 
-  protected statusKey(v: CreditView): string {
-    if (v.countsNow) { return 'credit.status.counts'; }
-    return v.credit.autoActivate ? 'credit.status.autoLater' : 'credit.status.off';
-  }
-
-  protected statusParams(v: CreditView): { start: string } {
-    return { start: v.credit.repaymentStart.slice(0, 7).split('-').reverse().join('.') };
-  }
-
-  /**
-   * Switch a credit on or off. Switching off asks first, because the monthly payment then leaves the budget;
-   * it also turns off auto-activation, otherwise the credit would switch itself on again.
-   */
-  protected async toggle(v: CreditView, box: HTMLInputElement): Promise<void> {
-    const switchOn = !v.countsNow;
-    if (!switchOn && !confirm(this.translate.instant('credit.confirmOff', { name: v.credit.name }))) {
-      box.checked = true;
-      return;
+  protected async markPaidOff(v: CreditView): Promise<void> {
+    this.openMenu.set(null);
+    if (confirm(this.translate.instant('credit.confirmPaidOff', { name: v.credit.name }))) {
+      await this.run(this.api.setCreditPaidOff(v.credit.id, true));
     }
-    await this.save(v, { ...this.body(v), active: switchOn, autoActivate: switchOn ? v.credit.autoActivate : false });
+  }
+
+  protected async takeBack(v: CreditView): Promise<void> {
+    this.openMenu.set(null);
+    await this.run(this.api.setCreditPaidOff(v.credit.id, false));
   }
 
   protected async remove(v: CreditView): Promise<void> {
-    if (!confirm(this.translate.instant('credit.confirmDelete', { name: v.credit.name }))) { return; }
+    this.openMenu.set(null);
+    if (confirm(this.translate.instant('credit.confirmDelete', { name: v.credit.name }))) {
+      await this.run(this.api.deleteCredit(v.credit.id));
+    }
+  }
+
+  /** A click outside the "⋯" menu or Escape closes it. */
+  @HostListener('document:click', ['$event'])
+  protected onDocumentClick(event: Event): void {
+    if (this.openMenu() !== null && !(event.target as Element).closest('.actions')) { this.openMenu.set(null); }
+  }
+
+  @HostListener('document:keydown.escape')
+  protected onEscape(): void {
+    this.openMenu.set(null);
+  }
+
+  /** Makes a change, if there is one, and loads the list with its curves. */
+  private async run(change?: Observable<unknown>): Promise<void> {
     this.error.set(null);
     try {
-      await firstValueFrom(this.api.deleteCredit(v.credit.id));
-      await this.load();
+      if (change) { await firstValueFrom(change); }
+      const credits = await firstValueFrom(this.api.credits());
+      this.credits.set(credits);
+      this.loaded.set(true);
+      const curves = await Promise.all(this.open().map(async (v) =>
+        [v.credit.id, this.toChart(v, await firstValueFrom(this.api.creditCurve(v.credit.id)))] as const));
+      this.curves.set(Object.fromEntries(curves));
     } catch (e) {
       this.error.set(this.translate.instant('error.' + errorCode(e)));
     }
   }
 
-  private async save(v: CreditView, body: CreditBody): Promise<void> {
-    this.error.set(null);
-    try {
-      await firstValueFrom(this.api.updateCredit(v.credit.id, body));
-    } catch (e) {
-      this.error.set(this.translate.instant('error.' + errorCode(e)));
-    }
-    await this.load();
-  }
-
-  private body(v: CreditView): CreditBody {
-    const c = v.credit;
+  private toChart(v: CreditView, c: CreditCurve): Curve {
+    const points = c.points.map((p) => ({ x: monthIndex(p.month), y: p.balance }));
     return {
-      name: c.name, yearlyRate: c.yearlyRate, repaymentStart: c.repaymentStart, runtimeMonths: c.runtimeMonths,
-      active: c.active, autoActivate: c.autoActivate, essential: c.essential, accountId: c.accountId,
-      draws: v.draws.map((d) => ({ date: d.drawDate, amount: d.amount })),
+      series: [{ name: v.credit.name, color: '#2a6ebb', parts: [{ points, dashed: false }] }],
+      marks: [{ x: monthIndex(c.repaymentStart), label: this.translate.instant('charts.repaymentStart') }],
     };
   }
 }

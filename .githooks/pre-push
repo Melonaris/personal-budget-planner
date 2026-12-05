@@ -1,0 +1,18 @@
+#!/bin/sh
+# A tag (a version) may only be pushed when its commit is on main (README -> "Git workflow").
+# Everything else (no direct pushes to main / develop) is enforced by the GitHub rules, not here.
+zero=0000000000000000000000000000000000000000
+while read -r local_ref local_sha remote_ref remote_sha; do
+  case "$local_ref" in
+    refs/tags/*)
+      if [ "$local_sha" = "$zero" ]; then continue; fi
+      commit=$(git rev-parse "$local_sha^{commit}" 2>/dev/null) || continue
+      if ! git merge-base --is-ancestor "$commit" refs/heads/main; then
+        echo "Refusing to push tag '${local_ref#refs/tags/}': its commit is not on main." >&2
+        echo "Versions are only created by 'scripts/release.sh finish <version>'." >&2
+        exit 1
+      fi
+      ;;
+  esac
+done
+exit 0

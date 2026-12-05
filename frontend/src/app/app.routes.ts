@@ -14,6 +14,7 @@ export const routes: Routes = [
       { path: 'konten', loadComponent: () => import('./pages/accounts/accounts').then((m) => m.AccountsPage) },
       { path: 'lohn', loadComponent: () => import('./pages/salary/salary').then((m) => m.SalaryPage) },
       { path: 'diagramme', loadComponent: () => import('./pages/charts/charts').then((m) => m.ChartsPage) },
+      { path: 'aufgaben', loadComponent: () => import('./pages/tasks').then((m) => m.TasksPage) },
       { path: 'vergleich', loadComponent: () => import('./pages/compare').then((m) => m.ComparePage) },
       { path: 'einstellungen', loadComponent: () => import('./pages/settings').then((m) => m.SettingsPage) },
     ],

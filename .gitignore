@@ -1,13 +1,64 @@
-# secrets and local config
+# ---- Secrets and local configuration (never commit) ----
 .env
+.env.*
+!.env.example
+# certificates and keys (Phase B / HTTPS)
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+secrets/
+# local overrides of the config files
+docker-compose.override.yml
+application-local*.yml
+application-local*.properties
+application-secret*.yml
+
+# ---- Personal financial data (the app is local-first: real numbers stay out of git) ----
+# the original spreadsheet and any other spreadsheet or table export
+*.xls
 *.xlsx
+*.xlsm
+*.csv
+# database backups and dumps (they contain salary data)
+*.dump
+*.bak
+*.sql.gz
+backup/
+backups/
+# a test fixture that really is needed can still be added with: git add -f <file>
+
+# ---- Logs and crash output ----
 *.log
-# build output
+logs/
+hs_err_pid*
+*.hprof
+
+# ---- Build output ----
 target/
 node_modules/
 dist/
+out/
 .angular/
-# IDE
+coverage/
+*.tsbuildinfo
+*.class
+
+# ---- Tool and editor files (machine specific) ----
+.claude/
 .idea/
 .vscode/
 *.iml
+.classpath
+.project
+.settings/
+.factorypath
+.sts4-cache/
+*.swp
+*~
+
+# ---- Operating system ----
+.DS_Store
+Thumbs.db
+desktop.ini
