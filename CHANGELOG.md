@@ -8,4 +8,5 @@ Versions up to 1.0.0 are not listed here.
 
 ### Added
 - Budget groups and their positions can be put in any order: drag them by the handle (⠿) or use the arrow keys on it. In «Sparen», positions are sorted within their own part; fixed amounts are paid from top to bottom.
+- Accounts can be sorted the same way. The account choices and the monthly transfers follow that order; a new account is listed last.
 - Employers can have a monthly bonus on top of the salary: switch it on in the employer dialog and set the amount and the date it is valid from. It counts in the budget, the deductions and the tax.
