@@ -12,7 +12,6 @@ import { monthText } from '../../core/month';
 import { CreditInfo } from './credit-info';
 import { CreditPicker } from './credit-picker';
 import { ItemDialog } from './item-dialog';
-import { savingsGroupTotal } from '../../core/savings';
 import { OrderQueue, moveWithin } from '../../core/order';
 import { ElementInjector } from '../../ui/element-injector';
 import { PositionDetail } from './position-detail';
@@ -96,13 +95,8 @@ export class BudgetPage {
   /** The Sparen group of this scenario; hidden = also no Sparen card. */
   protected readonly savingsGroup = computed(() => this.detail()?.groups.find((g) => g.group.kind === 'SAVINGS') ?? null);
   protected readonly savingsHidden = computed(() => this.savingsGroup()?.group.hidden ?? false);
-  /** Sum of the members of the Sparen group: pillar 3a, the split targets and its own positions (display only). */
-  protected readonly savingsTotal = computed(() => {
-    const r = this.result();
-    const g = this.savingsGroup();
-    if (!r || !g) { return 0; }
-    return savingsGroupTotal(r.pillar3aMonthly, r.allocations ?? {}, r.groupTotals[g.group.name] ?? 0);
-  });
+  /** Sum of the members of the Sparen group: primary amounts, the split and its own positions. */
+  protected readonly savingsTotal = computed(() => this.result()?.savingsTotal ?? 0);
   /** The groups that can be reordered: all but the Sparen group, which stays last. */
   protected readonly normalGroups = computed(() => this.detail()?.groups.filter((g) => g.group.kind !== 'SAVINGS') ?? []);
   protected readonly primaryRows = computed(() => this.targetRows('PRIMARY', this.shown()?.result.primaryAmounts));

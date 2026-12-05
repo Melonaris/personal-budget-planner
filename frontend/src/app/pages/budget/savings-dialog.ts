@@ -3,7 +3,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService, errorCode } from '../../core/api.service';
 import { Account, Scenario, ScenarioBody, Target, TargetBody } from '../../core/models';
-import { PositionState, RULE_ORDER, SavingsRule, emergencyIndex, percentCheck } from '../../core/savings';
+import { PositionState, RULE_ORDER, SavingsRule, canBeSink, emergencyIndex, percentCheck, sinkIndex } from '../../core/savings';
 import { Modal } from '../../ui/modal';
 import { PositionDialog } from './position-dialog';
 import { toBody } from './tax-dialog';
@@ -33,6 +33,16 @@ import { toBody } from './tax-dialog';
                   <span class="chip" [class.ok]="check().ok" [class.bad]="!check().ok">{{ check().sum }} %</span>
                 }
               </p>
+              @if (r === 'PERCENT' && check().count >= 2) {
+                @if (sink() >= 0) {
+                  <p class="muted small">{{ 'savingsDialog.sinkHelp' | translate }}</p>
+                } @else {
+                  <p class="banner warn small" role="status">{{ 'savingsDialog.noSink' | translate }}</p>
+                }
+                @if (movedFrom() && sink() >= 0) {
+                  <p class="banner warn small" role="status">{{ 'savingsDialog.sinkMoved' | translate: { from: movedFrom(), to: positions()[sink()].name } }}</p>
+                }
+              }
               @for (e of inGroup(r); track e.p.name) {
                 <div class="pos">
                   <button type="button" class="name" (click)="editIndex.set(e.i)">
@@ -40,6 +50,15 @@ import { toBody } from './tax-dialog';
                     @if (e.p.limitKind !== 'NONE') { <span class="pill">{{ 'position.limitedPill' | translate }}</span> }
                   </button>
                   @if (r === 'PERCENT') {
+                    @if (check().count >= 2 && sink() >= 0) {
+                      @if (canTakeRest(e.p)) {
+                        <label class="sink" [title]="'savingsDialog.sink' | translate: { name: e.p.name }">
+                          <input type="radio" name="rounding-sink" [checked]="sink() === e.i" (change)="chooseSink(e.i)"
+                                 [attr.aria-label]="'savingsDialog.sink' | translate: { name: e.p.name }" />
+                          <span aria-hidden="true">{{ 'savingsDialog.sinkShort' | translate }}</span>
+                        </label>
+                      }
+                    }
                     <span class="pct">
                       @if (check().count === 1) {
                         <span class="num">100</span>
@@ -93,6 +112,8 @@ import { toBody } from './tax-dialog';
     .amt { color: var(--muted); white-space: nowrap; }
     .pct { display: inline-flex; align-items: center; gap: .25rem; }
     .share { width: 4.5rem; text-align: right; }
+    .sink { display: inline-flex; flex-direction: row; align-items: center; gap: .25rem; font-size: .75rem; color: var(--muted); cursor: pointer; }
+    .sink input { width: auto; min-height: 0; margin: 0; }
     .bad-input { border-color: var(--bad, #b3261e); outline: 2px solid var(--bad, #b3261e); }
   `,
 })
@@ -115,6 +136,10 @@ export class SavingsDialog implements OnInit {
   protected readonly error = signal<string | null>(null);
 
   protected readonly check = computed(() => percentCheck(this.positions()));
+  /** Index of the position that takes the rounding rest, -1 if none can. */
+  protected readonly sink = computed(() => sinkIndex(this.positions()));
+  /** Name of the chosen position that got a limit and so lost the rest to another one. */
+  protected readonly movedFrom = signal<string | null>(null);
 
   async ngOnInit(): Promise<void> {
     const s = this.scenario();
@@ -157,9 +182,24 @@ export class SavingsDialog implements OnInit {
     this.adding.set(false);
   }
 
+  protected canTakeRest(p: PositionState): boolean {
+    return canBeSink(p, this.positions());
+  }
+
+  protected chooseSink(index: number): void {
+    this.positions.update((list) => list.map((p, i) => ({ ...p, roundingSink: i === index })));
+    this.movedFrom.set(null);
+  }
+
   protected edited(p: PositionState): void {
     const index = this.editIndex();
-    this.positions.update((list) => list.map((old, i) => (i === index ? p : old)));
+    const wasSink = index !== null && index === this.sink();
+    // a limit (or another rule) takes the choice away from this position
+    const lost = wasSink && (p.rule !== 'PERCENT' || p.limitKind !== 'NONE');
+    const next = lost ? { ...p, roundingSink: false } : p;
+    this.positions.update((list) => list.map((old, i) => (i === index ? next : old)));
+    // the note is about the limit; after a change of rule the position is simply no longer among the choices
+    this.movedFrom.set(lost && p.rule === 'PERCENT' ? p.name : null);
     this.editIndex.set(null);
   }
 
@@ -172,6 +212,7 @@ export class SavingsDialog implements OnInit {
     const list = RULE_ORDER.flatMap((r) => this.positions().filter((p) => p.rule === r));
     const emergency = emergencyIndex(list);
     const single = this.check().count === 1;
+    const sink = sinkIndex(list);
     const body: ScenarioBody = {
       ...toBody(s),
       emergencyMonths: emergency >= 0 ? Math.round(Number(list[emergency].limitValue) || 0) : s.emergencyMonths,
@@ -189,6 +230,8 @@ export class SavingsDialog implements OnInit {
       startBalance: p.startBalance,
       emergencyFund: i === emergency,
       accountId: p.accountId,
+      // the emergency fund has a limit (its target), so it never is the sink
+      roundingSink: i === sink && i !== emergency,
     }));
     this.busy.set(true);
     this.error.set(null);
@@ -216,6 +259,7 @@ function toState(t: Target): PositionState {
     startBalance: t.startBalance,
     emergencyFund: t.emergencyFund,
     accountId: t.accountId,
+    roundingSink: t.roundingSink,
   };
 }
 

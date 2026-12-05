@@ -93,6 +93,7 @@ export interface Target {
   limitAmount: number | null;
   limitMonths: number | null;
   startBalance: number | null;
+  roundingSink: boolean;
 }
 
 export interface TargetBody {
@@ -106,6 +107,7 @@ export interface TargetBody {
   limitAmount: number | null;
   limitMonths: number | null;
   startBalance: number | null;
+  roundingSink: boolean;
 }
 
 export interface GroupView {
@@ -121,6 +123,14 @@ export interface ScenarioDetail {
   credits: BudgetCredit[];
 }
 
+/** Where one savings position stands; calculated by the backend. */
+export interface PositionStatus {
+  balance: number;
+  limit: number | null;
+  percent: number;
+  reached: boolean;
+  months: number | null;
+}
 export interface CalcResult {
   grossYearly: number;
   grossMonthly: number;
@@ -149,6 +159,9 @@ export interface CalcResult {
   /** amounts of the primary positions (Säule 3a etc.) */
   primaryAmounts: Record<string, number>;
   unallocated: number;
+  /** primary amounts, the split and the savings group's own positions together */
+  savingsTotal: number;
+  positions: Record<string, PositionStatus>;
 }
 
 export interface Calculation {

@@ -3,7 +3,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService, errorCode } from '../../core/api.service';
 import { Calculation, HistoryPoint, ProjectionPoint, Scenario, Target } from '../../core/models';
-import { changeLabel, monthsToLimit, positionLimit } from '../../core/savings';
+import { changeLabel } from '../../core/savings';
 import { ChfPipe } from '../../core/chf.pipe';
 import { Modal } from '../../ui/modal';
 
@@ -118,7 +118,6 @@ export class PositionDetail implements OnInit {
   protected readonly action = signal<Action>('ADD');
   protected readonly amount = signal<number | null>(null);
   protected readonly started = signal(true);
-  protected readonly fundBalance = signal<number | null>(null);
   protected readonly history = signal<HistoryPoint[]>([]);
   protected readonly projection = signal<ProjectionPoint[]>([]);
   protected readonly busy = signal(false);
@@ -129,15 +128,13 @@ export class PositionDetail implements OnInit {
     const name = this.target().name;
     return r.allocations?.[name] ?? r.primaryAmounts?.[name] ?? 0;
   });
-  protected readonly limit = computed(() => positionLimit(this.target(), this.calc().result));
-  /** the ledger balance if the ledger runs; else the start balance of the position */
-  protected readonly balance = computed(() => this.fundBalance() ?? this.target().startBalance ?? 0);
-  protected readonly percent = computed(() => {
-    const l = this.limit();
-    return l && l > 0 ? Math.min(100, Math.round((this.balance() / l) * 100)) : 0;
-  });
-  protected readonly reached = computed(() => this.limit() !== null && this.balance() >= this.limit()!);
-  protected readonly months = computed(() => monthsToLimit(this.balance(), this.limit(), this.monthly()));
+  /** balance, limit and progress as the backend calculated them */
+  private readonly status = computed(() => this.calc().result.positions[this.target().name]);
+  protected readonly limit = computed(() => this.status()?.limit ?? null);
+  protected readonly balance = computed(() => this.status()?.balance ?? 0);
+  protected readonly percent = computed(() => this.status()?.percent ?? 0);
+  protected readonly reached = computed(() => this.status()?.reached ?? false);
+  protected readonly months = computed(() => this.status()?.months ?? null);
 
   /** [label, balance] of history then forecast */
   protected readonly series = computed(() => {
@@ -190,8 +187,6 @@ export class PositionDetail implements OnInit {
   private async load(): Promise<void> {
     const ledger = await firstValueFrom(this.api.ledger());
     this.started.set(ledger.state.started);
-    this.fundBalance.set(ledger.state.started
-      ? ledger.state.funds.find((f) => f.name === this.target().name)?.balance ?? 0 : null);
     try {
       const chart = await firstValueFrom(this.api.savingsChart(this.scenario().id, 'THIS_YEAR'));
       this.history.set(chart.history);

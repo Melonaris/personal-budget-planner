@@ -86,7 +86,8 @@ public final class Rows {
     /** kind = FIXED (up to amount (x timesPerYear / 12), served first) or PERCENT (share of the rest). Limits and start balance are optional. */
     public record TargetRow(long id, long scenarioId, String name, BigDecimal share, boolean emergencyFund,
                             int sortOrder, Long accountId, String kind, BigDecimal amount, int timesPerYear,
-                            BigDecimal limitAmount, Integer limitMonths, BigDecimal startBalance) {
+                            BigDecimal limitAmount, Integer limitMonths, BigDecimal startBalance,
+                            boolean roundingSink) {
     }
 
     public record SalaryChangeRow(long id, long userId, Long employerId, LocalDate effectiveOn,
