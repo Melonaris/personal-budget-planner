@@ -1,10 +1,5 @@
 export type Kind = 'FIXED' | 'SHARED' | 'PER_WEEK' | 'PER_WORKDAY';
 
-export interface Me {
-  id: number;
-  username: string;
-}
-
 export interface Scenario {
   id: number;
   userId: number;

@@ -17,7 +17,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** Without demo mode (default profile) the one-click demo login must not exist. */
-@SpringBootTest
+// any valid bcrypt hash: the app does not start without one
+@SpringBootTest(properties = "app.auth.password-hash=$2a$10$sroUtDhZoS6yR8Anc7kOKeKHHa/GQIC.HyXHPAm62EUO3cFcHOUga")
 @AutoConfigureMockMvc
 @Testcontainers
 class DemoLoginOffTest {

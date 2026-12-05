@@ -1,40 +1,55 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { ApiService } from './api.service';
-import { Me } from './models';
 
+export type LoginResult = 'ok' | 'wrong' | 'limited' | 'error';
+
+/** Login state. The session token lives in an HttpOnly cookie that JavaScript cannot read. */
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
 
-  readonly me = signal<Me | null>(null);
+  readonly loggedIn = signal(false);
   private checked = false;
 
   /** Asks the server once whether the session cookie is still valid. */
   async check(): Promise<boolean> {
     if (!this.checked) {
       try {
-        this.me.set(await firstValueFrom(this.api.me()));
+        await firstValueFrom(this.api.session());
+        this.loggedIn.set(true);
       } catch {
-        this.me.set(null);
+        this.loggedIn.set(false);
       }
       this.checked = true;
     }
-    return this.me() !== null;
+    return this.loggedIn();
   }
 
-  async login(username: string, password: string): Promise<void> {
+  async login(password: string): Promise<LoginResult> {
     await this.ensureCsrfCookie();
-    this.me.set(await firstValueFrom(this.api.login(username, password)));
-    this.checked = true;
+    try {
+      await firstValueFrom(this.api.login(password));
+    } catch (e) {
+      const status = e instanceof HttpErrorResponse ? e.status : 0;
+      return status === 401 ? 'wrong' : status === 429 ? 'limited' : 'error';
+    }
+    this.started();
+    return 'ok';
   }
 
   /** Demo mode only: log in as a demo user without credentials (empty budget or with demo data). */
   async demoLogin(empty: boolean): Promise<void> {
     await this.ensureCsrfCookie();
-    this.me.set(await firstValueFrom(this.api.demoLogin(empty)));
+    await firstValueFrom(this.api.demoLogin(empty));
+    this.started();
+  }
+
+  private started(): void {
+    this.loggedIn.set(true);
     this.checked = true;
   }
 
@@ -42,7 +57,7 @@ export class AuthService {
   private async ensureCsrfCookie(): Promise<void> {
     if (!document.cookie.includes('XSRF-TOKEN=')) {
       try {
-        await firstValueFrom(this.api.me());
+        await firstValueFrom(this.api.session());
       } catch {
         // 401 is expected here; we only need the cookie
       }
@@ -59,7 +74,7 @@ export class AuthService {
 
   /** Called when the server answers 401: the session ended. */
   expire(): void {
-    this.me.set(null);
+    this.loggedIn.set(false);
     this.checked = true;
     void this.router.navigate(['/login']);
   }

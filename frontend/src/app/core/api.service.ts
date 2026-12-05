@@ -2,7 +2,7 @@ import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http'
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
-  Account, AccountBody, AccountTransfer, Calculation, CreditBody, CreditCurve, CreditView, Horizon, LedgerEntry, LedgerEntryBody, LedgerView, SavingsChart, SalaryChange, SalaryChangeBody, SalaryChangeView, Employer, EmployerView, Group, Item, ItemBody, Me, Municipality, Scenario,
+  Account, AccountBody, AccountTransfer, Calculation, CreditBody, CreditCurve, CreditView, Horizon, LedgerEntry, LedgerEntryBody, LedgerView, SavingsChart, SalaryChange, SalaryChangeBody, SalaryChangeView, Employer, EmployerView, Group, Item, ItemBody, Municipality, Scenario,
   ScenarioBody, ScenarioDetail, Target, TargetBody, TaxRow, TaxStatus, TaxPreview, TaxPreviewBody, PersonalSettings, Task, TaskOverview, EstvLocation, WealthView, DeductionBody, EmployerBody,
 } from './models';
 
@@ -12,15 +12,16 @@ export class ApiService {
   private readonly http = inject(HttpClient);
 
   // auth
-  me(): Observable<Me> { return this.http.get<Me>('/api/auth/me'); }
-  login(username: string, password: string): Observable<Me> {
-    return this.http.post<Me>('/api/auth/login', { username, password });
+  /** Succeeds while the session is valid, otherwise 401. */
+  session(): Observable<void> { return this.http.get<void>('/api/auth/session'); }
+  login(password: string): Observable<void> {
+    return this.http.post<void>('/api/auth/login', { password });
   }
   authMode(): Observable<{ demo: boolean }> {
     return this.http.get<{ demo: boolean }>('/api/auth/mode');
   }
-  demoLogin(empty: boolean): Observable<Me> {
-    return this.http.post<Me>('/api/auth/demo-login', { empty });
+  demoLogin(empty: boolean): Observable<void> {
+    return this.http.post<void>('/api/auth/demo-login', { empty });
   }
   logout(): Observable<void> { return this.http.post<void>('/api/auth/logout', {}); }
 

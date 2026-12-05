@@ -7,7 +7,6 @@ import ch.personalbudget.data.Rows.EmployerRow;
 import ch.personalbudget.data.Rows.MunicipalityRow;
 import ch.personalbudget.data.Rows.TaxRowEntry;
 import ch.personalbudget.data.Rows.TaxTableRow;
-import ch.personalbudget.data.Rows.UserRow;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -33,13 +32,9 @@ public class PeopleRepo {
 
     // ---- users ----
 
-    public Optional<UserRow> findUser(String username) {
-        return jdbc.sql("select id, username, password_hash from app_user where username=:u")
-                .param("u", username).query(UserRow.class).optional();
-    }
-
-    public long countUsers() {
-        return jdbc.sql("select count(*) from app_user").query(Long.class).single();
+    public Optional<Long> userId(String username) {
+        return jdbc.sql("select id from app_user where username=:u").param("u", username)
+                .query(Long.class).optional();
     }
 
     /** The day the user was created, in the given zone. */
@@ -57,9 +52,9 @@ public class PeopleRepo {
         jdbc.sql("delete from app_user where username=:n").param("n", username).update();
     }
 
-    public long insertUser(String username, String passwordHash) {
-        return jdbc.sql("insert into app_user (username, password_hash) values (:u,:p) returning id")
-                .param("u", username).param("p", passwordHash).query(Long.class).single();
+    public long insertUser(String username) {
+        return jdbc.sql("insert into app_user (username) values (:u) returning id")
+                .param("u", username).query(Long.class).single();
     }
 
     // ---- employers ----

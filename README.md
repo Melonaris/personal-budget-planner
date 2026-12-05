@@ -35,7 +35,7 @@ Never committed (see `.gitignore`): `.env`, the original spreadsheet, logs, back
 |---|---|
 | Calculation engine (`backend/src/main/java/ch/personalbudget/calc`) | Done, 26 unit tests |
 | Database schema (Flyway `V1__init.sql`) and data access | Done |
-| Login (session cookie, CSRF, bcrypt hashes), demo user | Done |
+| Login (password only, bcrypt hash from the settings, sessions in the database, CSRF, rate limit), demo users | Done |
 | REST API: scenarios (copy/save), groups, items, savings targets, employers + yearly settings, municipalities, tax table import, calculation | Done, 14 integration tests against a real PostgreSQL |
 | Credits (of the user, added to scenarios; draws, yearly interest, deferred repayment, paid off) and bank accounts (assign items, credits, savings targets; monthly transfer summary): database, API, UI | Done, 14 more backend tests |
 | Salary-change view (log with change in CHF and %, step chart): database, API, UI | Done, 14 more backend tests, 4 more frontend tests |
@@ -64,7 +64,8 @@ Needs only a running Docker: no `.env`, Java or Node. In this folder:
 docker compose up -d
 ```
 
-Open `http://localhost:8091` and click "Demo (leer)" or "Demo (Testdaten)".
+Open `http://localhost:8091` and click "Demo (leer)" or "Demo (Testdaten)". The password `demo-Password-2026`
+(invented) can also be typed; it opens the demo with data.
 
 - This is the **only** thing `docker compose up` starts. It uses invented data in a database held in memory (`tmpfs`),
   its own Compose project (`budget-demo`), and never the real data.
@@ -86,8 +87,9 @@ cd backend
 ```
 
 The API runs on `http://127.0.0.1:8080` against the demo database (`127.0.0.1:5434`); the `dev` profile creates the
-invented users `demo` (filled budget) and `demo-leer` (empty), logins in
-`backend/src/main/resources/application-dev.yml`. Never use the `dev` profile when the app is reachable from outside.
+invented users `demo` (filled budget) and `demo-leer` (empty); the demo password's hash is in
+`backend/src/main/resources/application-dev.yml`. It refuses to start with any other `APP_PASSWORD_HASH`.
+Never use the `dev` profile when the app is reachable from outside.
 
 ```powershell
 cd frontend
@@ -148,9 +150,56 @@ released images. To run another version, change `APP_VERSION` in `apps/budget/.e
 `docker compose up -d`. Its README has the details, including the first start, which replaces the old stack that used to be in
 this folder.
 
-- **First login:** while there is no user yet, the backend creates one from `APP_ADMIN_USERNAME` and
-  `APP_ADMIN_PASSWORD` (at least 12 characters; stored as a bcrypt hash). There is no sign-up page.
+- **Login:** see below. The backend does not start without `APP_PASSWORD_HASH`, and the frontend needs
+  `TRUSTED_PROXY`.
 - Time zone: `TZ` decides when a month ends for the savings ledger.
+
+## Login
+
+One password, no user name. The backend checks it against the bcrypt hash in the setting `APP_PASSWORD_HASH`; no
+password is stored in the database or accepted as a setting. The login belongs to the one user of the database: an
+empty database gets that user at the first start, and with more than one user the backend refuses to start. There is
+no sign-up page.
+
+**Create the hash** (it asks twice, without showing the input; at least 12 characters, at most 72 bytes):
+
+```powershell
+docker run --rm -it ghcr.io/melonaris/budget-planner-backend:<version> hash-password
+```
+
+From source: `.\mvnw.cmd -DskipTests package`, then `java -jar target\budget-backend-0.2.0-SNAPSHOT.jar hash-password`.
+
+It prints one line for the `.env` file:
+
+```text
+APP_PASSWORD_HASH='$2a$10$...'
+```
+
+**Keep the single quotes.** A bcrypt hash contains `$`, and compose would otherwise replace parts of it with (empty)
+variables; the backend then refuses to start. In a compose file's `environment:` write every `$` as `$$`. In
+PowerShell use single quotes too (`$env:APP_PASSWORD_HASH = '...'`). `docker run --env-file` takes quotes literally:
+there, leave them out. To change the password, replace the hash and recreate the backend container. Sessions already
+open stay valid until they expire; `delete from auth_session` ends them at once.
+
+**Sessions** are rows in `auth_session`: the cookie `budget_session` holds a random token, the table only its SHA-256.
+A session ends 8 hours after the login (use does not extend it) or at logout; expired rows are deleted hourly. The
+cookie is `HttpOnly`, `Secure` and `SameSite=Strict`. Over plain HTTP it works on `localhost` / `127.0.0.1` in Chrome,
+Edge and Firefox (they treat it as secure); any other host needs HTTPS.
+
+**Rate limit:** after 5 failed logins within a minute from one address, further attempts from it get 429 for the rest
+of that minute. It is kept in memory (a restart clears it). Settings: `app.auth.login-max-failures` and
+`app.auth.login-failure-window`.
+
+**The client's address** passes two proxies:
+
+1. The reverse proxy must **overwrite** `X-Forwarded-For` with the address it sees (not append to it).
+2. The frontend's nginx accepts that header only from `TRUSTED_PROXY` (an address or subnet, default: nobody) and
+   passes on exactly one address.
+3. The backend takes it because the request comes from a private address (`server.forward-headers-strategy: native`).
+   Never publish the backend's port: whoever reaches it directly from a private address can name any client.
+
+Without `TRUSTED_PROXY` nothing can be forged, but all visitors share one limit. Everything on a trusted subnet can
+name any address, so keep it to the proxy's network.
 
 ## Backup and restore
 
@@ -168,12 +217,13 @@ data; `backups/` is git-ignored.
 
 ## API overview
 
-All calls under `/api` need a login except `POST /api/auth/login`. Changing calls (POST/PUT/DELETE) need the CSRF
+All calls under `/api` need a login except `POST /api/auth/login`, `/logout`, `GET /api/auth/mode` and the demo login
+(demo mode only). Changing calls (POST/PUT/DELETE), login and logout included, need the CSRF
 header: read the `XSRF-TOKEN` cookie and send its value as `X-XSRF-TOKEN`.
 
 | Call | What |
 |---|---|
-| `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me` | Session login |
+| `POST /api/auth/login` `{"password": "..."}`, `POST /api/auth/logout`, `GET /api/auth/session` | 204 on success; 401 wrong password or no session; 429 too many failed logins |
 | `GET/POST /api/scenarios`, `GET/PUT/DELETE /api/scenarios/{id}` | Scenarios. POST copies the base scenario "Monatsbudget" (or `copyFromId`). |
 | `PUT /api/scenarios/{id}/savings-targets` | Savings split (shares must add up to 100 %) |
 | `POST /api/scenarios/{id}/groups`, `PUT/DELETE /api/groups/{id}` | Budget groups (can be switched off, except in the base scenario) |
@@ -227,7 +277,7 @@ and the manual import still works. A change of the birthday, wealth, household d
 ## Data and privacy
 
 All tests and seed data are invented. The real spreadsheet is never read by the app and `*.xlsx` is git-ignored.
-The production database password lives in `generic-reverse-proxy/apps/budget/.env` (git-ignored).
+The production database password and the login's password hash live in `generic-reverse-proxy/apps/budget/.env` (git-ignored).
 
 ## Savings ledger (decisions)
 

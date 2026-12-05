@@ -1,5 +1,6 @@
 package ch.personalbudget.tax;
 
+import ch.personalbudget.seed.DemoSeeder;
 import ch.personalbudget.data.PeopleRepo;
 import ch.personalbudget.data.Rows.ScenarioRow;
 import ch.personalbudget.data.Rows.ScenarioSettings;
@@ -122,7 +123,7 @@ class TaxFetchServiceTest {
 
     @BeforeEach
     void reset() {
-        userId = people.findUser("demo").orElseThrow().id();
+        userId = people.userId(DemoSeeder.USERNAME).orElseThrow();
         jdbc.sql("delete from tax_table where user_id=:u and origin='AUTO'").param("u", userId).update();
         jdbc.sql("update municipality set estv_id=null where user_id=:u").param("u", userId).update();
         jdbc.sql("delete from ledger_entry where user_id=:u").param("u", userId).update();
@@ -417,7 +418,7 @@ class TaxFetchServiceTest {
 
     @Test
     void wealthIsTheLedgerOnThe31stOfDecemberWithoutThePillar3a() {
-        long u = people.insertUser("wealth-user", "x");
+        long u = people.insertUser("wealth-user");
         // Säule 3a is a primary position of the base budget: primary money never counts as wealth
         long sc = scenarios.insert(u, true, new ch.personalbudget.data.Rows.ScenarioSettings("Monatsbudget", null, 2026, false,
                 null, "LEDIG", "KONFESSIONSLOS", 0, null, null, new BigDecimal("0.03"), BigDecimal.TWO,
@@ -441,7 +442,7 @@ class TaxFetchServiceTest {
 
     @Test
     void withoutLedgerValuesTheManualWealthIsUsed() {
-        long u = people.insertUser("wealth-user-2", "x");
+        long u = people.insertUser("wealth-user-2");
         var w = wealth.wealth(u, 2026, BigDecimal.valueOf(5000));
         assertThat(w.amount()).isEqualByComparingTo("5000");
         assertThat(w.source()).isEqualTo(WealthService.Source.MANUAL);

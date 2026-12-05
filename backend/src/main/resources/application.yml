@@ -10,11 +10,13 @@ spring:
 
 server:
   address: 127.0.0.1   # local only in Phase A
-  servlet:
-    session:
-      cookie:
-        http-only: true
-        same-site: lax
+  # The client address for the login rate limit is taken from X-Forwarded-For, but only when the request comes from a
+  # private address (the frontend's nginx, which sets that header itself; see frontend/nginx.conf).
+  forward-headers-strategy: native
 
 app:
   seed-demo: false
+  auth:
+    # A bcrypt hash only, never a password: see the "hash-password" command. Empty default, so the startup check can
+    # say clearly that it is missing.
+    password-hash: ${APP_PASSWORD_HASH:}
