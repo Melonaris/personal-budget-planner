@@ -117,7 +117,9 @@ public class BudgetController {
                              @Pattern(regexp = "PRIMARY|FIXED|PERCENT") String kind, @DecimalMin("0") BigDecimal amount,
                              @Min(1) @Max(12) Integer timesPerYear,
                              @DecimalMin("0") BigDecimal limitAmount, @Min(0) @Max(240) Integer limitMonths,
-                             @DecimalMin("0") BigDecimal startBalance) {
+                             @DecimalMin("0") BigDecimal startBalance,
+                             /** Percentage position that takes the rounding rest; at most one, without a limit. */
+                             Boolean roundingSink) {
     }
 
     public record GroupView(GroupRow group, List<ItemRow> items) {
@@ -242,12 +244,18 @@ public class BudgetController {
         if (body.stream().filter(TargetBody::emergencyFund).count() > 1) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ONLY_ONE_EMERGENCY_FUND");
         }
+        List<TargetBody> sinks = body.stream().filter(t -> Boolean.TRUE.equals(t.roundingSink())).toList();
+        if (sinks.size() > 1 || sinks.stream().anyMatch(t -> !percent.contains(t) || t.emergencyFund()
+                || t.limitAmount() != null || t.limitMonths() != null)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_ROUNDING_SINK");
+        }
         scenarios.replaceTargets(id, body.stream()
                 .map(t -> new TargetRow(0, id, t.name(), t.kind() == null || "PERCENT".equals(t.kind()) ? t.share() : BigDecimal.ZERO,
                         t.emergencyFund(), 0, t.accountId(), t.kind() == null ? "PERCENT" : t.kind(),
                         t.amount() == null ? BigDecimal.ZERO : t.amount(),
                         t.timesPerYear() == null ? 12 : t.timesPerYear(), t.limitAmount(),
-                        t.limitMonths(), t.startBalance())).toList());
+                        t.limitMonths(), t.startBalance(),
+                        Boolean.TRUE.equals(t.roundingSink()))).toList());
         if (scenarios.find(me.id(), id).map(ScenarioRow::isBase).orElse(false)) {
             ledger.syncStartBalances(me.id()); // a new position with a start balance gets its opening entry
         }

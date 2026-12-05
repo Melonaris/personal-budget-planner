@@ -423,7 +423,7 @@ class TaxFetchServiceTest {
                 null, "LEDIG", "KONFESSIONSLOS", 0, null, null, new BigDecimal("0.03"), BigDecimal.TWO,
                 BigDecimal.valueOf(5), new BigDecimal("0.2"), BigDecimal.ZERO, 6, BigDecimal.ZERO));
         scenarios.insertTarget(sc, new ch.personalbudget.data.Rows.TargetRow(0, sc, "Säule 3a", BigDecimal.ZERO, false, -1,
-                null, "PRIMARY", BigDecimal.valueOf(105), 12, null, null, null), -1);
+                null, "PRIMARY", BigDecimal.valueOf(105), 12, null, null, null, false), -1);
         var ledger = new ch.personalbudget.data.LedgerRepo(jdbc);
         ledger.insert(u, "Notfallkonto", "OPENING", LocalDate.of(2025, 12, 31), BigDecimal.valueOf(10000), null, false);
         ledger.insert(u, "Anlage Fonds", "OPENING", LocalDate.of(2025, 12, 31), BigDecimal.valueOf(20000), null, false);

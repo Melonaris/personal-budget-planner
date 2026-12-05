@@ -93,6 +93,15 @@ class ApiIntegrationTest {
         return Long.parseLong(m.group(1));
     }
 
+    private long copyScenarioFrom(MockHttpSession s, long source, String name) throws Exception {
+        String body = mvc.perform(post("/api/scenarios").session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"%s\",\"copyFromId\":%d}".formatted(name, source)))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        Matcher m = Pattern.compile("\"id\":(\\d+)").matcher(body);
+        m.find();
+        return Long.parseLong(m.group(1));
+    }
+
     private static String scenarioJson(String name, int children) {
         return """
                 {"name":"%s","employerId":null,"year":2026,"municipalityId":null,"taxCivilStatus":"LEDIG",
@@ -246,7 +255,7 @@ class ApiIntegrationTest {
                 .andExpect(jsonPath("$.result.net").value(5351.45))
                 .andExpect(jsonPath("$.result.taxYearly").value(7020))
                 .andExpect(jsonPath("$.result.surplusPercent").value(48))
-                .andExpect(jsonPath("$.result.emergencyTarget").value(near(13730.0, 0.01)))
+                .andExpect(jsonPath("$.result.emergencyTarget").value(near(13730.04, 0.001)))
                 .andExpect(jsonPath("$.warnings").isEmpty());
     }
 
@@ -294,9 +303,9 @@ class ApiIntegrationTest {
                 .content("{\"name\":\"Miete\",\"amount\":1900}")).andExpect(status().isOk());
 
         mvc.perform(get("/api/scenarios/" + copy + "/calculation").session(s))
-                .andExpect(jsonPath("$.result.costsTotal").value(near(2978.3333, 0.001)));
+                .andExpect(jsonPath("$.result.costsTotal").value(near(2978.34, 0.001)));
         mvc.perform(get("/api/scenarios/" + base + "/calculation").session(s))
-                .andExpect(jsonPath("$.result.costsTotal").value(near(2478.3333, 0.001)));
+                .andExpect(jsonPath("$.result.costsTotal").value(near(2478.34, 0.001)));
     }
 
     @Test
@@ -320,7 +329,7 @@ class ApiIntegrationTest {
                 .content("{\"name\":\"Fixkosten\",\"active\":false}")).andExpect(status().isOk());
         mvc.perform(get("/api/scenarios/" + copy + "/calculation").session(s))
                 .andExpect(jsonPath("$.result.groupTotals.Fixkosten").value(0))
-                .andExpect(jsonPath("$.result.costsTotal").value(near(623.3333, 0.001)));
+                .andExpect(jsonPath("$.result.costsTotal").value(near(623.34, 0.001)));
     }
 
     // ---- tax profile belongs to the scenario ----
@@ -549,6 +558,68 @@ class ApiIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("[{\"name\":\"A\",\"share\":0.6,\"emergencyFund\":false},{\"name\":\"B\",\"share\":0.6,\"emergencyFund\":false}]"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void theRoundingSinkIsSavedCopiedAndUsedByTheSplit() throws Exception {
+        MockHttpSession s = demo();
+        long copy = copyScenario(s, "Mit Rest");
+        long second = 0;
+        try {
+            String a = "{\"name\":\"A\",\"share\":0.3333,\"emergencyFund\":false}";
+            String b = "{\"name\":\"B\",\"share\":0.3333,\"emergencyFund\":false,\"roundingSink\":true}";
+            String c = "{\"name\":\"C\",\"share\":0.3334,\"emergencyFund\":false,\"roundingSink\":false}";
+            putTargets(s, copy, "[" + a + "," + b + "," + c + "]").andExpect(status().isOk())
+                    .andExpect(jsonPath("$[0].roundingSink").value(false))
+                    .andExpect(jsonPath("$[1].roundingSink").value(true))
+                    .andExpect(jsonPath("$[2].roundingSink").value(false));
+
+            // the amounts are in whole Rappen and add up to what is split
+            String body = mvc.perform(get("/api/scenarios/" + copy + "/calculation").session(s))
+                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+            java.math.BigDecimal rest = number(body, "$.result.remainingToSplit");
+            java.math.BigDecimal sum = java.math.BigDecimal.ZERO;
+            for (String name : new String[]{"A", "B", "C"}) {
+                java.math.BigDecimal amount = number(body, "$.result.allocations." + name);
+                org.assertj.core.api.Assertions.assertThat(amount.stripTrailingZeros().scale()).isLessThanOrEqualTo(2);
+                sum = sum.add(amount);
+            }
+            org.assertj.core.api.Assertions.assertThat(sum).isEqualByComparingTo(rest);
+
+            second = copyScenarioFrom(s, copy, "Kopie mit Rest");
+            mvc.perform(get("/api/scenarios/" + second).session(s)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.savingsTargets[1].roundingSink").value(true));
+
+            // refused: two sinks, a limit (CHF or months), the emergency fund, a position that is not a percentage
+            String all = "\"share\":1,\"emergencyFund\":false,\"roundingSink\":true";
+            for (String bad : new String[]{
+                    "[" + b + "," + b.replace("\"B\"", "\"D\"") + "," + c + "]",
+                    "[{\"name\":\"A\"," + all + ",\"limitAmount\":100}]",
+                    "[{\"name\":\"A\"," + all + ",\"limitMonths\":3}]",
+                    "[{\"name\":\"A\"," + all.replace("\"emergencyFund\":false", "\"emergencyFund\":true") + "}]",
+                    "[{\"name\":\"A\",\"share\":0,\"emergencyFund\":false,\"kind\":\"FIXED\",\"amount\":5,\"roundingSink\":true}]",
+                    "[{\"name\":\"A\",\"share\":0,\"emergencyFund\":false,\"kind\":\"PRIMARY\",\"amount\":5,\"roundingSink\":true}]"}) {
+                putTargets(s, copy, bad).andExpect(status().isBadRequest());
+            }
+            mvc.perform(get("/api/scenarios/" + copy).session(s))
+                    .andExpect(jsonPath("$.savingsTargets.length()").value(3)); // nothing was replaced
+        } finally {
+            mvc.perform(delete("/api/scenarios/" + copy).session(s).with(csrf()));
+            if (second != 0) {
+                mvc.perform(delete("/api/scenarios/" + second).session(s).with(csrf()));
+            }
+        }
+    }
+
+    private org.springframework.test.web.servlet.ResultActions putTargets(MockHttpSession s, long scenario,
+                                                                          String json) throws Exception {
+        return mvc.perform(put("/api/scenarios/" + scenario + "/savings-targets").session(s).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(json));
+    }
+
+    private static java.math.BigDecimal number(String json, String path) {
+        Object value = com.jayway.jsonpath.JsonPath.read(json, path);
+        return new java.math.BigDecimal(value.toString());
     }
 
     @Test

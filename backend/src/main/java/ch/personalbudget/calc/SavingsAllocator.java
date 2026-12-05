@@ -15,19 +15,28 @@ import java.util.Map;
  * An entry can have a limit (room = limit - balance). When the room is used up the entry gets nothing; money that
  * does not fit goes to the other PERCENT entries in proportion to their shares (the "pot"). A FIXED entry never
  * gets more than its amount, so freed money is never given to it.
+ * <p>
+ * Every amount is in whole Rappen. PERCENT entries are rounded down, except one, the rounding sink, which gets
+ * what is left, so the amounts add up exactly. The sink is the flagged entry; if it cannot be used, the first
+ * open entry without a limit, else the first open one.
  */
 public final class SavingsAllocator {
 
     public enum Kind { FIXED, PERCENT }
 
     /** room = how much more the entry may receive (limit - balance, at least 0); null = no limit. */
-    public record Entry(String name, Kind kind, BigDecimal amount, BigDecimal share, BigDecimal room) {
+    public record Entry(String name, Kind kind, BigDecimal amount, BigDecimal share, BigDecimal room,
+                        boolean sink) {
         public static Entry fixed(String name, BigDecimal amount, BigDecimal room) {
-            return new Entry(name, Kind.FIXED, amount, BigDecimal.ZERO, room);
+            return new Entry(name, Kind.FIXED, amount, BigDecimal.ZERO, room, false);
         }
 
         public static Entry percent(String name, BigDecimal share, BigDecimal room) {
-            return new Entry(name, Kind.PERCENT, BigDecimal.ZERO, share, room);
+            return new Entry(name, Kind.PERCENT, BigDecimal.ZERO, share, room, false);
+        }
+
+        public Entry asSink() {
+            return new Entry(name, kind, amount, share, room, true);
         }
     }
 
@@ -42,7 +51,7 @@ public final class SavingsAllocator {
         for (Entry e : entries) {
             out.put(e.name(), BigDecimal.ZERO);
         }
-        BigDecimal left = available.signum() < 0 ? BigDecimal.ZERO : available;
+        BigDecimal left = Money.floorTo(available.max(BigDecimal.ZERO), Money.RAPPEN);
 
         for (Entry e : entries) {
             if (e.kind() != Kind.FIXED) {
@@ -52,6 +61,7 @@ public final class SavingsAllocator {
             if (e.room() != null) {
                 give = give.min(e.room().max(BigDecimal.ZERO));
             }
+            give = Money.floorTo(give, Money.RAPPEN);
             out.put(e.name(), give);
             left = left.subtract(give);
         }
@@ -72,25 +82,39 @@ public final class SavingsAllocator {
             for (Entry e : open) {
                 BigDecimal want = left.multiply(e.share()).divide(totalShare, 12, java.math.RoundingMode.HALF_EVEN);
                 if (e.room() != null && want.compareTo(e.room()) > 0) {
-                    out.put(e.name(), e.room());
-                    left = left.subtract(e.room());
+                    BigDecimal room = Money.floorTo(e.room(), Money.RAPPEN);
+                    out.put(e.name(), room);
+                    left = left.subtract(room);
                     open.remove(e);
                     again = true;
                     break;
                 }
             }
             if (!again) {
+                Entry sink = sinkOf(open);
+                BigDecimal rest = left;
                 for (Entry e : open) {
+                    if (e == sink) {
+                        continue;
+                    }
                     BigDecimal want = left.multiply(e.share()).divide(totalShare, 12, java.math.RoundingMode.HALF_EVEN);
-                    out.put(e.name(), want);
+                    BigDecimal give = Money.floorTo(want, Money.RAPPEN);
+                    out.put(e.name(), give);
+                    rest = rest.subtract(give);
                 }
-                BigDecimal given = open.stream().map(e -> out.get(e.name())).reduce(BigDecimal.ZERO, BigDecimal::add);
-                left = left.subtract(given);
+                BigDecimal give = sink.room() == null ? rest : rest.min(Money.floorTo(sink.room(), Money.RAPPEN));
+                out.put(sink.name(), give);
+                left = rest.subtract(give);
             }
         }
-        if (left.abs().compareTo(new BigDecimal("0.000000001")) < 0) {
-            left = BigDecimal.ZERO; // rounding dust of the divisions
-        }
         return new Allocation(out, left);
+    }
+
+    /** Only entries with a share can take the rest; the caller makes sure there is at least one. */
+    private static Entry sinkOf(List<Entry> open) {
+        List<Entry> possible = open.stream().filter(e -> e.share().signum() > 0).toList();
+        return possible.stream().filter(e -> e.sink() && e.room() == null).findFirst()
+                .or(() -> possible.stream().filter(e -> e.room() == null).findFirst())
+                .orElse(possible.get(0));
     }
 }

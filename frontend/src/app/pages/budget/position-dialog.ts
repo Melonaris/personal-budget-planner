@@ -160,6 +160,7 @@ export class PositionDialog {
       startBalance: this.startBalance(),
       emergencyFund: old?.emergencyFund ?? false,
       accountId: this.accountId(),
+      roundingSink: old?.roundingSink ?? false,
     });
   }
 }

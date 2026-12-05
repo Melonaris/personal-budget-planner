@@ -282,6 +282,7 @@
     "savingsShare": "Sparanteil"
   },
   "error": {
+    "INVALID_ROUNDING_SINK": "Den Rundungsrest kann nur ein Prozentanteil ohne Limite erhalten.",
     "NO_EMPLOYER": "Diesem Szenario ist noch kein Arbeitgeber zugeordnet. Öffne die Szenario-Einstellungen und wähle einen.",
     "NO_SALARY_SETTINGS": "Für diesen Arbeitgeber fehlen Lohn oder Abzüge. Erfasse sie unter «Lohn».",
     "NO_MUNICIPALITY": "Diesem Szenario ist noch keine Steuergemeinde zugeordnet.",
@@ -533,6 +534,11 @@
     "manual": "Nicht gefunden? Manuell erfassen"
   },
   "savingsDialog": {
+    "sink": "{{name}} erhält den Rundungsrest",
+    "sinkShort": "Rest",
+    "sinkHelp": "Prozentanteile werden auf ganze Rappen abgerundet. Die mit «Rest» markierte Position erhält, was übrig bleibt. Zur Wahl stehen nur Positionen ohne Limite.",
+    "sinkMoved": "«{{from}}» hat jetzt eine Limite. Den Rundungsrest erhält neu «{{to}}».",
+    "noSink": "Alle Prozentanteile haben eine Limite. Den Rundungsrest erhält die erste Position, die noch nicht voll ist. Sind alle voll, bleibt das Geld unverteilt.",
     "title": "Sparen konfigurieren",
     "edit": "Konfigurieren",
     "help": "Ein Fixbetrag wird immer zuerst und in voller Höhe gespart, auch bei kleinem Einkommen (z. B. Säule 3a). Ein Betragsziel wird angestrebt, aber nur so weit, wie noch Geld übrig ist. Den Rest teilen die Prozentanteile untereinander auf.",
