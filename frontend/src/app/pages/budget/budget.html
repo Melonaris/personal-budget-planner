@@ -145,12 +145,12 @@
           }
           <table class="kv">
             <tbody>
-              @for (a of primaryRows(); track a[0]) {
-                <tr class="sub"><th scope="row">{{ a[0] }}</th><td>−{{ a[1] | chf }}</td></tr>
+              @for (t of primaryRows(); track t.id) {
+                <tr class="sub"><th scope="row">{{ t.name }}</th><td>−{{ t.amount | chf }}</td></tr>
               }
               <tr class="total"><th scope="row">{{ 'savings.toSplit' | translate }}</th><td>@if (full) { {{ r.remainingToSplit | chf }} } @else { <ng-container *ngTemplateOutlet="pending" /> }</td></tr>
-              @for (a of allocations(); track a[0]) {
-                <tr class="sub"><th scope="row">{{ a[0] }}</th><td>{{ a[1] | chf }}</td></tr>
+              @for (t of splitRows(); track t.id) {
+                <tr class="sub"><th scope="row">{{ t.name }}</th><td>{{ t.amount | chf }}</td></tr>
               }
             </tbody>
           </table>
@@ -162,93 +162,21 @@
 
     <!-- groups and items -->
     <section class="groups stack" [attr.aria-label]="'group.title' | translate">
-      @for (gv of detail()!.groups; track gv.group.id) {
-        @if (gv.group.kind === 'SAVINGS') { <ng-container *ngTemplateOutlet="creditsCard" /> }
-        @if (!gv.group.hidden) {
-        <article class="card" [class.off]="!gv.group.active">
-          <header class="row">
-            @if (!isBase() || !gv.group.active) {
-            <button type="button" class="count-toggle" [attr.aria-pressed]="!gv.group.active" (click)="toggleGroup(gv.group)"
-                    [attr.title]="(gv.group.active ? 'group.countOn' : 'group.countOff') | translate"
-                    [attr.aria-label]="(gv.group.active ? 'group.countOn' : 'group.countOff') | translate">
-              @if (gv.group.active) { <ng-container *ngTemplateOutlet="eyeIcon" /> } @else { <ng-container *ngTemplateOutlet="eyeOffIcon" /> }
-            </button>
-            }
-            <h2 class="grow">
-              <button type="button" class="group-title" [attr.aria-expanded]="!isCollapsed(gv.group.id)"
-                      [attr.title]="(isCollapsed(gv.group.id) ? 'group.expand' : 'group.collapse') | translate"
-                      (click)="toggleCollapsed(gv.group.id)">
-                <span class="chev" aria-hidden="true">{{ isCollapsed(gv.group.id) ? '▸' : '▾' }}</span>{{ gv.group.name }}
-              </button>
-            </h2>
-            <span class="total num">
-              @if (gv.group.kind !== 'SAVINGS') { {{ shown()?.result?.groupTotals?.[gv.group.name] | chf }} }
-              @else if (result()) { {{ savingsTotal() | chf }} }
-              @else { <ng-container *ngTemplateOutlet="pending" /> }
-            </span>
-          </header>
-          @if (!isCollapsed(gv.group.id)) {
-          @if (gv.group.kind === 'SAVINGS') {
-            <!-- primary: Säule 3a first, then own positions -->
-            <ul class="items">
-              @for (a of primaryRows(); track a[0]) {
-                <ng-container *ngTemplateOutlet="settingsRow; context: { name: a[0], amount: a[1] }" />
-              }
-              @for (i of slotItems(gv, 'PRIMARY'); track i.id) {
-                <ng-container *ngTemplateOutlet="itemRow; context: { $implicit: i, gv: gv }" />
-              }
-            </ul>
-            <!-- the divider only separates: it needs at least one position above and one below -->
-            @if (!taxDataMissing() && (primaryRows().length || slotItems(gv, 'PRIMARY').length) && (allocations().length || slotItems(gv, 'SECONDARY').length)) {
-              <hr class="slot-divider" />
-            }
-            @if (taxDataMissing()) {
-              <!-- the split needs the tax data: the note stands in for everything below the separator -->
-              <div class="banner warn small no-tax" role="status">{{ 'savings.noTaxData' | translate }}</div>
-            } @else {
-              <!-- secondary: the savings targets (emergency fund, investment, savings), then own positions -->
-              <ul class="items">
-                @for (a of allocations(); track a[0]) {
-                  <ng-container *ngTemplateOutlet="settingsRow; context: { name: a[0], amount: a[1] }" />
-                }
-                @for (i of slotItems(gv, 'SECONDARY'); track i.id) {
-                  <ng-container *ngTemplateOutlet="itemRow; context: { $implicit: i, gv: gv }" />
-                }
-              </ul>
-            }
-          } @else {
-            <ul class="items">
-              @for (i of gv.items; track i.id) {
-                <ng-container *ngTemplateOutlet="itemRow; context: { $implicit: i, gv: gv }" />
-              }
-            </ul>
-          }
-          <div class="row group-footer">
-            @if (gv.group.kind !== 'SAVINGS') {
-              <button type="button" class="secondary" (click)="itemDialog.set({ item: null, groupId: gv.group.id, savings: false })">+ {{ 'item.new' | translate }}</button>
-            }
-            <span class="grow"></span>
-            <div class="menu">
-              <button type="button" class="icon menu-button" aria-haspopup="menu" [attr.aria-expanded]="openMenu() === gv.group.id"
-                      [attr.aria-label]="'group.menu' | translate" (click)="toggleMenu(gv.group.id)">⋯</button>
-              @if (openMenu() === gv.group.id) {
-                <div class="menu-pop" role="menu">
-                  @if (gv.group.kind === 'SAVINGS') {
-                    <button type="button" role="menuitem" class="menu-item" (click)="openMenu.set(null); savingsOpen.set(true)">{{ 'savingsDialog.edit' | translate }}</button>
-                  }
-                  <button type="button" role="menuitem" class="menu-item" (click)="openMenu.set(null); nameAction.set({ kind: 'renameGroup', group: gv.group })">{{ 'group.rename' | translate }}</button>
-                  @if (gv.group.kind !== 'SAVINGS') {
-                    <button type="button" role="menuitem" class="menu-item danger-text" (click)="openMenu.set(null); deleteGroup(gv.group)">{{ 'common.delete' | translate }}</button>
-                  }
-                </div>
-              }
+      <!-- only the other groups can be reordered: the Kredite and Sparen groups stay below them -->
+      @if (normalGroups().length) {
+        <div class="stack" cdkDropList (cdkDropListDropped)="dropped($event, moveGroup.bind(this))">
+          @for (gv of normalGroups(); track gv.group.id; let n = $index) {
+            <div cdkDrag cdkDragLockAxis="y" cdkDragPreviewContainer="parent" [cdkDragDisabled]="normalGroups().length < 2"
+                 appElementInjector #here="appElementInjector">
+              <ng-container *ngTemplateOutlet="groupCard; context: { $implicit: gv, index: n }; injector: here.injector" />
             </div>
-          </div>
           }
-        </article>
-        }
+        </div>
       }
-      @if (!savingsGroup()) { <ng-container *ngTemplateOutlet="creditsCard" /> }
+      <ng-container *ngTemplateOutlet="creditsCard" />
+      @if (savingsGroup(); as sg) {
+        @if (!sg.group.hidden) { <ng-container *ngTemplateOutlet="groupCard; context: { $implicit: sg, index: null }" /> }
+      }
       <button type="button" class="secondary add-group" (click)="nameAction.set({ kind: 'newGroup' })">+ {{ 'group.new' | translate }}</button>
       @if (detail()!.credits.length === 0) {
         <button type="button" class="secondary add-group" (click)="creditPicker.set(true)">+ {{ 'credit.add' | translate }}</button>
@@ -276,6 +204,7 @@
   @if (detail()!.credits.length > 0) {
     <article class="card">
       <header class="row">
+        <span class="drag-spacer"></span>
         @if (!isBase()) { <span class="count-spacer"></span> }
         <h2 class="grow">
           <button type="button" class="group-title" [attr.aria-expanded]="!isCollapsed(CREDITS_ID)"
@@ -291,6 +220,7 @@
           @for (c of detail()!.credits; track c.credit.id) {
             <!-- struck through when switched off by hand, only grey while its repayment has not started -->
             <li [class.off]="c.active === false">
+              <span class="drag-spacer"></span>
               @if (!isBase()) {
                 <button type="button" class="count-toggle" [attr.aria-pressed]="!c.countsNow" (click)="toggleCredit(c)"
                         [attr.title]="(c.countsNow ? 'credit.countOn' : 'credit.countOff') | translate"
@@ -314,36 +244,141 @@
   }
 </ng-template>
 
-<!-- a row that comes from the scenario settings (Säule 3a, savings targets); click opens them -->
-<ng-template #settingsRow let-name="name" let-amount="amount">
-  <li>
-    @if (!isBase()) { <span class="count-spacer"></span> }
-    <button type="button" class="item-main" (click)="openDetail(name)">
-      <span class="name">{{ name }}</span>
-    </button>
-    <span class="num amount">{{ amount | chf }}</span>
-  </li>
+<!-- one group; index: its place among the groups that can be reordered, null for the Sparen group -->
+<ng-template #groupCard let-gv let-index="index">
+  <article class="card" [class.off]="!gv.group.active">
+    <header class="row">
+      @if (index !== null && normalGroups().length > 1) {
+        <button type="button" cdkDragHandle class="drag-handle"
+                [attr.aria-label]="'order.handle' | translate: { name: gv.group.name }"
+                [attr.title]="'order.handle' | translate: { name: gv.group.name }"
+                (keydown.arrowup)="arrowMove($event, moveGroup.bind(this, index, index - 1))"
+                (keydown.arrowdown)="arrowMove($event, moveGroup.bind(this, index, index + 1))">⠿</button>
+      } @else { <span class="drag-spacer"></span> }
+      @if (!isBase() || !gv.group.active) {
+      <button type="button" class="count-toggle" [attr.aria-pressed]="!gv.group.active" (click)="toggleGroup(gv.group)"
+              [attr.title]="(gv.group.active ? 'group.countOn' : 'group.countOff') | translate"
+              [attr.aria-label]="(gv.group.active ? 'group.countOn' : 'group.countOff') | translate">
+        @if (gv.group.active) { <ng-container *ngTemplateOutlet="eyeIcon" /> } @else { <ng-container *ngTemplateOutlet="eyeOffIcon" /> }
+      </button>
+      }
+      <h2 class="grow">
+        <button type="button" class="group-title" [attr.aria-expanded]="!isCollapsed(gv.group.id)"
+                [attr.title]="(isCollapsed(gv.group.id) ? 'group.expand' : 'group.collapse') | translate"
+                (click)="toggleCollapsed(gv.group.id)">
+          <span class="chev" aria-hidden="true">{{ isCollapsed(gv.group.id) ? '▸' : '▾' }}</span>{{ gv.group.name }}
+        </button>
+      </h2>
+      <span class="total num">
+        @if (gv.group.kind !== 'SAVINGS') { {{ shown()?.result?.groupTotals?.[gv.group.name] | chf }} }
+        @else if (result()) { {{ savingsTotal() | chf }} }
+        @else { <ng-container *ngTemplateOutlet="pending" /> }
+      </span>
+    </header>
+    @if (!isCollapsed(gv.group.id)) {
+      @if (gv.group.kind === 'SAVINGS') {
+        <!-- primary: Säule 3a first, then own positions -->
+        <div class="slot">
+          <ng-container *ngTemplateOutlet="targetList; context: { rows: primaryRows(), rule: 'PRIMARY' }" />
+          <ng-container *ngTemplateOutlet="itemList; context: { items: slotItems(gv, 'PRIMARY'), gv: gv, slot: 'PRIMARY' }" />
+        </div>
+        <!-- the divider only separates: it needs at least one position above and one below -->
+        @if (!taxDataMissing() && (primaryRows().length || slotItems(gv, 'PRIMARY').length) && (fixedRows().length || percentRows().length || slotItems(gv, 'SECONDARY').length)) {
+          <hr class="slot-divider" />
+        }
+        @if (taxDataMissing()) {
+          <!-- the split needs the tax data: the note stands in for everything below the separator -->
+          <div class="banner warn small no-tax" role="status">{{ 'savings.noTaxData' | translate }}</div>
+        } @else {
+          <!-- secondary: fixed amounts, then percentages, then own positions; each is reordered on its own -->
+          <div class="slot">
+            <ng-container *ngTemplateOutlet="targetList; context: { rows: fixedRows(), rule: 'FIXED' }" />
+            <ng-container *ngTemplateOutlet="targetList; context: { rows: percentRows(), rule: 'PERCENT' }" />
+            <ng-container *ngTemplateOutlet="itemList; context: { items: slotItems(gv, 'SECONDARY'), gv: gv, slot: 'SECONDARY' }" />
+          </div>
+        }
+      } @else {
+        <ng-container *ngTemplateOutlet="itemList; context: { items: gv.items, gv: gv, slot: null }" />
+      }
+      <div class="row group-footer">
+        @if (gv.group.kind !== 'SAVINGS') {
+          <button type="button" class="secondary" (click)="itemDialog.set({ item: null, groupId: gv.group.id, savings: false })">+ {{ 'item.new' | translate }}</button>
+        }
+        <span class="grow"></span>
+        <div class="menu">
+          <button type="button" class="icon menu-button" aria-haspopup="menu" [attr.aria-expanded]="openMenu() === gv.group.id"
+                  [attr.aria-label]="'group.menu' | translate" (click)="toggleMenu(gv.group.id)">⋯</button>
+          @if (openMenu() === gv.group.id) {
+            <div class="menu-pop" role="menu">
+              @if (gv.group.kind === 'SAVINGS') {
+                <button type="button" role="menuitem" class="menu-item" (click)="openMenu.set(null); savingsOpen.set(true)">{{ 'savingsDialog.edit' | translate }}</button>
+              }
+              <button type="button" role="menuitem" class="menu-item" (click)="openMenu.set(null); nameAction.set({ kind: 'renameGroup', group: gv.group })">{{ 'group.rename' | translate }}</button>
+              @if (gv.group.kind !== 'SAVINGS') {
+                <button type="button" role="menuitem" class="menu-item danger-text" (click)="openMenu.set(null); deleteGroup(gv.group)">{{ 'common.delete' | translate }}</button>
+              }
+            </div>
+          }
+        </div>
+      </div>
+    }
+  </article>
 </ng-template>
 
-<!-- one item row; gv is the group it belongs to -->
-<ng-template #itemRow let-i let-gv="gv">
-  <!-- struck through when the group or the item itself is not counted; the item keeps its own flag -->
-  <li [class.off]="!gv.group.active || !i.active">
-    @if (!isBase() || !i.active) {
-    <button type="button" class="count-toggle" [attr.aria-pressed]="!i.active" (click)="toggleItem(i, 'active')"
-            [attr.title]="(i.active ? 'item.countOn' : 'item.countOff') | translate"
-            [attr.aria-label]="(i.active ? 'item.countOn' : 'item.countOff') | translate">
-      @if (gv.group.active && i.active) { <ng-container *ngTemplateOutlet="eyeIcon" /> } @else { <ng-container *ngTemplateOutlet="eyeOffIcon" /> }
-    </button>
+<!-- rows that come from the scenario settings (Säule 3a, savings targets) of one rule; click opens them -->
+<ng-template #targetList let-rows="rows" let-rule="rule">
+  <ul class="items" cdkDropList (cdkDropListDropped)="dropped($event, moveTarget.bind(this, rule))">
+    @for (t of rows; track t.id; let n = $index) {
+      <li cdkDrag cdkDragLockAxis="y" cdkDragPreviewContainer="parent" [cdkDragDisabled]="rows.length < 2">
+        @if (rows.length > 1) {
+          <!-- fixed amounts are paid in this order, so the handle says that moving them matters -->
+          <button type="button" cdkDragHandle class="drag-handle"
+                  [attr.aria-label]="(rule === 'FIXED' ? 'order.handleFixed' : 'order.handle') | translate: { name: t.name }"
+                  [attr.title]="(rule === 'FIXED' ? 'order.handleFixed' : 'order.handle') | translate: { name: t.name }"
+                  (keydown.arrowup)="arrowMove($event, moveTarget.bind(this, rule, n, n - 1))"
+                  (keydown.arrowdown)="arrowMove($event, moveTarget.bind(this, rule, n, n + 1))">⠿</button>
+        } @else { <span class="drag-spacer"></span> }
+        @if (!isBase()) { <span class="count-spacer"></span> }
+        <button type="button" class="item-main" (click)="openDetail(t.name)">
+          <span class="name">{{ t.name }}</span>
+        </button>
+        <span class="num amount">{{ t.amount | chf }}</span>
+      </li>
     }
-    <button type="button" class="item-main" (click)="itemDialog.set({ item: i, groupId: gv.group.id, savings: gv.group.kind === 'SAVINGS' })">
-      <span class="name">{{ i.name }}</span>
-      <span class="meta muted small">{{ intervalKey(i) | translate: { n: i.timesPerYear } }}
-        · {{ i.amount | chf }}{{ i.sharedBy > 1 ? ' ÷ ' + i.sharedBy : '' }}
-        @if (gv.group.kind === 'SAVINGS') { · {{ (i.free ? 'savings.free' : 'savings.bound') | translate }} }</span>
-    </button>
-    <span class="num amount">{{ shown()?.itemMonthly?.[i.id] | chf }}</span>
-  </li>
+  </ul>
+</ng-template>
+
+<!-- item rows of the group gv; slot: the part of the Sparen group they are in -->
+<ng-template #itemList let-items="items" let-gv="gv" let-slot="slot">
+  <ul class="items" cdkDropList (cdkDropListDropped)="dropped($event, moveItem.bind(this, gv, slot))">
+    @for (i of items; track i.id; let n = $index) {
+      <!-- struck through when the group or the item itself is not counted; the item keeps its own flag -->
+      <li cdkDrag cdkDragLockAxis="y" cdkDragPreviewContainer="parent" [cdkDragDisabled]="items.length < 2"
+          [class.off]="!gv.group.active || !i.active">
+        @if (items.length > 1) {
+          <button type="button" cdkDragHandle class="drag-handle"
+                  [attr.aria-label]="'order.handle' | translate: { name: i.name }"
+                  [attr.title]="'order.handle' | translate: { name: i.name }"
+                  (keydown.arrowup)="arrowMove($event, moveItem.bind(this, gv, slot, n, n - 1))"
+                  (keydown.arrowdown)="arrowMove($event, moveItem.bind(this, gv, slot, n, n + 1))">⠿</button>
+        } @else { <span class="drag-spacer"></span> }
+        @if (!isBase() || !i.active) {
+        <button type="button" class="count-toggle" [attr.aria-pressed]="!i.active" (click)="toggleItem(i, 'active')"
+                [attr.title]="(i.active ? 'item.countOn' : 'item.countOff') | translate"
+                [attr.aria-label]="(i.active ? 'item.countOn' : 'item.countOff') | translate">
+          @if (gv.group.active && i.active) { <ng-container *ngTemplateOutlet="eyeIcon" /> } @else { <ng-container *ngTemplateOutlet="eyeOffIcon" /> }
+        </button>
+        }
+        <button type="button" class="item-main" (click)="itemDialog.set({ item: i, groupId: gv.group.id, savings: gv.group.kind === 'SAVINGS' })">
+          <span class="name">{{ i.name }}</span>
+          <span class="meta muted small">{{ intervalKey(i) | translate: { n: i.timesPerYear } }}
+            · {{ i.amount | chf }}{{ i.sharedBy > 1 ? ' ÷ ' + i.sharedBy : '' }}
+            @if (gv.group.kind === 'SAVINGS') { · {{ (i.free ? 'savings.free' : 'savings.bound') | translate }} }</span>
+        </button>
+        <span class="num amount">{{ shown()?.itemMonthly?.[i.id] | chf }}</span>
+      </li>
+    }
+  </ul>
 </ng-template>
 
 <!-- eye = counted in the budget, eye with a slash = not counted -->

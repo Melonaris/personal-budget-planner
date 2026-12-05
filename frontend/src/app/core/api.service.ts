@@ -55,6 +55,17 @@ export class ApiService {
   updateItem(id: number, body: ItemBody): Observable<Item> { return this.http.put<Item>(`/api/items/${id}`, body); }
   deleteItem(id: number): Observable<void> { return this.http.delete<void>(`/api/items/${id}`); }
 
+  // order: all ids of the list, in their new order
+  orderGroups(scenarioId: number, ids: number[]): Observable<void> {
+    return this.http.put<void>(`/api/scenarios/${scenarioId}/groups/order`, ids);
+  }
+  orderItems(groupId: number, ids: number[]): Observable<void> {
+    return this.http.put<void>(`/api/groups/${groupId}/items/order`, ids);
+  }
+  orderTargets(scenarioId: number, ids: number[]): Observable<void> {
+    return this.http.put<void>(`/api/scenarios/${scenarioId}/savings-targets/order`, ids);
+  }
+
   // accounts, credits, transfers
   accounts(): Observable<Account[]> { return this.http.get<Account[]>('/api/accounts'); }
   addAccount(body: AccountBody): Observable<Account> { return this.http.post<Account>('/api/accounts', body); }

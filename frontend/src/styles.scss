@@ -146,3 +146,14 @@ dialog::backdrop { background: rgba(20, 30, 45, .5); }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } .spinner { animation: none; } }
+
+/* drag and drop: only the handle drags, so rows stay clickable and phones can still scroll */
+.drag-handle, .drag-spacer { flex: none; width: 24px; }
+.drag-handle {
+  align-self: stretch; min-height: 30px; padding: 0; justify-content: center;
+  background: none; border: none; border-radius: 6px; color: #b8c0cc; cursor: grab; touch-action: none;
+}
+.drag-handle:hover:not(:disabled), .drag-handle:focus-visible { background: var(--primary-soft); color: var(--primary-dark); }
+.cdk-drag-preview { box-shadow: 0 6px 18px rgba(20, 30, 45, .18); background: #fff; border-radius: 8px; }
+.cdk-drag-placeholder { opacity: .35; }
+.cdk-drag-animating, .cdk-drop-list-dragging .cdk-drag:not(.cdk-drag-placeholder) { transition: transform 200ms ease; }

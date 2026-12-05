@@ -98,6 +98,10 @@
     "collapse": "Einklappen",
     "expand": "Ausklappen"
   },
+  "order": {
+    "handle": "«{{name}}» verschieben: ziehen oder Pfeiltasten",
+    "handleFixed": "«{{name}}» verschieben: ziehen oder Pfeiltasten. Fixbeträge werden von oben nach unten bezahlt."
+  },
   "item": {
     "new": "Neue Position",
     "edit": "Position bearbeiten",
@@ -288,6 +292,8 @@
     "BASE_SCENARIO_CANNOT_BE_DELETED": "Das Basis-Szenario kann nicht gelöscht werden.",
     "UNKNOWN_EMPLOYER": "Diesen Arbeitgeber gibt es nicht.",
     "UNKNOWN_MUNICIPALITY": "Diese Gemeinde existiert nicht.",
+    "ORDER_OUTDATED": "Die Liste hat sich inzwischen geändert. Bitte noch einmal sortieren.",
+    "ORDER_MIXES_RULES": "So lässt sich nicht sortieren: zuerst die primären Positionen, dann Fixbeträge, dann Prozente.",
     "SHARES_MUST_BE_100_PERCENT": "Die Anteile müssen zusammen 100 % ergeben.",
     "SAVINGS_NOT_EMPTY": "Die Gruppe «Sparen» enthält Positionen und kann nicht ausgeblendet werden.",
     "SAVINGS_GROUP_REQUIRED": "Die Gruppe «Sparen» kann nicht gelöscht werden. Sie lässt sich in den Szenario-Einstellungen ausblenden.",
