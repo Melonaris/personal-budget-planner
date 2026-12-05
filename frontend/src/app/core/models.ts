@@ -174,6 +174,21 @@ export interface Employer {
   hasThirteenthSalary: boolean;
   paymentsPerYear: number;
   thirteenthMonths: number[];
+  hasMonthlyBonus: boolean;
+}
+
+/** One version of the monthly bonus: valid from a date until the next version. */
+export interface Bonus {
+  id: number;
+  employerId: number;
+  validFrom: string;
+  amount: number;
+}
+
+/** A version to save; validFrom is left out for a new employer (valid from the entry date). */
+export interface BonusBody {
+  validFrom?: string;
+  amount: number;
 }
 
 /** One version of the deductions: valid from a date until the next version. Rates are fractions (0.053 = 5.3 %). */
@@ -201,11 +216,15 @@ export interface EmployerBody {
   thirteenthMonths: number[];
   /** only when an employer is created: the deductions valid from the entry date */
   deduction?: DeductionValues;
+  hasMonthlyBonus: boolean;
+  /** new or changed bonus versions; the others are kept */
+  bonuses: BonusBody[];
 }
 
 export interface EmployerView {
   employer: Employer;
   deductions: Deduction[];
+  bonuses: Bonus[];
 }
 
 export interface Municipality {

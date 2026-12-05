@@ -68,11 +68,15 @@ table.kv tr.tax-loading td { text-align: left; padding: .2rem 0; }
 /* Sparen group: a divider between primary and secondary */
 /* one single, thicker line: no extra space above and no row border below it */
 .slot-divider { border: none; border-top: 3px solid #98a3b3; margin: 0; }
-.items:has(+ .slot-divider) { margin-bottom: 0; }
-.slot-divider + .items li:first-child { border-top: none; }
 /* a slot without positions takes no room */
 .items:empty { display: none; }
 .count-spacer { flex: none; width: 30px; }
+/* the two parts of the Sparen group consist of several lists, each reordered on its own */
+.slot { margin-bottom: .75rem; }
+.slot .items { margin: 0; }
+.slot:has(+ .slot-divider) { margin-bottom: 0; }
+.slot-divider + .slot .items:first-child li:first-child { border-top: none; }
+
 
 /* footer of a group: new item on the left, "⋯" menu on the right */
 .group-footer { margin-top: .25rem; }

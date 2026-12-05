@@ -64,6 +64,14 @@ public class AccountController {
         return get(me, id);
     }
 
+    /** All accounts of the user, in their new order. Lists and the transfer summary follow it. */
+    @PutMapping("/order")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void order(@AuthenticationPrincipal AppUser me, @RequestBody List<Long> ids) {
+        NewOrder.checkSameIds(ids, accounts.list(me.id()).stream().map(AccountRow::id).toList());
+        accounts.order(me.id(), ids);
+    }
+
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@AuthenticationPrincipal AppUser me, @PathVariable long id) {

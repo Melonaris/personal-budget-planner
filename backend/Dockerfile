@@ -10,6 +10,8 @@ COPY src src
 RUN ./mvnw -B -q package -DskipTests
 
 FROM eclipse-temurin:21-jre
+# links the ghcr.io package to its repository
+LABEL org.opencontainers.image.source="https://github.com/Melonaris/personal-budget-planner"
 RUN useradd --system --uid 10001 --no-create-home app
 WORKDIR /app
 COPY --from=build /build/target/*.jar app.jar

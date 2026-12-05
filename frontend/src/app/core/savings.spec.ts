@@ -60,3 +60,17 @@ describe('changeLabel', () => {
     expect(changeLabel(0, t)).toBe('keine Änderung');
   });
 });
+
+import { emergencyIndex } from './savings';
+
+describe('emergencyIndex', () => {
+  const months = { rule: 'FIXED' as const, limitKind: 'MONTHS' as const, emergencyFund: false };
+  it('keeps the emergency fund where it is, also below another position with a limit in months', () => {
+    expect(emergencyIndex([months, { ...months, emergencyFund: true }])).toBe(1);
+  });
+  it('else takes the first with a limit in months, never a primary one', () => {
+    expect(emergencyIndex([{ ...months, rule: 'PRIMARY' }, months])).toBe(1);
+    expect(emergencyIndex([{ ...months, limitKind: 'NONE', emergencyFund: true }, months])).toBe(1);
+    expect(emergencyIndex([])).toBe(-1);
+  });
+});

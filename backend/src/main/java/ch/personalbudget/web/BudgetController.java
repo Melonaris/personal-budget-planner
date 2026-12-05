@@ -40,6 +40,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 /** Scenarios, budget groups, budget items, savings targets and the calculation. */
 @RestController
@@ -261,7 +262,7 @@ public class BudgetController {
                              @Valid @RequestBody GroupBody body) {
         scenario(me, id);
         checkSwitch(me, id, true, body.active());
-        int order = body.sortOrder() != null ? body.sortOrder() : scenarios.groups(id).size();
+        int order = body.sortOrder() != null ? body.sortOrder() : scenarios.nextGroupOrder(id);
         long gid = scenarios.insertGroup(id, body.name().trim(), body.active() == null || body.active(), order);
         return group(me, gid);
     }
@@ -303,7 +304,7 @@ public class BudgetController {
                            @Valid @RequestBody ItemBody b) {
         checkSwitch(me, group(me, id).scenarioId(), true, b.active());
         checkAccount(me, b.accountId());
-        int order = b.sortOrder() != null ? b.sortOrder() : scenarios.items(id).size();
+        int order = b.sortOrder() != null ? b.sortOrder() : scenarios.nextItemOrder(id);
         long iid = scenarios.insertItem(id, b.name().trim(), b.amount(), orElse(b.timesPerYear(), 12),
                 b.kind() == null ? "FIXED" : b.kind(), orElse(b.sharedBy(), 1), flag(b.active(), true),
                 flag(b.essential(), false), b.note(), order, b.accountId(), b.savingsSlot(), flag(b.free(), false));
@@ -329,6 +330,43 @@ public class BudgetController {
     public void deleteItem(@AuthenticationPrincipal AppUser me, @PathVariable long id) {
         item(me, id);
         scenarios.deleteItem(id);
+    }
+
+    // ---- order: each call takes all ids of the list, in their new order ----
+
+    /** All groups except the Sparen group, which always stays last. */
+    @PutMapping("/scenarios/{id}/groups/order")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void orderGroups(@AuthenticationPrincipal AppUser me, @PathVariable long id, @RequestBody List<Long> ids) {
+        scenario(me, id);
+        NewOrder.checkSameIds(ids, scenarios.groups(id).stream().filter(g -> !"SAVINGS".equals(g.kind()))
+                .map(GroupRow::id).toList());
+        scenarios.orderGroups(ids);
+    }
+
+    @PutMapping("/groups/{id}/items/order")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void orderItems(@AuthenticationPrincipal AppUser me, @PathVariable long id, @RequestBody List<Long> ids) {
+        group(me, id);
+        NewOrder.checkSameIds(ids, scenarios.items(id).stream().map(ItemRow::id).toList());
+        scenarios.orderItems(ids);
+    }
+
+    /** PRIMARY positions stay before FIXED ones and those before PERCENT ones: the order they are paid in. */
+    @PutMapping("/scenarios/{id}/savings-targets/order")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void orderTargets(@AuthenticationPrincipal AppUser me, @PathVariable long id, @RequestBody List<Long> ids) {
+        scenario(me, id);
+        Map<Long, String> kinds = scenarios.targets(id).stream()
+                .collect(Collectors.toMap(TargetRow::id, TargetRow::kind));
+        NewOrder.checkSameIds(ids, kinds.keySet());
+        List<String> rules = List.of("PRIMARY", "FIXED", "PERCENT");
+        for (int i = 1; i < ids.size(); i++) {
+            if (rules.indexOf(kinds.get(ids.get(i - 1))) > rules.indexOf(kinds.get(ids.get(i)))) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ORDER_MIXES_RULES");
+            }
+        }
+        scenarios.orderTargets(ids);
     }
 
     // ---- calculation ----

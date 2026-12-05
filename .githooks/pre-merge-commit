@@ -1,0 +1,13 @@
+#!/bin/sh
+# main only takes releases and hotfixes (README.md -> "Git workflow"). Git runs this before it commits a merge without
+# conflicts; a merge with conflicts is checked by pre-commit instead.
+[ "$(git symbolic-ref --quiet --short HEAD 2>/dev/null)" = main ] || exit 0
+# git merge names what is being merged in GITHEAD_<commit>=<name>
+heads=$(env | sed -n 's/^GITHEAD_\([0-9a-f]\{40,\}\)=\(.*\)$/\1 \2/p')
+if [ -z "$heads" ]; then
+  echo "Refusing to merge into main: cannot tell what is being merged. Undo with:  git merge --abort" >&2
+  exit 1
+fi
+printf '%s\n' "$heads" | while read -r sha name; do
+  sh "$(dirname "$0")/main-accepts" "$sha" "$name" || exit 1
+done

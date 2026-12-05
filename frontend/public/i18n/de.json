@@ -98,6 +98,10 @@
     "collapse": "Einklappen",
     "expand": "Ausklappen"
   },
+  "order": {
+    "handle": "«{{name}}» verschieben: ziehen oder Pfeiltasten",
+    "handleFixed": "«{{name}}» verschieben: ziehen oder Pfeiltasten. Fixbeträge werden von oben nach unten bezahlt."
+  },
   "item": {
     "new": "Neue Position",
     "edit": "Position bearbeiten",
@@ -288,6 +292,8 @@
     "BASE_SCENARIO_CANNOT_BE_DELETED": "Das Basis-Szenario kann nicht gelöscht werden.",
     "UNKNOWN_EMPLOYER": "Diesen Arbeitgeber gibt es nicht.",
     "UNKNOWN_MUNICIPALITY": "Diese Gemeinde existiert nicht.",
+    "ORDER_OUTDATED": "Die Liste hat sich inzwischen geändert. Bitte noch einmal sortieren.",
+    "ORDER_MIXES_RULES": "So lässt sich nicht sortieren: zuerst die primären Positionen, dann Fixbeträge, dann Prozente.",
     "SHARES_MUST_BE_100_PERCENT": "Die Anteile müssen zusammen 100 % ergeben.",
     "SAVINGS_NOT_EMPTY": "Die Gruppe «Sparen» enthält Positionen und kann nicht ausgeblendet werden.",
     "SAVINGS_GROUP_REQUIRED": "Die Gruppe «Sparen» kann nicht gelöscht werden. Sie lässt sich in den Szenario-Einstellungen ausblenden.",
@@ -325,6 +331,7 @@
     "ESTV_UNAVAILABLE": "Die Suche beim Bund ist gerade nicht erreichbar. Du kannst den Ort von Hand erfassen.",
     "INVALID_PERIOD": "Das Austrittsdatum liegt vor dem Eintrittsdatum.",
     "CHANGE_BEFORE_START": "Die Lohnänderung liegt vor dem Eintrittsdatum. Den Anfangslohn änderst du beim Arbeitgeber.",
+    "BONUS_DATE_REQUIRED": "Für den Bonus fehlt das Datum «Gültig ab».",
     "DEDUCTION_REQUIRED": "Bitte die Abzüge angeben.",
     "LAST_DEDUCTION": "Die letzten Abzüge lassen sich nicht löschen.",
     "CREDIT_PAID_OFF": "Dieser Kredit ist abbezahlt.",
@@ -613,6 +620,18 @@
     "monthsHelp": "In welchen Monaten ist ein Teil des 13. Monatslohns enthalten?",
     "monthsShare": "Jeder gewählte Monat enthält 1/{{count}} eines Monatslohns zusätzlich.",
     "monthsRequired": "Wähle mindestens einen Monat für den 13. Monatslohn.",
+    "bonus": {
+      "switch": "Monatlicher Bonus",
+      "none": "Kein Bonus",
+      "since": "seit {{date}}",
+      "next": "ab {{date}}: CHF {{amount}}",
+      "nextNone": "ab {{date}}: kein Bonus",
+      "add": "Bonus hinzufügen",
+      "change": "Bonus ändern",
+      "amount": "Betrag pro Monat (CHF)",
+      "validFrom": "Gültig ab",
+      "apply": "Übernehmen"
+    },
     "deductions": "Abzüge",
     "modelNo": "12 Monatslöhne",
     "modelAll": "13 Monatslöhne, auf 12 Monate verteilt",
