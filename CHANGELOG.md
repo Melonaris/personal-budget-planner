@@ -6,6 +6,18 @@ Versions up to 1.0.0 are not listed here.
 
 ## [Unreleased]
 
+### Added
+- Sparen: you can choose which percentage position gets the rounding rest («Rest» in the savings dialog). Only positions without a limit can be chosen.
+
+### Changed
+- Sparen: all savings amounts are in whole Rappen, and the percentage positions add up exactly to the amount that is split.
+- The monthly amount of every cost is rounded up to whole Rappen, so the totals add up from the amounts shown.
+- The monthly tax is rounded up to the next 5 Rappen.
+- With a 13th salary, its monthly part is rounded down to whole Rappen, so gross, net and net after tax have no fractions of a Rappen.
+
+### Fixed
+- Sparen: for a limit in months, the position window now shows the same limit the budget calculates with, also when a primary position is full.
+
 ## [1.2.0] - 2026-12-05
 
 ### Changed

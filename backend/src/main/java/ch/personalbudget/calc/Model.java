@@ -138,7 +138,22 @@ public final class Model {
      */
     public record SavingsTarget(String name, BigDecimal share, boolean emergencyFund, Rule rule,
                                 BigDecimal amount, int timesPerYear, BigDecimal limitAmount, Integer limitMonths,
-                                BigDecimal balance) {
+                                BigDecimal balance, boolean roundingSink) {
+        public SavingsTarget(String name, BigDecimal share, boolean emergencyFund, Rule rule, BigDecimal amount,
+                             int timesPerYear, BigDecimal limitAmount, Integer limitMonths, BigDecimal balance) {
+            this(name, share, emergencyFund, rule, amount, timesPerYear, limitAmount, limitMonths, balance, false);
+        }
+
+        public SavingsTarget withRoundingSink() {
+            return new SavingsTarget(name, share, emergencyFund, rule, amount, timesPerYear, limitAmount,
+                    limitMonths, balance, true);
+        }
+
+        /** The emergency fund is limited by its target. */
+        public boolean limited() {
+            return emergencyFund || limitAmount != null || limitMonths != null;
+        }
+
         public SavingsTarget(String name, BigDecimal share, boolean emergencyFund) {
             this(name, share, emergencyFund, Rule.PERCENT, BigDecimal.ZERO, 12, null, null, BigDecimal.ZERO);
         }

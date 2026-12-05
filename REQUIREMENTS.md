@@ -118,7 +118,7 @@ Interest is added once a year (5.6). A credit that was added to a scenario appea
 
 ## 5. Business rules and calculations (carried over exactly)
 
-Notation: `Y` = gross per **year** = `base_gross_monthly × 13` with a 13th salary, otherwise `base_gross_monthly × 12`, plus `bonus × 12` (the monthly bonus, 5.9). `G` = average gross per month = `Y / 12`, which is `base_gross_monthly × 13 / 12 + bonus` with a 13th salary, otherwise `base_gross_monthly + bonus`. The budget always uses `G`. `payments_per_year` (12, 13, ...) only affects how much each payout is (`Y / payments_per_year`), not tax or budget. A 13th salary is taxed as normal income on top of the regular earnings (no special tax). If it is split over 12 payments, `G` is the same.
+Notation: `Y` = gross per **year** = `base_gross_monthly × 13` with a 13th salary, otherwise `base_gross_monthly × 12`, plus `bonus × 12` (the monthly bonus, 5.9). `G` = average gross per month = `Y / 12`, which is `base_gross_monthly × 13 / 12 + bonus` with a 13th salary, otherwise `base_gross_monthly + bonus`. The budget always uses `G`. **[CHANGE, whole Rappen]** `G = base_gross_monthly + 13th part + bonus`, where the 13th part is `base_gross_monthly ÷ 12` **rounded down to CHF 0.01** (zero without a 13th salary); any fraction of a Rappen in salary or bonus is rounded down too. So `12 × G` can be up to a few Rappen below `Y`. `payments_per_year` (12, 13, ...) only affects how much each payout is (`Y / payments_per_year`), not tax or budget. A 13th salary is taxed as normal income on top of the regular earnings (no special tax). If it is split over 12 payments, `G` is the same.
 
 ### 5.1 Deductions
 - AHV = `MROUND(ahv_rate × G, 0.05)`, ALV and NBU the same (round to the nearest CHF 0.05).
@@ -132,11 +132,11 @@ Notation: `Y` = gross per **year** = `base_gross_monthly × 13` with a 13th sala
   Spreadsheet formula (old, on gross): `INDEX(TABELLE_STEUER, MIN(ROWS(TABELLE_EINKOMMEN), COUNTIF(TABELLE_EINKOMMEN,"<"&12*G)+1), MATCH(domicile, TABELLE_ORTE, 0))`.
 - Tables imported by hand must now contain net income steps; tables saved before this change (gross steps) are kept but not used.
 - **[CHANGE]** Above the last step, the spreadsheet silently uses the last row (tax understated). The app will show a warning instead and still use the last row.
-- Monthly tax = `Y_tax / 12`.
+- Monthly tax = `Y_tax / 12`, **[CHANGE]** rounded **up** to the next CHF 0.05 (unchanged if it already is a multiple). Net after tax therefore has no fraction of a Rappen.
 - The tax table used comes from the scenario's municipality **and** its tax profile. Because the profile differs per scenario, tables are fetched and stored per (municipality, year, profile).
 
 ### 5.3 Costs and savings
-- Monthly amount of an item: `yearly ÷ 12`; `quarterly × 4 ÷ 12`; `monthly` as is. **[CHANGE]** adds "N times per year" = `amount × N ÷ 12`.
+- Monthly amount of an item: `yearly ÷ 12`; `quarterly × 4 ÷ 12`; `monthly` as is. **[CHANGE, whole Rappen]** The monthly amount of every item is rounded **up** to CHF 0.01, so group totals, surplus and the savings split add up from the amounts shown. **[CHANGE]** adds "N times per year" = `amount × N ÷ 12`.
 - Only **active** items count (the spreadsheet's "x").
 - Group total = sum of its active items. Spreadsheet quirk: the Subscriptions group sums all rows regardless of "x"; the app uses the active flag everywhere. **[CHANGE, confirmed by you]**
 - **Disposable = Net − monthly tax.** (Spreadsheet: `D21 = E4 + D1`, where `E4` contains the deductions and tax as negatives.)
@@ -146,6 +146,8 @@ Notation: `Y` = gross per **year** = `base_gross_monthly × 13` with a 13th sala
 ### 5.4 Savings split
 - Step 1: pillar 3a = `yearly ÷ 12`, taken off the surplus.
 - Step 2: `Remaining = Surplus − 3a`; each target gets `Remaining × share`.
+- **[CHANGE, whole Rappen]** Primary amounts are rounded up to CHF 0.01, fixed amounts down. Costs are already in whole Rappen, so `Surplus` and `Remaining` are too. The shortfall warning compares the rounded values.
+- **[CHANGE, rounding sink]** Every percentage position is rounded down to CHF 0.01 except one, the sink, which gets what is left, so they add up exactly. Only a percentage position without a limit (and with a share) can be the sink; if none is chosen it is the first such one. If every percentage position has a limit, the first one that is not full takes the rest; if all are full, the money stays unassigned.
 - Spreadsheet default shares: emergency 50 %, fund `(100 % − emergency) ÷ 2` = 25 %, savings account 25 % (`D101 = (100% − D100)/2`, `D102 = D101`).
 - **[CHANGE]** Shares are free percentages you define (must total 100 %).
 - **[CHANGE]** When the emergency fund balance reaches its target, its share is redistributed to the other targets in proportion to their shares.

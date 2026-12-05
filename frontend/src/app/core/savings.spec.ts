@@ -1,14 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { savingsGroupTotal } from './savings';
-
-describe('savingsGroupTotal', () => {
-  it('adds pillar 3a, all split targets and own positions', () => {
-    expect(savingsGroupTotal(580, { Notfall: 300, Anlage: 200 }, 50)).toBe(1130);
-  });
-  it('works without targets and positions', () => {
-    expect(savingsGroupTotal(580, {}, 0)).toBe(580);
-  });
-});
+import { canBeSink, sinkIndex } from './savings';
 
 import { percentCheck } from './savings';
 
@@ -30,27 +21,7 @@ describe('percentCheck', () => {
   });
 });
 
-import { changeLabel, monthsToLimit, positionLimit } from './savings';
-
-describe('positionLimit', () => {
-  const r = { essentialMonthly: 2000, pillar3aMonthly: 100, emergencyTarget: 12600 };
-  const t = { emergencyFund: false, limitAmount: null as number | null, limitMonths: null as number | null };
-  it('is an amount, months of costs, the emergency target or nothing', () => {
-    expect(positionLimit({ ...t, limitAmount: 3000 }, r)).toBe(3000);
-    expect(positionLimit({ ...t, limitMonths: 3 }, r)).toBe(6300);
-    expect(positionLimit({ ...t, emergencyFund: true, limitMonths: 6 }, r)).toBe(12600);
-    expect(positionLimit(t, r)).toBeNull();
-  });
-});
-
-describe('monthsToLimit', () => {
-  it('rounds up and handles the edge cases', () => {
-    expect(monthsToLimit(5000, 13730, 1206.54)).toBe(8);
-    expect(monthsToLimit(13730, 13730, 100)).toBe(0);
-    expect(monthsToLimit(5000, 13730, 0)).toBeNull();
-    expect(monthsToLimit(5000, null, 100)).toBeNull();
-  });
-});
+import { changeLabel } from './savings';
 
 describe('changeLabel', () => {
   const t = (k: string) => ({ 'detail.deposit': 'Einzahlung', 'detail.withdrawal': 'Auszahlung', 'detail.noChange': 'keine Änderung' }[k] ?? k);
@@ -72,5 +43,37 @@ describe('emergencyIndex', () => {
     expect(emergencyIndex([{ ...months, rule: 'PRIMARY' }, months])).toBe(1);
     expect(emergencyIndex([{ ...months, limitKind: 'NONE', emergencyFund: true }, months])).toBe(1);
     expect(emergencyIndex([])).toBe(-1);
+  });
+});
+
+describe('rounding sink', () => {
+  const pos = (sharePercent: number, extra: Partial<{ rule: 'PRIMARY' | 'FIXED' | 'PERCENT'; limitKind: 'NONE' | 'CHF' | 'MONTHS'; roundingSink: boolean }> = {}) =>
+    ({ rule: 'PERCENT' as const, limitKind: 'NONE' as const, roundingSink: false, sharePercent, ...extra });
+
+  it('is the first percent position without a limit if none is chosen', () => {
+    expect(sinkIndex([pos(0, { rule: 'FIXED' }), pos(50, { limitKind: 'MONTHS' }), pos(25), pos(25)])).toBe(2);
+  });
+
+  it('is the chosen position', () => {
+    expect(sinkIndex([pos(50), pos(25), pos(25, { roundingSink: true })])).toBe(2);
+  });
+
+  it('ignores a choice that has a limit or is no percent position', () => {
+    expect(sinkIndex([pos(50, { roundingSink: true, limitKind: 'CHF' }), pos(50)])).toBe(1);
+    expect(sinkIndex([pos(0, { rule: 'PRIMARY', roundingSink: true }), pos(100)])).toBe(1);
+  });
+
+  it('skips a position without a share', () => {
+    expect(sinkIndex([pos(0, { roundingSink: true }), pos(50), pos(50)])).toBe(1);
+  });
+
+  it('takes a single percent position whatever is typed as its share', () => {
+    const only = pos(0);
+    expect(canBeSink(only, [only])).toBe(true);
+  });
+
+  it('is nobody when every percent position has a limit', () => {
+    expect(sinkIndex([pos(50, { limitKind: 'CHF' }), pos(50, { limitKind: 'MONTHS' })])).toBe(-1);
+    expect(sinkIndex([])).toBe(-1);
   });
 });

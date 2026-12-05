@@ -1,8 +1,3 @@
-/** Sum shown on the Sparen group: pillar 3a + split targets + the group's own positions (display only, not used in the calculation). */
-export function savingsGroupTotal(pillar3aMonthly: number, allocations: Record<string, number>, ownPositions: number): number {
-  return pillar3aMonthly + Object.values(allocations).reduce((sum, v) => sum + v, 0) + ownPositions;
-}
-
 export type SavingsRule = 'PRIMARY' | 'FIXED' | 'PERCENT';
 
 /**
@@ -32,28 +27,29 @@ export interface PositionState {
   startBalance: number | null;
   emergencyFund: boolean;
   accountId: number | null;
+  /** percent position that takes the rounding rest of the split */
+  roundingSink: boolean;
+}
+
+type SinkFields = Pick<PositionState, 'rule' | 'limitKind' | 'sharePercent' | 'roundingSink'>;
+
+/**
+ * Can this position take the rounding rest? Only a percent position without a limit (so it is never full) with a
+ * share; a single percent position always has 100 %.
+ */
+export function canBeSink(p: SinkFields, list: SinkFields[]): boolean {
+  if (p.rule !== 'PERCENT' || p.limitKind !== 'NONE') { return false; }
+  return list.filter((o) => o.rule === 'PERCENT').length === 1 || Number(p.sharePercent) > 0;
+}
+
+/** The position that takes the rest: the chosen one, else the first that can; -1 if none can. */
+export function sinkIndex(list: SinkFields[]): number {
+  const chosen = list.findIndex((p) => p.roundingSink && canBeSink(p, list));
+  return chosen >= 0 ? chosen : list.findIndex((p) => canBeSink(p, list));
 }
 
 /** Order of the groups in the list: the order they are paid in. */
 export const RULE_ORDER: SavingsRule[] = ['PRIMARY', 'FIXED', 'PERCENT'];
-
-/** Limit of a position in CHF, or null: an amount, months of costs (+ primary savings), or the emergency target. */
-export function positionLimit(
-  t: { emergencyFund: boolean; limitAmount: number | null; limitMonths: number | null },
-  r: { essentialMonthly: number; pillar3aMonthly: number; emergencyTarget: number },
-): number | null {
-  if (t.emergencyFund) { return r.emergencyTarget; }
-  if (t.limitAmount !== null) { return t.limitAmount; }
-  if (t.limitMonths !== null) { return t.limitMonths * (r.essentialMonthly + r.pillar3aMonthly); }
-  return null;
-}
-
-/** Whole months until the limit is reached at the monthly amount; 0 if reached; null without limit or without saving. */
-export function monthsToLimit(balance: number, limit: number | null, monthly: number): number | null {
-  if (limit === null) { return null; }
-  if (balance >= limit) { return 0; }
-  return monthly > 0 ? Math.ceil((limit - balance) / monthly) : null;
-}
 
 /** "Einzahlung +60" / "Auszahlung -120" / "" for the change a booking makes; t translates the two kind keys. */
 export function changeLabel(delta: number, t: (key: string) => string): string {
