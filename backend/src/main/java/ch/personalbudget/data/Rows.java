@@ -9,9 +9,6 @@ public final class Rows {
     private Rows() {
     }
 
-    public record UserRow(long id, String username, String passwordHash) {
-    }
-
     /**
      * An employer with the entry and exit date, the start salary and the pay model. thirteenthMonths is empty when
      * the 13th salary is spread over all payments, else the months (1 to 12) in which a part of it is paid out.

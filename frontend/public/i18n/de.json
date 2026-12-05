@@ -18,10 +18,11 @@
     "more": "Mehr"
   },
   "login": {
-    "username": "Benutzername",
     "password": "Passwort",
     "submit": "Anmelden",
-    "failed": "Anmeldung fehlgeschlagen. Bitte Benutzername und Passwort prüfen.",
+    "wrong": "Falsches Passwort.",
+    "limited": "Zu viele Fehlversuche. Bitte in einer Minute erneut versuchen.",
+    "error": "Anmeldung fehlgeschlagen. Bitte später erneut versuchen.",
     "demoHint": "Demo-Modus: Meldet dich ohne Passwort an, entweder mit leerem Budget oder mit erfundenen Testdaten.",
     "demoEmpty": "Demo (leer)",
     "demoData": "Demo (Testdaten)"

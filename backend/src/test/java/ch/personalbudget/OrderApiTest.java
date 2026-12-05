@@ -1,14 +1,13 @@
 package ch.personalbudget;
 
+import jakarta.servlet.http.Cookie;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
-import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.junit.jupiter.Container;
@@ -40,30 +39,24 @@ class OrderApiTest {
 
     @Autowired
     MockMvc mvc;
-    @Value("${app.demo.username}")
-    String demoUser;
-    @Value("${app.demo.password}")
-    String demoPassword;
 
-    private MockHttpSession demo() throws Exception {
-        return (MockHttpSession) mvc.perform(post("/api/auth/login").with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"%s\",\"password\":\"%s\"}".formatted(demoUser, demoPassword)))
-                .andExpect(status().isOk()).andReturn().getRequest().getSession(false);
+    private Cookie demo() throws Exception {
+        return TestLogin.demo(mvc);
     }
 
-    private String send(MockHttpSession s, org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder r,
+    private String send(Cookie s, org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder r,
                         String body, int expected) throws Exception {
-        return mvc.perform(r.session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+        return mvc.perform(r.cookie(s).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().is(expected)).andReturn().getResponse().getContentAsString();
     }
 
-    private long copy(MockHttpSession s, String name) throws Exception {
+    private long copy(Cookie s, String name) throws Exception {
         String body = send(s, post("/api/scenarios"), "{\"name\":\"%s\"}".formatted(name), 201);
         return ((Number) JsonPath.read(body, "$.id")).longValue();
     }
 
-    private String detail(MockHttpSession s, long id) throws Exception {
-        return mvc.perform(get("/api/scenarios/" + id).session(s)).andExpect(status().isOk())
+    private String detail(Cookie s, long id) throws Exception {
+        return mvc.perform(get("/api/scenarios/" + id).cookie(s)).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
     }
 
@@ -80,7 +73,7 @@ class OrderApiTest {
 
     @Test
     void groupsKeepTheirNewOrderAndSparenStaysLast() throws Exception {
-        MockHttpSession s = demo();
+        Cookie s = demo();
         long scenario = copy(s, "Order groups");
         List<Long> before = ids(detail(s, scenario), NORMAL_GROUPS);
 
@@ -92,7 +85,7 @@ class OrderApiTest {
         assertThat(kinds.getLast()).isEqualTo("SAVINGS");
 
         // a new group lands below the others, also after one was deleted
-        mvc.perform(delete("/api/groups/" + reversed(before).getFirst()).session(s).with(csrf()))
+        mvc.perform(delete("/api/groups/" + reversed(before).getFirst()).cookie(s).with(csrf()))
                 .andExpect(status().isNoContent());
         String added = send(s, post("/api/scenarios/%d/groups".formatted(scenario)), "{\"name\":\"Neu\"}", 201);
         assertThat(ids(detail(s, scenario), NORMAL_GROUPS).getLast())
@@ -101,7 +94,7 @@ class OrderApiTest {
 
     @Test
     void positionsKeepTheirNewOrder() throws Exception {
-        MockHttpSession s = demo();
+        Cookie s = demo();
         long scenario = copy(s, "Order items");
         long group = ids(detail(s, scenario), NORMAL_GROUPS).getFirst();
         String path = "$.groups[?(@.group.id==%d)].items[*].id".formatted(group);
@@ -115,7 +108,7 @@ class OrderApiTest {
 
     @Test
     void accountsKeepTheirNewOrderAndNewOnesGoBelow() throws Exception {
-        MockHttpSession s = demo();
+        Cookie s = demo();
         for (String name : List.of("Order B", "Order A")) {
             send(s, post("/api/accounts"), "{\"name\":\"%s\"}".formatted(name), 201);
         }
@@ -135,14 +128,14 @@ class OrderApiTest {
         assertThat(accountIds(s).getLast()).isEqualTo(((Number) JsonPath.read(added, "$.id")).longValue());
     }
 
-    private List<Long> accountIds(MockHttpSession s) throws Exception {
-        return ids(mvc.perform(get("/api/accounts").session(s)).andExpect(status().isOk())
+    private List<Long> accountIds(Cookie s) throws Exception {
+        return ids(mvc.perform(get("/api/accounts").cookie(s)).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString(), "$[*].id");
     }
 
     @Test
     void anIncompleteDoubledOrForeignListIsRefused() throws Exception {
-        MockHttpSession s = demo();
+        Cookie s = demo();
         long scenario = copy(s, "Order refused");
         List<Long> groups = ids(detail(s, scenario), NORMAL_GROUPS);
         String url = "/api/scenarios/%d/groups/order".formatted(scenario);
@@ -162,7 +155,7 @@ class OrderApiTest {
 
     @Test
     void savingsPositionsMoveWithinTheirRuleAndFixedOnesArePaidInThatOrder() throws Exception {
-        MockHttpSession s = demo();
+        Cookie s = demo();
         long scenario = copy(s, "Order savings");
         send(s, put("/api/scenarios/%d/savings-targets".formatted(scenario)), """
                 [{"name":"P","kind":"PRIMARY","emergencyFund":false,"share":0,"amount":10},
@@ -177,7 +170,7 @@ class OrderApiTest {
         List<String> names = JsonPath.read(detail(s, scenario), "$.savingsTargets[*].name");
         assertThat(names).containsExactly("P", "B", "A", "R");
         // B is now first in line and takes everything that is left
-        mvc.perform(get("/api/scenarios/%d/calculation".formatted(scenario)).session(s))
+        mvc.perform(get("/api/scenarios/%d/calculation".formatted(scenario)).cookie(s))
                 .andExpect(jsonPath("$.result.allocations.A").value(0.0));
 
         // a percent position cannot move above a fixed one, nor a fixed one above a primary one

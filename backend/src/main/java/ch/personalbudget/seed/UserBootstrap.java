@@ -9,63 +9,57 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.core.annotation.Order;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Year;
+import java.util.List;
 
 /**
- * Creates the first real user from APP_ADMIN_USERNAME and APP_ADMIN_PASSWORD (set in .env), but only while the user
- * table is empty. There is no sign-up page, so this is the only way to get a login without the demo profile.
- * The password is stored as a bcrypt hash; the plain value is never written anywhere by the app.
- * The new user gets an empty base scenario "Monatsbudget" that is filled in through the app.
+ * The login belongs to the one user of the database. On an empty database that user is created, with an empty base
+ * scenario "Monatsbudget" that is filled in through the app. With more than one user the start fails, because it would
+ * be a guess whose data the password opens. Demo mode has its own users ({@link DemoSeeder}).
  */
 @Component
 @Order(2)
 public class UserBootstrap implements ApplicationRunner {
 
-    static final int MIN_PASSWORD_LENGTH = 12;
+    static final String USERNAME = "owner"; // internal only: nobody types or sees it
     private static final Logger log = LoggerFactory.getLogger(UserBootstrap.class);
 
     private final PeopleRepo people;
     private final ScenarioRepo scenarios;
-    private final PasswordEncoder encoder;
-    private final String username;
-    private final String password;
+    private final boolean demoMode;
 
-    public UserBootstrap(PeopleRepo people, ScenarioRepo scenarios, PasswordEncoder encoder,
-                         @Value("${app.admin.username:}") String username,
-                         @Value("${app.admin.password:}") String password) {
+    public UserBootstrap(PeopleRepo people, ScenarioRepo scenarios,
+                         @Value("${app.seed-demo:false}") boolean demoMode) {
         this.people = people;
         this.scenarios = scenarios;
-        this.encoder = encoder;
-        this.username = username == null ? "" : username.trim();
-        this.password = password == null ? "" : password;
+        this.demoMode = demoMode;
     }
 
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
-        if (username.isEmpty() && password.isEmpty()) {
-            return; // not configured: nothing to do
-        }
-        if (username.isEmpty() || password.length() < MIN_PASSWORD_LENGTH) {
-            // fail fast with a clear message instead of starting with a weak or half-set login
-            throw new IllegalStateException("APP_ADMIN_USERNAME must be set and APP_ADMIN_PASSWORD needs at least "
-                    + MIN_PASSWORD_LENGTH + " characters");
-        }
-        if (people.countUsers() > 0) {
-            log.info("Users exist already: the admin from the environment is not created.");
+        if (demoMode) {
             return;
         }
-        long user = people.insertUser(username, encoder.encode(password));
+        List<Long> ids = people.userIds();
+        if (ids.size() > 1) {
+            throw new IllegalStateException("The database has " + ids.size() + " users (app_user ids " + ids + "), but"
+                    + " the login belongs to exactly one, and choosing would be a guess. Back up the database, remove"
+                    + " the users that are not the real one, then start again (or go back to the previous version).");
+        }
+        if (ids.size() == 1) {
+            return;
+        }
+        long user = people.insertUser(USERNAME);
         // an empty base scenario with neutral defaults; employer, municipality, tax table and costs come from the UI
-        long base = scenarios.insert(user, true, new ScenarioSettings("Monatsbudget", null, Year.now().getValue(), true, null,
-                "LEDIG", "KONFESSIONSLOS", 0, null, null, new BigDecimal("0.03"), BigDecimal.ZERO,
+        long base = scenarios.insert(user, true, new ScenarioSettings("Monatsbudget", null, Year.now().getValue(), true,
+                null, "LEDIG", "KONFESSIONSLOS", 0, null, null, new BigDecimal("0.03"), BigDecimal.ZERO,
                 new BigDecimal("5"), new BigDecimal("0.2"), BigDecimal.ZERO, 6, BigDecimal.ZERO));
         scenarios.insertGroup(base, "Sparen", true, 1000, "SAVINGS");
-        log.info("First user '{}' created.", username);
+        log.info("Empty database: the user was created.");
     }
 }

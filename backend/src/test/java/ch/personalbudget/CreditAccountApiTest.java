@@ -1,14 +1,13 @@
 package ch.personalbudget;
 
+import jakarta.servlet.http.Cookie;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
-import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -41,10 +40,6 @@ class CreditAccountApiTest {
 
     @Autowired
     MockMvc mvc;
-    @Value("${app.demo.username}")
-    String demoUser;
-    @Value("${app.demo.password}")
-    String demoPassword;
 
     // The dates lie far in the future so the tests do not depend on today's date.
     // 12 000 drawn, no interest, 12 months -> payment 1000.00
@@ -54,70 +49,68 @@ class CreditAccountApiTest {
     private static final String STARTED = CREDIT.replace("2060-01-01", "2020-01-01").replace("2059", "2019")
             .replace("\"runtimeMonths\":12", "\"runtimeMonths\":1200");
 
-    private MockHttpSession login() throws Exception {
-        MvcResult result = mvc.perform(post("/api/auth/login").with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"username\":\"%s\",\"password\":\"%s\"}".formatted(demoUser, demoPassword))).andReturn();
-        return (MockHttpSession) result.getRequest().getSession(false);
+    private Cookie login() throws Exception {
+        return TestLogin.demo(mvc);
     }
 
-    private long copyScenario(MockHttpSession s, String name) throws Exception {
-        String body = mvc.perform(post("/api/scenarios").session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+    private long copyScenario(Cookie s, String name) throws Exception {
+        String body = mvc.perform(post("/api/scenarios").cookie(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"name\":\"%s\"}".formatted(name))).andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         return ((Number) JsonPath.read(body, "$.id")).longValue();
     }
 
-    private String json(MockHttpSession s, String url) throws Exception {
-        return mvc.perform(get(url).session(s)).andExpect(status().isOk()).andReturn().getResponse()
+    private String json(Cookie s, String url) throws Exception {
+        return mvc.perform(get(url).cookie(s)).andExpect(status().isOk()).andReturn().getResponse()
                 .getContentAsString();
     }
 
-    private long createAccount(MockHttpSession s, String name) throws Exception {
-        String body = mvc.perform(post("/api/accounts").session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+    private long createAccount(Cookie s, String name) throws Exception {
+        String body = mvc.perform(post("/api/accounts").cookie(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"name\":\"%s\",\"bank\":\"Testbank\"}".formatted(name)))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         return ((Number) JsonPath.read(body, "$.id")).longValue();
     }
 
-    private long createCredit(MockHttpSession s, String name, String accountId) throws Exception {
+    private long createCredit(Cookie s, String name, String accountId) throws Exception {
         return createCredit(s, CREDIT.formatted(name, accountId));
     }
 
-    private long createCredit(MockHttpSession s, String json) throws Exception {
-        String body = mvc.perform(post("/api/credits").session(s).with(csrf())
+    private long createCredit(Cookie s, String json) throws Exception {
+        String body = mvc.perform(post("/api/credits").cookie(s).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content(json))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         return ((Number) JsonPath.read(body, "$.credit.id")).longValue();
     }
 
-    private void add(MockHttpSession s, long scenario, long credit, int expected) throws Exception {
-        mvc.perform(post("/api/scenarios/" + scenario + "/credits").session(s).with(csrf())
+    private void add(Cookie s, long scenario, long credit, int expected) throws Exception {
+        mvc.perform(post("/api/scenarios/" + scenario + "/credits").cookie(s).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"creditId\":%d}".formatted(credit)))
                 .andExpect(status().is(expected));
     }
 
-    private void switchTo(MockHttpSession s, long scenario, long credit, boolean active, int expected) throws Exception {
-        mvc.perform(put("/api/scenarios/" + scenario + "/credits/" + credit).session(s).with(csrf())
+    private void switchTo(Cookie s, long scenario, long credit, boolean active, int expected) throws Exception {
+        mvc.perform(put("/api/scenarios/" + scenario + "/credits/" + credit).cookie(s).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"active\":%s}".formatted(active)))
                 .andExpect(status().is(expected));
     }
 
-    private void paidOff(MockHttpSession s, long credit, boolean paidOff) throws Exception {
-        mvc.perform(put("/api/credits/" + credit + "/paid-off").session(s).with(csrf())
+    private void paidOff(Cookie s, long credit, boolean paidOff) throws Exception {
+        mvc.perform(put("/api/credits/" + credit + "/paid-off").cookie(s).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"paidOff\":%s}".formatted(paidOff)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.finished").value(paidOff));
     }
 
-    private List<String> creditsOf(MockHttpSession s, long scenario) throws Exception {
+    private List<String> creditsOf(Cookie s, long scenario) throws Exception {
         return JsonPath.read(json(s, "/api/scenarios/" + scenario), "$.credits[*].credit.name");
     }
 
-    private long baseId(MockHttpSession s) throws Exception {
+    private long baseId(Cookie s) throws Exception {
         List<Number> ids = JsonPath.read(json(s, "/api/scenarios"), "$[?(@.isBase==true)].id");
         return ids.getFirst().longValue();
     }
 
-    private double costs(MockHttpSession s, long scenario) throws Exception {
+    private double costs(Cookie s, long scenario) throws Exception {
         return ((Number) JsonPath.read(json(s, "/api/scenarios/" + scenario + "/calculation"), "$.result.costsTotal"))
                 .doubleValue();
     }
@@ -126,8 +119,8 @@ class CreditAccountApiTest {
 
     @Test
     void creditShowsItsCalculatedPayment() throws Exception {
-        MockHttpSession s = login();
-        mvc.perform(post("/api/credits").session(s).with(csrf())
+        Cookie s = login();
+        mvc.perform(post("/api/credits").cookie(s).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content(CREDIT.formatted("Kredit A", null)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.summary.monthlyPayment").value(1000.00))
@@ -139,7 +132,7 @@ class CreditAccountApiTest {
 
     @Test
     void aCreditCountsOnlyInTheScenarioWhereItIsSwitchedOnAndAsOftenAsWanted() throws Exception {
-        MockHttpSession s = login();
+        Cookie s = login();
         long with = copyScenario(s, "Kredit Kosten");
         long without = copyScenario(s, "Kredit ohne");
         double before = costs(s, with);
@@ -152,7 +145,7 @@ class CreditAccountApiTest {
         for (int i = 0; i < 2; i++) {
             switchTo(s, with, credit, true, 204);
             assertThat(costs(s, with)).isCloseTo(before + 1000, within(0.01));
-            mvc.perform(get("/api/scenarios/" + with + "/calculation").session(s))
+            mvc.perform(get("/api/scenarios/" + with + "/calculation").cookie(s))
                     .andExpect(jsonPath("$.result.groupTotals.Kredite").value(1000.00))
                     .andExpect(jsonPath("$.creditsTotal").value(1000.00));
             switchTo(s, with, credit, false, 204);
@@ -161,7 +154,7 @@ class CreditAccountApiTest {
         assertThat(costs(s, without)).isCloseTo(before, within(0.01));
         switchTo(s, without, credit, true, 404); // never added there
 
-        mvc.perform(delete("/api/scenarios/" + with + "/credits/" + credit).session(s).with(csrf()))
+        mvc.perform(delete("/api/scenarios/" + with + "/credits/" + credit).cookie(s).with(csrf()))
                 .andExpect(status().isNoContent());
         assertThat(creditsOf(s, with)).isEmpty();
         assertThat(json(s, "/api/credits")).contains("Kredit B"); // removed from the budget, not deleted
@@ -169,7 +162,7 @@ class CreditAccountApiTest {
 
     @Test
     void theBaseScenarioHasNoSwitchesAndCountsACreditByItsDates() throws Exception {
-        MockHttpSession s = login();
+        Cookie s = login();
         long base = baseId(s);
         double before = costs(s, base);
         long later = createCredit(s, "Basis spaeter", null);
@@ -182,32 +175,32 @@ class CreditAccountApiTest {
         switchTo(s, base, running, false, 400);
 
         // deleting a credit takes it out of every budget
-        mvc.perform(delete("/api/credits/" + later).session(s).with(csrf())).andExpect(status().isNoContent());
-        mvc.perform(delete("/api/credits/" + running).session(s).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(delete("/api/credits/" + later).cookie(s).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(delete("/api/credits/" + running).cookie(s).with(csrf())).andExpect(status().isNoContent());
         assertThat(creditsOf(s, base)).isEmpty();
         assertThat(costs(s, base)).isCloseTo(before, within(0.01));
     }
 
     @Test
     void inTheBaseScenarioPositionsAndGroupsCannotBeSwitchedOff() throws Exception {
-        MockHttpSession s = login();
+        Cookie s = login();
         String detail = json(s, "/api/scenarios/" + baseId(s));
         long group = ((Number) JsonPath.read(detail, "$.groups[0].group.id")).longValue();
         long item = ((Number) JsonPath.read(detail, "$.groups[0].items[0].id")).longValue();
-        mvc.perform(put("/api/groups/" + group).session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(put("/api/groups/" + group).cookie(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"Fixkosten\",\"active\":false}"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail").value("BASE_SCENARIO_HAS_NO_SWITCHES"));
         String body = "{\"name\":\"Miete\",\"amount\":1400,\"active\":false}";
-        mvc.perform(put("/api/items/" + item).session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(put("/api/items/" + item).cookie(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content(body)).andExpect(status().isBadRequest());
-        mvc.perform(post("/api/groups/" + group + "/items").session(s).with(csrf())
+        mvc.perform(post("/api/groups/" + group + "/items").cookie(s).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isBadRequest());
         assertThat(json(s, "/api/scenarios/" + baseId(s))).isEqualTo(detail);
     }
 
     @Test
     void aPaidOffCreditLeavesEveryBudgetAndComesBackWhenTakenBack() throws Exception {
-        MockHttpSession s = login();
+        Cookie s = login();
         long sc = copyScenario(s, "Kredit abbezahlt");
         long credit = createCredit(s, "Kredit P", null);
         add(s, sc, credit, 204);
@@ -226,21 +219,21 @@ class CreditAccountApiTest {
 
     @Test
     void aDrawAfterTheRepaymentStartIsRejected() throws Exception {
-        MockHttpSession s = login();
+        Cookie s = login();
         String bad = CREDIT.replace("2059-01-15", "2060-06-15").formatted("Zu spaet", null);
-        mvc.perform(post("/api/credits").session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(bad))
+        mvc.perform(post("/api/credits").cookie(s).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(bad))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail").value("DRAW_AFTER_REPAYMENT_START"));
     }
 
     @Test
     void aCopiedScenarioUsesTheSameCreditsWithTheirSwitches() throws Exception {
-        MockHttpSession s = login();
+        Cookie s = login();
         long sc = copyScenario(s, "Kredit Quelle");
         long credit = createCredit(s, "Kredit C", null);
         add(s, sc, credit, 204);
         switchTo(s, sc, credit, true, 204);
-        String copyBody = mvc.perform(post("/api/scenarios").session(s).with(csrf())
+        String copyBody = mvc.perform(post("/api/scenarios").cookie(s).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"Kredit Kopie\",\"copyFromId\":%d}".formatted(sc)))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
@@ -255,9 +248,9 @@ class CreditAccountApiTest {
 
     @Test
     void creditNamesAreUnique() throws Exception {
-        MockHttpSession s = login();
+        Cookie s = login();
         createCredit(s, "Doppelt", null);
-        mvc.perform(post("/api/credits").session(s).with(csrf())
+        mvc.perform(post("/api/credits").cookie(s).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content(CREDIT.formatted("Doppelt", null)))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.detail").value("NAME_EXISTS"));
     }
@@ -266,39 +259,39 @@ class CreditAccountApiTest {
 
     @Test
     void accountsCanBeCreatedRenamedAndDeleted() throws Exception {
-        MockHttpSession s = login();
+        Cookie s = login();
         long id = createAccount(s, "Konto Eins");
-        mvc.perform(post("/api/accounts").session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/api/accounts").cookie(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"Konto Eins\"}"))
                 .andExpect(status().isConflict());
-        mvc.perform(put("/api/accounts/" + id).session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(put("/api/accounts/" + id).cookie(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"Konto Zwei\",\"bank\":\"\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.name").value("Konto Zwei"))
                 .andExpect(jsonPath("$.bank").doesNotExist());
-        mvc.perform(post("/api/accounts").session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/api/accounts").cookie(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\" \"}")).andExpect(status().isBadRequest());
-        mvc.perform(delete("/api/accounts/" + id).session(s).with(csrf())).andExpect(status().isNoContent());
-        mvc.perform(delete("/api/accounts/" + id).session(s).with(csrf())).andExpect(status().isNotFound());
+        mvc.perform(delete("/api/accounts/" + id).cookie(s).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(delete("/api/accounts/" + id).cookie(s).with(csrf())).andExpect(status().isNotFound());
     }
 
     @Test
     void anUnknownAccountCannotBeAssigned() throws Exception {
-        MockHttpSession s = login();
-        mvc.perform(post("/api/credits").session(s).with(csrf())
+        Cookie s = login();
+        mvc.perform(post("/api/credits").cookie(s).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content(CREDIT.formatted("Foo", "999999")))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail").value("UNKNOWN_ACCOUNT"));
     }
 
     @Test
     void transferSummaryGroupsItemsCreditsAndSavingsByAccount() throws Exception {
-        MockHttpSession s = login();
+        Cookie s = login();
         long sc = copyScenario(s, "Konto Transfer");
         long account = createAccount(s, "Ausgabenkonto");
 
         // rent (1400 per month in the demo data) goes to the account, and so does an active credit
         String detail = json(s, "/api/scenarios/" + sc);
         long rent = ((Number) JsonPath.read(detail, "$.groups[0].items[0].id")).longValue();
-        mvc.perform(put("/api/items/" + rent).session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(put("/api/items/" + rent).cookie(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"Miete\",\"amount\":1400,\"timesPerYear\":12,\"kind\":\"FIXED\","
                                 + "\"sharedBy\":1,\"accountId\":%d}".formatted(account)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.accountId").value(account));
@@ -319,10 +312,10 @@ class CreditAccountApiTest {
 
     @Test
     void deletingAnAccountOnlyClearsTheLinks() throws Exception {
-        MockHttpSession s = login();
+        Cookie s = login();
         long account = createAccount(s, "Wegwerfkonto");
         long credit = createCredit(s, "Kredit E", String.valueOf(account));
-        mvc.perform(delete("/api/accounts/" + account).session(s).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(delete("/api/accounts/" + account).cookie(s).with(csrf())).andExpect(status().isNoContent());
         List<Object> accountIds = JsonPath.read(json(s, "/api/credits"),
                 "$[?(@.credit.id==%d)].credit.accountId".formatted(credit));
         assertThat(accountIds).hasSize(1).containsOnlyNulls();

@@ -1,10 +1,12 @@
 package ch.personalbudget.task;
 
+import ch.personalbudget.seed.DemoSeeder;
+import ch.personalbudget.TestLogin;
+import jakarta.servlet.http.Cookie;
 import ch.personalbudget.data.PeopleRepo;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -14,7 +16,6 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -92,10 +93,6 @@ class TaskApiTest {
     PeopleRepo people;
     @Autowired
     JdbcClient jdbc;
-    @Value("${app.demo.username}")
-    String demoUser;
-    @Value("${app.demo.password}")
-    String demoPassword;
 
     @BeforeEach
     void reset() {
@@ -104,17 +101,15 @@ class TaskApiTest {
         // deduction check next to the year-end task these tests look at
         jdbc.sql("update app_user set created_at = timestamp with time zone '2020-01-01 00:00:00+00', birthday = null "
                         + "where username=:u")
-                .param("u", demoUser).update();
+                .param("u", DemoSeeder.USERNAME).update();
     }
 
-    private MockHttpSession login() throws Exception {
-        MvcResult result = mvc.perform(post("/api/auth/login").with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"username\":\"%s\",\"password\":\"%s\"}".formatted(demoUser, demoPassword))).andReturn();
-        return (MockHttpSession) result.getRequest().getSession(false);
+    private Cookie login() throws Exception {
+        return TestLogin.demo(mvc);
     }
 
-    private long firstOpenId(MockHttpSession s) throws Exception {
-        String body = mvc.perform(get("/api/tasks").session(s)).andReturn().getResponse().getContentAsString();
+    private long firstOpenId(Cookie s) throws Exception {
+        String body = mvc.perform(get("/api/tasks").cookie(s)).andReturn().getResponse().getContentAsString();
         Matcher m = Pattern.compile("\"open\":\\[\\{\"id\":(\\d+)").matcher(body);
         assertThat(m.find()).as(body).isTrue();
         return Long.parseLong(m.group(1));
@@ -158,75 +153,83 @@ class TaskApiTest {
 
     @Test
     void theTaskShowsUpOnThe31stAndNotBefore() throws Exception {
-        MockHttpSession s = login();
+        Cookie s = login();
         clock.setDate("2026-12-30");
+        s = login();   // the session of the earlier day has expired
         // 2025's task was missed too (the app is new in this test), so look at 2026 only
-        mvc.perform(get("/api/tasks").session(s)).andExpect(status().isOk())
+        mvc.perform(get("/api/tasks").cookie(s)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.open[?(@.year == 2026)]").isEmpty());
         clock.setDate("2026-12-31");
-        mvc.perform(get("/api/tasks").session(s)).andExpect(status().isOk())
+        s = login();   // the session of the earlier day has expired
+        mvc.perform(get("/api/tasks").cookie(s)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.open[?(@.year == 2026 && @.kind == 'YEAR_END_CHECK')]").isNotEmpty())
                 .andExpect(jsonPath("$.open[?(@.year == 2026)].dueOn").value("2026-12-31"));
     }
 
     @Test
     void listingAgainOrRunningTheSchedulerNeverCreatesDuplicates() throws Exception {
-        MockHttpSession s = login();
+        Cookie s = login();
         clock.setDate("2026-12-31");
-        mvc.perform(get("/api/tasks").session(s));
-        mvc.perform(get("/api/tasks").session(s));
+        s = login();   // the session of the earlier day has expired
+        mvc.perform(get("/api/tasks").cookie(s));
+        mvc.perform(get("/api/tasks").cookie(s));
         tasks.ensureDueForAll();
-        mvc.perform(get("/api/tasks").session(s)).andExpect(jsonPath("$.open[?(@.year == 2026)]").value(
+        mvc.perform(get("/api/tasks").cookie(s)).andExpect(jsonPath("$.open[?(@.year == 2026)]").value(
                 org.hamcrest.Matchers.hasSize(1)));
     }
 
     @Test
     void doneMovesToTheDoneListStaysDoneAndCanBeReopened() throws Exception {
-        MockHttpSession s = login();
+        Cookie s = login();
         clock.setDate("2026-12-31");
+        s = login();   // the session of the earlier day has expired
         long id = firstOpenId(s);
-        mvc.perform(post("/api/tasks/" + id + "/done").session(s).with(csrf())).andExpect(status().isOk())
+        mvc.perform(post("/api/tasks/" + id + "/done").cookie(s).with(csrf())).andExpect(status().isOk())
                 .andExpect(jsonPath("$.doneAt").isNotEmpty());
-        mvc.perform(get("/api/tasks").session(s))
+        mvc.perform(get("/api/tasks").cookie(s))
                 .andExpect(jsonPath("$.done[?(@.id == " + id + ")]").isNotEmpty())
                 .andExpect(jsonPath("$.open[?(@.id == " + id + ")]").isEmpty());
         // a new day does not bring a done task back
         clock.setDate("2027-01-02");
-        mvc.perform(get("/api/tasks").session(s)).andExpect(jsonPath("$.open[?(@.id == " + id + ")]").isEmpty());
-        mvc.perform(post("/api/tasks/" + id + "/reopen").session(s).with(csrf())).andExpect(status().isOk())
+        s = login();   // the session of the earlier day has expired
+        mvc.perform(get("/api/tasks").cookie(s)).andExpect(jsonPath("$.open[?(@.id == " + id + ")]").isEmpty());
+        mvc.perform(post("/api/tasks/" + id + "/reopen").cookie(s).with(csrf())).andExpect(status().isOk())
                 .andExpect(jsonPath("$.doneAt").doesNotExist());
-        mvc.perform(get("/api/tasks").session(s)).andExpect(jsonPath("$.open[?(@.id == " + id + ")]").isNotEmpty());
+        mvc.perform(get("/api/tasks").cookie(s)).andExpect(jsonPath("$.open[?(@.id == " + id + ")]").isNotEmpty());
     }
 
     @Test
     void aScenarioThatFollowsTheCurrentYearMovesOnWithTheNewYear() throws Exception {
-        MockHttpSession s = login();
+        Cookie s = login();
         clock.setDate("2026-12-31");
+        s = login();   // the session of the earlier day has expired
         String body = """
                 {"name":"Laufend","settings":{"name":"Laufend","year":2020,"yearFollowsCurrent":true,
                  "taxCivilStatus":"LEDIG","taxDenomination":"KONFESSIONSLOS","taxChildren":0,"safetyMargin":0.03,
                  "homeofficeDays":0,"holidayWeeks":5,"savingsThreshold":0.2,"pillar3aYearly":0,"emergencyMonths":6,
                  "emergencyBalance":0}}""";
-        String created = mvc.perform(post("/api/scenarios").session(s).with(csrf())
+        String created = mvc.perform(post("/api/scenarios").cookie(s).with(csrf())
                         .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         Matcher m = Pattern.compile("\\d+").matcher(created);
         m.find();
         String url = "/api/scenarios/" + m.group();
-        mvc.perform(get(url).session(s)).andExpect(jsonPath("$.scenario.year").value(2026));
+        mvc.perform(get(url).cookie(s)).andExpect(jsonPath("$.scenario.year").value(2026));
         clock.setDate("2027-01-02");
-        mvc.perform(get(url).session(s)).andExpect(jsonPath("$.scenario.year").value(2027));
+        s = login();   // the session of the earlier day has expired
+        mvc.perform(get(url).cookie(s)).andExpect(jsonPath("$.scenario.year").value(2027));
     }
 
     @Test
     void aTaskOfAnotherUserIsNotFound() throws Exception {
-        MockHttpSession s = login();
+        Cookie s = login();
         clock.setDate("2026-12-31");
-        long other = people.insertUser("task-other-user", "x");
+        s = login();   // the session of the earlier day has expired
+        long other = people.insertUser("task-other-user");
         tasks.ensureDue(other);
         long otherTask = jdbc.sql("select id from task where user_id=:u limit 1").param("u", other)
                 .query(Long.class).single();
-        mvc.perform(post("/api/tasks/" + otherTask + "/done").session(s).with(csrf()))
+        mvc.perform(post("/api/tasks/" + otherTask + "/done").cookie(s).with(csrf()))
                 .andExpect(status().isNotFound());
     }
 

@@ -5,7 +5,9 @@
 #
 # Needs no .env. It is its own Compose project ("budget-demo") and has no volume, so it never touches the real data.
 # The footer shows development-SNAPSHOT (no APP_VERSION here).
-# The demo logs in without a password: every port is bound to 127.0.0.1 on purpose. Never change that.
+# The demo logs in without a password (or with the typed demo password "demo-Password-2026"): every port is bound to
+# 127.0.0.1 on purpose. Never change that. Its password hash is in backend/src/main/resources/application-dev.yml; do not
+# set APP_PASSWORD_HASH here, demo mode refuses any other one.
 # Production runs the released images from generic-reverse-proxy (apps/budget/).
 name: budget-demo
 

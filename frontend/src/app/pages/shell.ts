@@ -34,7 +34,6 @@ import { AppFooter } from '../ui/app-footer';
         </div>
       </nav>
       <span class="grow"></span>
-      <span class="user muted small">{{ auth.me()?.username }}</span>
       <button class="secondary" type="button" (click)="auth.logout()">{{ 'nav.logout' | translate }}</button>
     </header>
     <main><router-outlet /></main>
@@ -66,7 +65,6 @@ import { AppFooter } from '../ui/app-footer';
     .desktop-nav a.active { background: rgba(255, 255, 255, .2); font-weight: 600; }
     .top button { background: transparent; color: #fff; border-color: rgba(255, 255, 255, .7); }
     .top button:hover:not(:disabled) { background: rgba(255, 255, 255, .15); }
-    .user { color: #dbe6f2; }
     .badge { display: inline-block; min-width: 1.3rem; margin-left: .35rem; padding: 0 .35rem; border-radius: 999px; background: #c0392b; color: #fff; font-size: .75rem; font-weight: 700; line-height: 1.3rem; text-align: center; }
     main { flex: 1; width: 100%; max-width: 1120px; margin: 0 auto; padding: 1rem; }
     .tabbar { display: none; }
@@ -80,9 +78,8 @@ import { AppFooter } from '../ui/app-footer';
     .menu a { color: var(--text); text-decoration: none; padding: .6rem .8rem; border-radius: 8px; white-space: nowrap; }
     .menu a:hover { background: var(--primary-soft); color: var(--primary-dark); }
     .menu a.active { font-weight: 600; color: var(--primary); }
-    @media (max-width: 1050px) { .user { display: none; } }
     @media (max-width: 900px) {
-      .desktop-nav, .user { display: none; }
+      .desktop-nav { display: none; }
       /* the footer stays readable above the fixed tab bar */
       app-footer { padding-bottom: 60px; }
       .tabbar { display: flex; position: fixed; bottom: 0; left: 0; right: 0; background: #fff; border-top: 1px solid var(--line); z-index: 5; }

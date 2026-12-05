@@ -6,6 +6,12 @@ Versions up to 1.0.0 are not listed here.
 
 ## [Unreleased]
 
+### Changed
+- Login: only the password is asked for, there is no user name any more. The password is the one set for this installation; after the update you log in again.
+- Login: you stay logged in for 8 hours from the login, also when the app is restarted in between.
+- Login: after 5 wrong passwords within a minute you have to wait before trying again.
+- Updating needs action: set the password as `APP_PASSWORD_HASH` before starting this version, or it does not start (see «Login» in the README). The old `APP_ADMIN_USERNAME` and `APP_ADMIN_PASSWORD` are no longer used.
+
 ## [1.3.0] - 2026-12-05
 
 ### Added

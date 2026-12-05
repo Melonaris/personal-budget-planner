@@ -1,6 +1,7 @@
 # Profile "dev": local development with invented demo data, in its OWN database (budget_demo), so the real
 # database is never touched. It is the demo database of docker-compose.yml:  docker compose up -d db
-# Demo logins (NOT real data): "demo" has a filled budget, "demo-leer" starts empty. Never use this profile in Phase B.
+# The login page has one-click demo buttons; the typed demo password is "demo-Password-2026" (NOT a secret) and opens
+# the filled demo user. Never use this profile in Phase B.
 spring:
   datasource:
     url: jdbc:postgresql://localhost:${DEMO_DB_PORT:5434}/${DEMO_DB:budget_demo}
@@ -8,8 +9,7 @@ spring:
     password: demo-db-only   # invented, the value of docker-compose.yml
 app:
   seed-demo: true
-  demo:
-    username: demo
-    password: demo-Password-2026
-    empty-username: demo-leer
-    empty-password: demo-Password-2026
+  auth:
+    # The hash of the demo password. A set APP_PASSWORD_HASH still wins, so that demo mode refuses to start with real
+    # settings (DemoPasswordGuard).
+    password-hash: ${APP_PASSWORD_HASH:$2a$10$sroUtDhZoS6yR8Anc7kOKeKHHa/GQIC.HyXHPAm62EUO3cFcHOUga}
