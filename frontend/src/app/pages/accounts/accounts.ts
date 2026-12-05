@@ -37,7 +37,8 @@ import { Modal } from '../../ui/modal';
             <strong>{{ a.name }}</strong>
             <div class="muted small">@if (a.bank) { {{ a.bank }} }</div>
           </div>
-          <button type="button" class="secondary" (click)="open(a)">{{ 'account.edit' | translate }}</button>
+          <button type="button" class="secondary edit" (click)="open(a)"
+                  [attr.aria-label]="'account.edit' | translate" [title]="'account.edit' | translate"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" /></svg></button>
         </div>
       } @empty {
         <p class="muted">{{ 'account.none' | translate }}</p>
@@ -97,7 +98,7 @@ import { Modal } from '../../ui/modal';
   `,
   styles: `
     section { margin-bottom: 1rem; }
-    .account { border-top: 1px solid var(--line); padding-top: .5rem; }
+    .account { border-top: 1px solid var(--line); padding: .5rem 0; }
     .transfer { border-top: 1px solid var(--line); padding-top: .5rem; }
   `,
 })

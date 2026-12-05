@@ -6,6 +6,12 @@ Versions up to 1.0.0 are not listed here.
 
 ## [Unreleased]
 
+### Changed
+- Accounts: the edit button in the list is now a pencil icon.
+
+### Fixed
+- Accounts: the edit buttons no longer touch the dividing line below them.
+
 ## [1.1.0] - 2026-12-05
 
 ### Added
