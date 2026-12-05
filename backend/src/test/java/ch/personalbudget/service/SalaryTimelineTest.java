@@ -1,5 +1,6 @@
 package ch.personalbudget.service;
 
+import ch.personalbudget.data.Rows.BonusRow;
 import ch.personalbudget.data.Rows.DeductionRow;
 import ch.personalbudget.data.Rows.EmployerRow;
 import ch.personalbudget.data.Rows.SalaryChangeRow;
@@ -15,7 +16,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SalaryTimelineTest {
 
     private static final EmployerRow EMPLOYER = new EmployerRow(1, 1, "Acme", true, LocalDate.of(2021, 4, 1), null,
-            new BigDecimal("7200"), false, 12, List.of());
+            new BigDecimal("7200"), false, 12, List.of(), true);
 
     private static SalaryChangeRow change(long id, String date, String gross) {
         return new SalaryChangeRow(id, 1, 1L, LocalDate.parse(date), new BigDecimal(gross), null, null);
@@ -62,6 +63,28 @@ class SalaryTimelineTest {
         assertThat(SalaryTimeline.deductionOn(versions, LocalDate.of(2020, 1, 1)).orElseThrow().pkMonthly())
                 .isEqualByComparingTo("480");
         assertThat(SalaryTimeline.deductionOn(List.of(), LocalDate.of(2020, 1, 1))).isEmpty();
+    }
+
+    private static BonusRow bonus(long id, String from, String amount) {
+        return new BonusRow(id, 1, LocalDate.parse(from), new BigDecimal(amount));
+    }
+
+    @Test
+    void theBonusVersionValidOnTheDayIsUsedAndThereIsNoneBeforeTheFirst() {
+        var versions = List.of(bonus(2, "2025-03-01", "90"), bonus(1, "2022-01-01", "80.60"));
+        assertThat(SalaryTimeline.bonusOn(EMPLOYER, versions, LocalDate.of(2021, 12, 31))).isEqualByComparingTo("0");
+        assertThat(SalaryTimeline.bonusOn(EMPLOYER, versions, LocalDate.of(2022, 1, 1))).isEqualByComparingTo("80.60");
+        assertThat(SalaryTimeline.bonusOn(EMPLOYER, versions, LocalDate.of(2025, 2, 28))).isEqualByComparingTo("80.60");
+        assertThat(SalaryTimeline.bonusOn(EMPLOYER, versions, LocalDate.of(2025, 3, 1))).isEqualByComparingTo("90");
+        assertThat(SalaryTimeline.bonusOn(EMPLOYER, List.of(), LocalDate.of(2025, 3, 1))).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void noBonusCountsWhileItIsSwitchedOff() {
+        var off = new EmployerRow(1, 1, "Acme", true, LocalDate.of(2021, 4, 1), null, new BigDecimal("7200"), false,
+                12, List.of(), false);
+        assertThat(SalaryTimeline.bonusOn(off, List.of(bonus(1, "2022-01-01", "80.60")), LocalDate.of(2026, 1, 1)))
+                .isEqualByComparingTo("0");
     }
 
     @Test

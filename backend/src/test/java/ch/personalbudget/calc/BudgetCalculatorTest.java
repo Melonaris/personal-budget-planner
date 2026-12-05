@@ -59,6 +59,35 @@ class BudgetCalculatorTest {
         assertThat(r.taxYearly()).isEqualByComparingTo("6074");
     }
 
+    // ---- monthly bonus ----
+
+    private static BudgetCalculator.Result withBonus(boolean thirteenth, String bonus) {
+        Salary s = new Salary(bd(6000), thirteenth, bd("0.053"), bd("0.011"), bd("0.002425"), bd(250), bd(bonus));
+        return BudgetCalculator.calculate(s, DemoData.taxTable(), List.of(), DemoData.params(), DemoData.plan("0"));
+    }
+
+    @Test
+    void theMonthlyBonusIsNotRaisedByTheThirteenthSalaryAndIsPartOfTheDeductionBase() {
+        var r = withBonus(true, "80.60");
+        assertThat(r.grossMonthly()).isEqualByComparingTo("6580.60");
+        assertThat(r.ahv()).isEqualByComparingTo("348.75");
+        assertThat(r.alv()).isEqualByComparingTo("72.40");
+        assertThat(r.nbu()).isEqualByComparingTo("15.95");
+        assertThat(r.net()).isEqualByComparingTo("5893.50");
+        assertThat(r.grossYearly()).isEqualByComparingTo("78967.20");
+    }
+
+    @Test
+    void theMonthlyBonusWithoutThirteenthSalary() {
+        var r = withBonus(false, "80.60");
+        assertThat(r.grossMonthly()).isEqualByComparingTo("6080.60");
+        assertThat(r.ahv()).isEqualByComparingTo("322.25");
+        assertThat(r.alv()).isEqualByComparingTo("66.90");
+        assertThat(r.nbu()).isEqualByComparingTo("14.75");
+        assertThat(r.net()).isEqualByComparingTo("5426.70");
+        assertThat(r.grossYearly()).isEqualByComparingTo("72967.20");
+    }
+
     // ---- tax lookup ----
 
     @Test

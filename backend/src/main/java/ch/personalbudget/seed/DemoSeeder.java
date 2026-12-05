@@ -71,7 +71,7 @@ public class DemoSeeder implements ApplicationRunner {
         people.setBirthday(user, BIRTHDAY); // before the tax profile below: the age is part of it
         java.time.LocalDate entry = java.time.LocalDate.of(2026, 1, 1);
         long employer = people.insertEmployer(user, new ch.personalbudget.data.Rows.EmployerData("Demo AG", entry,
-                null, bd(6000), false, 12, java.util.List.of()));
+                null, bd(6000), false, 12, java.util.List.of(), false));
         people.upsertDeduction(employer, entry, bd("0.053"), bd("0.011"), bd("0.002425"), bd(250));
         long mels = people.insertMunicipality(user, "Mels", "SG");
         people.insertMunicipality(user, "Hasle b. B.", "BE");

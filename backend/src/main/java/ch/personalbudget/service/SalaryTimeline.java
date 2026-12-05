@@ -1,5 +1,6 @@
 package ch.personalbudget.service;
 
+import ch.personalbudget.data.Rows.BonusRow;
 import ch.personalbudget.data.Rows.DeductionRow;
 import ch.personalbudget.data.Rows.EmployerRow;
 import ch.personalbudget.data.Rows.SalaryChangeRow;
@@ -11,8 +12,9 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * What an employer pays on a given day: the start salary, then every raise or cut that is in effect, and the
- * deduction version that is valid on that day. A day before the first entry uses the first entry.
+ * What an employer pays on a given day: the start salary, then every raise or cut that is in effect, the
+ * deduction version and the bonus version that are valid on that day. A day before the first salary entry or
+ * deduction version uses the first one; a day before the first bonus version has no bonus.
  */
 public final class SalaryTimeline {
 
@@ -36,6 +38,17 @@ public final class SalaryTimeline {
                 .max(Comparator.comparing(SalaryChangeRow::effectiveOn).thenComparing(SalaryChangeRow::id))
                 .map(SalaryChangeRow::grossMonthly)
                 .orElse(employer.baseGrossMonthly());
+    }
+
+    /** Monthly bonus on {@code day}: 0 if the employer has it switched off or no version has started yet. */
+    public static BigDecimal bonusOn(EmployerRow employer, List<BonusRow> versions, LocalDate day) {
+        if (!employer.hasMonthlyBonus()) {
+            return BigDecimal.ZERO;
+        }
+        return versions.stream().filter(b -> !b.validFrom().isAfter(day))
+                .max(Comparator.comparing(BonusRow::validFrom))
+                .map(BonusRow::amount)
+                .orElse(BigDecimal.ZERO);
     }
 
     /** The version valid on {@code day}; the oldest one if the day is before all of them. Empty without versions. */

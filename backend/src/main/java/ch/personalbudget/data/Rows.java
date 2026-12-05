@@ -15,16 +15,22 @@ public final class Rows {
     /**
      * An employer with the entry and exit date, the start salary and the pay model. thirteenthMonths is empty when
      * the 13th salary is spread over all payments, else the months (1 to 12) in which a part of it is paid out.
+     * hasMonthlyBonus off: no bonus version counts.
      */
     public record EmployerRow(long id, long userId, String name, boolean active, LocalDate startDate,
                               LocalDate endDate, BigDecimal baseGrossMonthly, boolean hasThirteenthSalary,
-                              int paymentsPerYear, java.util.List<Integer> thirteenthMonths) {
+                              int paymentsPerYear, java.util.List<Integer> thirteenthMonths,
+                              boolean hasMonthlyBonus) {
     }
 
     /** The editable part of an employer. */
     public record EmployerData(String name, LocalDate startDate, LocalDate endDate, BigDecimal baseGrossMonthly,
                                boolean hasThirteenthSalary, int paymentsPerYear,
-                               java.util.List<Integer> thirteenthMonths) {
+                               java.util.List<Integer> thirteenthMonths, boolean hasMonthlyBonus) {
+    }
+
+    /** Monthly bonus of an employer from validFrom until the next version. */
+    public record BonusRow(long id, long employerId, LocalDate validFrom, BigDecimal amount) {
     }
 
     /** Deductions of an employer from validFrom until the next version. */

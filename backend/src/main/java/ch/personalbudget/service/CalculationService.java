@@ -274,7 +274,7 @@ public class CalculationService {
     }
 
     /**
-     * Salary and deductions of the scenario's employer on the reference day of the scenario year (see
+     * Salary, deductions and monthly bonus of the scenario's employer on the reference day of the scenario year (see
      * {@link SalaryTimeline#referenceDay}): the start salary plus every raise or cut in effect.
      */
     private Salary salaryOf(long userId, ScenarioRow s) {
@@ -287,8 +287,9 @@ public class CalculationService {
         if (gross.signum() <= 0) {
             throw unprocessable("NO_SALARY_SETTINGS");
         }
+        BigDecimal bonus = SalaryTimeline.bonusOn(employer, people.bonuses(employer.id()), day);
         return new Salary(gross, employer.hasThirteenthSalary(), d.ahvRate(), d.alvRate(), d.nbuRate(),
-                d.pkMonthly());
+                d.pkMonthly(), bonus);
     }
 
     private static Item toItem(ItemRow i) {

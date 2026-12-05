@@ -118,7 +118,7 @@ Interest is added once a year (5.6). A credit that was added to a scenario appea
 
 ## 5. Business rules and calculations (carried over exactly)
 
-Notation: `Y` = gross per **year** = `base_gross_monthly × 13` with a 13th salary, otherwise `base_gross_monthly × 12`. `G` = average gross per month = `Y / 12`. The budget always uses `G`. `payments_per_year` (12, 13, ...) only affects how much each payout is (`Y / payments_per_year`), not tax or budget. A 13th salary is taxed as normal income on top of the regular earnings (no special tax). If it is split over 12 payments, `G` is the same.
+Notation: `Y` = gross per **year** = `base_gross_monthly × 13` with a 13th salary, otherwise `base_gross_monthly × 12`, plus `bonus × 12` (the monthly bonus, 5.9). `G` = average gross per month = `Y / 12`, which is `base_gross_monthly × 13 / 12 + bonus` with a 13th salary, otherwise `base_gross_monthly + bonus`. The budget always uses `G`. `payments_per_year` (12, 13, ...) only affects how much each payout is (`Y / payments_per_year`), not tax or budget. A 13th salary is taxed as normal income on top of the regular earnings (no special tax). If it is split over 12 payments, `G` is the same.
 
 ### 5.1 Deductions
 - AHV = `MROUND(ahv_rate × G, 0.05)`, ALV and NBU the same (round to the nearest CHF 0.05).
@@ -180,7 +180,7 @@ Inputs: target disposable income `T`, PK, deduction rate `r = AHV + ALV + NBU`, 
 - Spreadsheet reference values for tests: rate 0.7 %, 10 years, 5-year deferral, `H9 = 47 425.60`, payment 410.59 per month. The payment of the app differs slightly, because interest is charged per calendar year.
 
 ### 5.7 13th salary
-The spreadsheet's switch is half broken (`#REF!`). Resolved with your answer: see the notation at the top of section 5. `Y = base × 13`, taxed as normal income, budget uses `Y / 12`.
+The spreadsheet's switch is half broken (`#REF!`). Resolved with your answer: see the notation at the top of section 5. The 13th salary is one more `base` per year (never of the bonus), taxed as normal income, budget uses `Y / 12`.
 
 ### 5.8 Tax fetching (decided in the tax-fetching increment)
 Source: the calculator of the Federal Tax Administration (ESTV), an internal service without a documented API. Only tax inputs are sent (no names), with a generic User-Agent.
@@ -194,6 +194,18 @@ Source: the calculator of the Federal Tax Administration (ESTV), an internal ser
 - **Complete only:** a table is used for the calculation only when all 31 steps exist. Until then the **latest complete table of the same municipality and household** (civil status, denomination, children, partner income) of any other year or profile is used as an **estimate**; the budget shows "Schätzung auf Basis der Steuertarife von <Jahr>". Without such a table the calculation says `NO_TAX_TABLE`.
 - **Failures** (year not published, birthday missing, municipality not found/ambiguous, too many requests, other errors) are shown in the tax dialog with a "retry now" button. Manual import stays available.
 - **Open assumptions (to confirm):** divorced and widowed people are sent as single; children are sent with age 8; the partner is sent with the same age and denomination; `TotalNetTax` (not `TotalTax`) is stored.
+
+### 5.9 Monthly bonus
+- A CHF amount paid every month on top of the salary (for example 80.60). Each employer has a switch for it, off by default.
+- **Dated versions:** amount (0 or more) and "valid from"; a version counts until the next one. A version on the same date is replaced.
+- The version valid on the same reference day as the salary and the deductions counts (the scenario year decides it: today inside the year, else its last day for a past year or its first day for a future year).
+- Before the first "valid from" date the bonus is 0 (unlike the deductions, which fall back to the oldest version).
+- Switch off: no bonus counts for any date; the saved versions are kept.
+- The 13th salary never raises the bonus. AHV, ALV and NBU are calculated on `G` including the bonus, each rounded to 0.05 on its own; PK is subtracted last; the tax follows from the resulting net.
+- Yearly gross uses the bonus of the reference day × 12, also if another version starts during the year.
+- The salary history shows the base salary without the bonus.
+- Edited in the employer dialog (add and edit); nothing is stored until "Speichern". For a new employer the bonus is valid from the entry date.
+- Example (AHV 5.3 %, ALV 1.1 %, NBU 0.2425 %, PK 250, base 6'000, bonus 80.60): with a 13th salary gross 6'580.60, AHV 348.75, ALV 72.40, NBU 15.95, net 5'893.50, yearly gross 78'967.20; without it gross 6'080.60, net 5'426.70, yearly gross 72'967.20.
 
 ## 6. Non-functional needs
 

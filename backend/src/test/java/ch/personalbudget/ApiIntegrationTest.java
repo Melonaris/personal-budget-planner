@@ -392,6 +392,64 @@ class ApiIntegrationTest {
     }
 
     @Test
+    void theMonthlyBonusIsSavedWithTheEmployerAsDatedVersions() throws Exception {
+        MockHttpSession s = demo();
+        String withBonus = employerBody("Bonus AG").replaceFirst("\\{",
+                "{\"hasMonthlyBonus\":true,\"bonuses\":[{\"amount\":80.60}],");
+        String created = mvc.perform(post("/api/employers").session(s).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(withBonus))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.employer.hasMonthlyBonus").value(true))
+                .andExpect(jsonPath("$.bonuses.length()").value(1))
+                .andExpect(jsonPath("$.bonuses[0].validFrom").value("2026-01-01"))
+                .andExpect(jsonPath("$.bonuses[0].amount").value(80.6))
+                .andReturn().getResponse().getContentAsString();
+        int id = com.jayway.jsonpath.JsonPath.read(created, "$.employer.id");
+
+        // the budget of a scenario with this employer counts the bonus
+        long scenario = copyScenario(s, "Mit Bonus");
+        try {
+            mvc.perform(put("/api/scenarios/" + scenario).session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                            .content(scenarioJson("Mit Bonus", 0).replace("\"employerId\":null", "\"employerId\":" + id)))
+                    .andExpect(status().isOk());
+            mvc.perform(get("/api/scenarios/" + scenario + "/calculation/without-tax").session(s))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.result.grossMonthly").value(5080.6))
+                    .andExpect(jsonPath("$.result.grossYearly").value(60967.2));
+        } finally {
+            mvc.perform(delete("/api/scenarios/" + scenario).session(s).with(csrf()));
+        }
+
+        String update = """
+                {"name":"Bonus AG","startDate":"2026-01-01","baseGrossMonthly":5000,"hasThirteenthSalary":false,
+                 "paymentsPerYear":12,"hasMonthlyBonus":%s,"bonuses":[%s]}""";
+        // the same date replaces the version, another date adds one (newest first)
+        mvc.perform(put("/api/employers/" + id).session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(update.formatted(true, """
+                                {"validFrom":"2026-01-01","amount":85},{"validFrom":"2027-01-01","amount":0}""")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.bonuses.length()").value(2))
+                .andExpect(jsonPath("$.bonuses[0].validFrom").value("2027-01-01"))
+                .andExpect(jsonPath("$.bonuses[1].amount").value(85.0));
+        // switching it off keeps the versions
+        mvc.perform(put("/api/employers/" + id).session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(update.formatted(false, "")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.employer.hasMonthlyBonus").value(false))
+                .andExpect(jsonPath("$.bonuses.length()").value(2));
+        // a negative amount and a change without a date are refused, and nothing of the request is saved
+        mvc.perform(put("/api/employers/" + id).session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(update.formatted(true, "{\"validFrom\":\"2026-05-01\",\"amount\":-1}")))
+                .andExpect(status().isBadRequest());
+        mvc.perform(put("/api/employers/" + id).session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(update.formatted(true, "{\"amount\":10}")))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail").value("BONUS_DATE_REQUIRED"));
+        mvc.perform(get("/api/employers").session(s))
+                .andExpect(jsonPath("$[?(@.employer.name=='Bonus AG')].employer.hasMonthlyBonus").value(false))
+                .andExpect(jsonPath("$[?(@.employer.name=='Bonus AG')].bonuses.length()").value(2));
+    }
+
+    @Test
     void anEmployerNeedsValidDatesAndDeductions() throws Exception {
         MockHttpSession s = demo();
         mvc.perform(post("/api/employers").session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)

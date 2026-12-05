@@ -179,7 +179,7 @@ header: read the `XSRF-TOKEN` cookie and send its value as `X-XSRF-TOKEN`.
 | `POST /api/scenarios/{id}/groups`, `PUT/DELETE /api/groups/{id}` | Budget groups (can be switched off, except in the base scenario) |
 | `POST /api/groups/{id}/items`, `PUT/DELETE /api/items/{id}` | Budget items (same rule for switching off) |
 | `GET /api/scenarios/{id}/calculation` | Monthly budget result and warning codes |
-| `GET/POST /api/employers`, `PUT /api/employers/{id}/years/{year}` | Employers and yearly salary, rates, PK |
+| `GET/POST /api/employers`, `PUT/DELETE /api/employers/{id}`, `POST /api/employers/{id}/deductions` | Employers (start salary, pay model, monthly bonus versions) and dated deductions |
 | `GET/POST /api/accounts`, `PUT/DELETE /api/accounts/{id}` | Bank accounts. Deleting one only clears the links. |
 | `GET/POST /api/credits`, `PUT/DELETE /api/credits/{id}` | Credits of the user with their draws (the monthly payment is calculated) |
 | `PUT /api/credits/{id}/paid-off` | Mark as paid off (gone from every budget) or take that back |
