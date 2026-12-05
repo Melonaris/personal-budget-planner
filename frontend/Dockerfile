@@ -7,6 +7,8 @@ COPY . .
 RUN npx ng build
 
 FROM nginxinc/nginx-unprivileged:alpine
+# links the ghcr.io package to its repository
+LABEL org.opencontainers.image.source="https://github.com/Melonaris/personal-budget-planner"
 # Filled into nginx.conf at start from the environment; the filter keeps nginx's own $variables untouched.
 #   APP_VERSION   the footer's version (/version.json); empty = development-SNAPSHOT
 #   BACKEND_HOST  the backend's name on the Docker network
