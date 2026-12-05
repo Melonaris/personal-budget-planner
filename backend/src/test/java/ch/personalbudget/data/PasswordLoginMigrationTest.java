@@ -32,7 +32,7 @@ class PasswordLoginMigrationTest {
         List<Map<String, Object>> users = jdbc.sql("select * from app_user").query().listOfRows();
         List<Map<String, Object>> accounts = jdbc.sql("select * from account").query().listOfRows();
 
-        Flyway.configure().dataSource(db).load().migrate();
+        Flyway.configure().dataSource(db).target("27").load().migrate();
 
         assertThat(user).isEqualTo(7);
         assertThat(jdbc.sql("select * from app_user").query().listOfRows()).isEqualTo(users);

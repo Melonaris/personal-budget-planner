@@ -69,12 +69,12 @@ public class LedgerService {
 
     // ---- state ----
 
-    public State state(long userId, String bookingError) {
-        Optional<LocalDate> started = repo.startedOn(userId);
-        List<TargetRow> baseTargets = baseTargets(userId);
+    public State state(String bookingError) {
+        Optional<LocalDate> started = repo.startedOn();
+        List<TargetRow> baseTargets = baseTargets();
         String emergency = baseTargets.stream().filter(TargetRow::emergencyFund).map(TargetRow::name).findFirst()
                 .orElse(null);
-        Map<String, BigDecimal> balances = repo.balances(userId);
+        Map<String, BigDecimal> balances = repo.balances();
 
         Set<String> names = new LinkedHashSet<>(currentFunds(baseTargets));
         names.addAll(balances.keySet());
@@ -87,18 +87,18 @@ public class LedgerService {
         return new State(started.isPresent(), started.orElse(null), funds, bookingError);
     }
 
-    public List<LedgerEntryRow> entries(long userId) {
-        return repo.entries(userId);
+    public List<LedgerEntryRow> entries() {
+        return repo.entries();
     }
 
     // ---- starting and manual entries ----
 
     /** Opening balances, once. Funds that are not listed start at 0. Booking begins with the next month-end. */
-    public void open(long userId, Map<String, BigDecimal> balances) {
-        if (repo.startedOn(userId).isPresent()) {
+    public void open(Map<String, BigDecimal> balances) {
+        if (repo.startedOn().isPresent()) {
             throw error(HttpStatus.CONFLICT, "LEDGER_ALREADY_STARTED");
         }
-        Set<String> funds = new LinkedHashSet<>(currentFunds(baseTargets(userId)));
+        Set<String> funds = new LinkedHashSet<>(currentFunds(baseTargets()));
         for (Map.Entry<String, BigDecimal> e : balances.entrySet()) {
             if (!funds.contains(e.getKey())) {
                 throw error(HttpStatus.BAD_REQUEST, "UNKNOWN_FUND");
@@ -108,18 +108,18 @@ public class LedgerService {
             }
         }
         LocalDate today = today();
-        Map<String, BigDecimal> starts = startBalances(userId);
+        Map<String, BigDecimal> starts = startBalances();
         for (String fund : funds) {
-            repo.insert(userId, fund, "OPENING", today,
+            repo.insert(fund, "OPENING", today,
                     balances.getOrDefault(fund, starts.getOrDefault(fund, BigDecimal.ZERO)), null, false);
         }
     }
 
     /** Start balance of every position of the base budget that has one (the emergency fund falls back to its tracked balance). */
-    private Map<String, BigDecimal> startBalances(long userId) {
+    private Map<String, BigDecimal> startBalances() {
         Map<String, BigDecimal> starts = new LinkedHashMap<>();
-        Optional<ScenarioRow> base = scenarios.findBase(userId);
-        for (TargetRow t : baseTargets(userId)) {
+        Optional<ScenarioRow> base = scenarios.findBase();
+        for (TargetRow t : baseTargets()) {
             if (t.startBalance() != null) {
                 starts.put(t.name(), t.startBalance());
             } else if (t.emergencyFund() && base.isPresent()) {
@@ -133,14 +133,14 @@ public class LedgerService {
      * After the positions of the base budget were saved: a position that is new to the started ledger and has a
      * start balance gets that balance as an opening entry (today). Nothing happens before the ledger is started.
      */
-    public void syncStartBalances(long userId) {
-        if (repo.startedOn(userId).isEmpty()) {
+    public void syncStartBalances() {
+        if (repo.startedOn().isEmpty()) {
             return;
         }
-        Map<String, BigDecimal> existing = repo.balances(userId);
-        for (TargetRow t : baseTargets(userId)) {
+        Map<String, BigDecimal> existing = repo.balances();
+        for (TargetRow t : baseTargets()) {
             if (t.startBalance() != null && t.startBalance().signum() > 0 && !existing.containsKey(t.name())) {
-                repo.insert(userId, t.name(), "OPENING", today(), t.startBalance(), null, false);
+                repo.insert(t.name(), "OPENING", today(), t.startBalance(), null, false);
             }
         }
     }
@@ -149,32 +149,32 @@ public class LedgerService {
      * Sets a fund to a new balance: the difference is booked as a deposit or a withdrawal (note "Neuer Stand").
      * Returns the signed amount that was booked (0 = nothing to do).
      */
-    public BigDecimal setBalance(long userId, String fund, BigDecimal newBalance) {
-        if (repo.startedOn(userId).isEmpty()) {
+    public BigDecimal setBalance(String fund, BigDecimal newBalance) {
+        if (repo.startedOn().isEmpty()) {
             throw error(HttpStatus.CONFLICT, "LEDGER_NOT_STARTED");
         }
         if (newBalance.signum() < 0) {
             throw error(HttpStatus.BAD_REQUEST, "NEGATIVE_BALANCE");
         }
-        Set<String> known = new LinkedHashSet<>(currentFunds(baseTargets(userId)));
-        known.addAll(repo.balances(userId).keySet());
+        Set<String> known = new LinkedHashSet<>(currentFunds(baseTargets()));
+        known.addAll(repo.balances().keySet());
         if (!known.contains(fund)) {
             throw error(HttpStatus.BAD_REQUEST, "UNKNOWN_FUND");
         }
-        BigDecimal delta = newBalance.subtract(repo.balance(userId, fund).orElse(BigDecimal.ZERO));
+        BigDecimal delta = newBalance.subtract(repo.balance(fund).orElse(BigDecimal.ZERO));
         if (delta.signum() != 0) {
-            repo.insert(userId, fund, delta.signum() > 0 ? "DEPOSIT" : "WITHDRAWAL", today(), delta, "Neuer Stand", false);
+            repo.insert(fund, delta.signum() > 0 ? "DEPOSIT" : "WITHDRAWAL", today(), delta, "Neuer Stand", false);
         }
         return delta;
     }
 
     /** kind is DEPOSIT, WITHDRAWAL (amount > 0 for both) or CORRECTION (signed, not 0). */
-    public LedgerEntryRow addEntry(long userId, String fund, String kind, LocalDate date, BigDecimal amount,
+    public LedgerEntryRow addEntry(String fund, String kind, LocalDate date, BigDecimal amount,
                                    String note) {
-        LocalDate started = repo.startedOn(userId)
+        LocalDate started = repo.startedOn()
                 .orElseThrow(() -> error(HttpStatus.CONFLICT, "LEDGER_NOT_STARTED"));
-        Set<String> known = new LinkedHashSet<>(currentFunds(baseTargets(userId)));
-        known.addAll(repo.balances(userId).keySet());
+        Set<String> known = new LinkedHashSet<>(currentFunds(baseTargets()));
+        known.addAll(repo.balances().keySet());
         if (!known.contains(fund)) {
             throw error(HttpStatus.BAD_REQUEST, "UNKNOWN_FUND");
         }
@@ -195,39 +195,39 @@ public class LedgerService {
             }
             default -> throw error(HttpStatus.BAD_REQUEST, "UNKNOWN_KIND");
         };
-        BigDecimal balance = repo.balance(userId, fund).orElse(BigDecimal.ZERO);
+        BigDecimal balance = repo.balance(fund).orElse(BigDecimal.ZERO);
         if (balance.add(signed).signum() < 0) {
             throw error(HttpStatus.UNPROCESSABLE_ENTITY, "NEGATIVE_BALANCE");
         }
-        long id = repo.insert(userId, fund, kind, date, signed, blankToNull(note), false);
-        return repo.find(userId, id).orElseThrow();
+        long id = repo.insert(fund, kind, date, signed, blankToNull(note), false);
+        return repo.find(id).orElseThrow();
     }
 
-    public void deleteEntry(long userId, long id) {
-        LedgerEntryRow e = repo.find(userId, id).orElseThrow(() -> error(HttpStatus.NOT_FOUND, "NOT_FOUND"));
+    public void deleteEntry(long id) {
+        LedgerEntryRow e = repo.find(id).orElseThrow(() -> error(HttpStatus.NOT_FOUND, "NOT_FOUND"));
         if (!List.of("DEPOSIT", "WITHDRAWAL", "CORRECTION").contains(e.kind())) {
             throw error(HttpStatus.BAD_REQUEST, "ENTRY_NOT_DELETABLE");
         }
-        BigDecimal after = repo.balance(userId, e.fund()).orElse(BigDecimal.ZERO).subtract(e.amount());
+        BigDecimal after = repo.balance(e.fund()).orElse(BigDecimal.ZERO).subtract(e.amount());
         if (after.signum() < 0) {
             throw error(HttpStatus.UNPROCESSABLE_ENTITY, "NEGATIVE_BALANCE");
         }
-        repo.delete(userId, id);
+        repo.delete(id);
     }
 
     /** Sets the emergency fund to a new balance by booking the difference as a correction. */
-    public void setEmergencyBalance(long userId, BigDecimal newBalance) {
-        if (repo.startedOn(userId).isEmpty()) {
+    public void setEmergencyBalance(BigDecimal newBalance) {
+        if (repo.startedOn().isEmpty()) {
             throw error(HttpStatus.CONFLICT, "LEDGER_NOT_STARTED");
         }
         if (newBalance.signum() < 0) {
             throw error(HttpStatus.BAD_REQUEST, "NEGATIVE_BALANCE");
         }
-        String fund = baseTargets(userId).stream().filter(TargetRow::emergencyFund).map(TargetRow::name).findFirst()
+        String fund = baseTargets().stream().filter(TargetRow::emergencyFund).map(TargetRow::name).findFirst()
                 .orElseThrow(() -> error(HttpStatus.UNPROCESSABLE_ENTITY, "NO_EMERGENCY_FUND"));
-        BigDecimal delta = newBalance.subtract(repo.balance(userId, fund).orElse(BigDecimal.ZERO));
+        BigDecimal delta = newBalance.subtract(repo.balance(fund).orElse(BigDecimal.ZERO));
         if (delta.signum() != 0) {
-            repo.insert(userId, fund, "CORRECTION", today(), delta, null, false);
+            repo.insert(fund, "CORRECTION", today(), delta, null, false);
         }
     }
 
@@ -238,9 +238,9 @@ public class LedgerService {
      * Months booked after their month-end are marked as caught up. Returns an error code if the base budget
      * cannot be calculated right now (nothing is booked then; the next call tries again).
      */
-    public Optional<String> catchUp(long userId) {
-        Optional<LocalDate> started = repo.startedOn(userId);
-        Optional<ScenarioRow> base = scenarios.findBase(userId);
+    public Optional<String> catchUp() {
+        Optional<LocalDate> started = repo.startedOn();
+        Optional<ScenarioRow> base = scenarios.findBase();
         if (started.isEmpty() || base.isEmpty()) {
             return Optional.empty();
         }
@@ -252,12 +252,12 @@ public class LedgerService {
             if (end.isAfter(today)) {
                 break;
             }
-            if (repo.monthBooked(userId, end)) {
+            if (repo.monthBooked(end)) {
                 continue;
             }
             Calculation calc;
             try {
-                calc = calculation.calculate(userId, base.get().id());
+                calc = calculation.calculate(base.get().id());
             } catch (ResponseStatusException e) {
                 return Optional.of(e.getReason() == null ? "CALCULATION_FAILED" : e.getReason());
             } catch (IllegalArgumentException e) {
@@ -267,22 +267,18 @@ public class LedgerService {
             for (TargetRow t : targets) {
                 BigDecimal amount = calc.result().allocations().containsKey(t.name())
                         ? calc.result().allocations().get(t.name()) : calc.result().primaryAmounts().get(t.name());
-                repo.insertMonthly(userId, t.name(), end, money(amount), caughtUp);
+                repo.insertMonthly(t.name(), end, money(amount), caughtUp);
             }
         }
         return Optional.empty();
     }
 
-    public List<Long> usersWithLedger() {
-        return repo.usersWithLedger();
-    }
-
     // ---- charts ----
 
     /** History (month-end balances so far) and a projection with the monthly split of the given scenario. */
-    public Chart chart(long userId, long scenarioId, Horizon horizon) {
-        Optional<LocalDate> started = repo.startedOn(userId);
-        List<HistoryPoint> history = started.map(s -> history(userId, s)).orElse(List.of());
+    public Chart chart(long scenarioId, Horizon horizon) {
+        Optional<LocalDate> started = repo.startedOn();
+        List<HistoryPoint> history = started.map(s -> history(s)).orElse(List.of());
 
         LocalDate today = today();
         YearMonth now = YearMonth.from(today);
@@ -300,7 +296,7 @@ public class LedgerService {
         String emergencyFund = null;
         Set<String> funds = new LinkedHashSet<>();
         try {
-            Projection p = calculation.project(userId, scenarioId, first, months);
+            Projection p = calculation.project(scenarioId, first, months);
             funds.addAll(p.start().keySet());
             emergencyTarget = p.emergencyTarget();
             emergencyFund = p.emergencyFund();
@@ -318,8 +314,8 @@ public class LedgerService {
     }
 
     /** Month-end balance of every fund from the starting month to the current month (which is partial). */
-    private List<HistoryPoint> history(long userId, LocalDate started) {
-        List<LedgerEntryRow> entries = repo.entries(userId);
+    private List<HistoryPoint> history(LocalDate started) {
+        List<LedgerEntryRow> entries = repo.entries();
         Set<String> funds = new LinkedHashSet<>();
         entries.forEach(e -> funds.add(e.fund()));
         LocalDate today = today();
@@ -343,8 +339,8 @@ public class LedgerService {
 
     // ---- helpers ----
 
-    private List<TargetRow> baseTargets(long userId) {
-        return scenarios.findBase(userId).map(b -> scenarios.targets(b.id())).orElse(List.of());
+    private List<TargetRow> baseTargets() {
+        return scenarios.findBase().map(b -> scenarios.targets(b.id())).orElse(List.of());
     }
 
     /** Funds of the base budget: its savings positions (primary ones first). */

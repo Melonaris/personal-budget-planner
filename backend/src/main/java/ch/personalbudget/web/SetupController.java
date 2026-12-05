@@ -10,7 +10,6 @@ import ch.personalbudget.data.Rows.ScenarioRow;
 import ch.personalbudget.data.Rows.TaxRowEntry;
 import ch.personalbudget.data.SalaryChangeRepo;
 import ch.personalbudget.data.ScenarioRepo;
-import ch.personalbudget.security.AppUser;
 import ch.personalbudget.tax.EstvClient;
 import ch.personalbudget.tax.TaxFetchService;
 import ch.personalbudget.tax.TaxProfile;
@@ -25,7 +24,6 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -139,82 +137,82 @@ public class SetupController {
     // ---- employers ----
 
     @GetMapping("/employers")
-    public List<EmployerView> employers(@AuthenticationPrincipal AppUser me) {
-        return people.employers(me.id()).stream().map(this::view).toList();
+    public List<EmployerView> employers() {
+        return people.employers().stream().map(this::view).toList();
     }
 
     @PostMapping("/employers")
     @ResponseStatus(HttpStatus.CREATED)
     @Transactional
-    public EmployerView addEmployer(@AuthenticationPrincipal AppUser me, @Valid @RequestBody EmployerBody body) {
-        EmployerData data = data(me, body, null);
+    public EmployerView addEmployer(@Valid @RequestBody EmployerBody body) {
+        EmployerData data = data(body, null);
         if (body.deduction() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "DEDUCTION_REQUIRED");
         }
-        long id = people.insertEmployer(me.id(), data);
+        long id = people.insertEmployer(data);
         DeductionValues d = body.deduction();
         people.upsertDeduction(id, data.startDate(), d.ahvRate(), d.alvRate(), d.nbuRate(), d.pkMonthly());
         for (BonusValues b : bonuses(body)) {
             people.upsertBonus(id, data.startDate(), b.amount());
         }
-        fetch.requestCheck(me.id(), false);
-        return view(me, id);
+        fetch.requestCheck(false);
+        return view(id);
     }
 
     /** Name, dates, start salary, pay model and monthly bonus. Raises and deductions have their own endpoints. */
     @PutMapping("/employers/{id}")
     @Transactional
-    public EmployerView updateEmployer(@AuthenticationPrincipal AppUser me, @PathVariable long id,
+    public EmployerView updateEmployer(@PathVariable long id,
                                        @Valid @RequestBody EmployerBody body) {
-        employer(me, id);
-        EmployerData data = data(me, body, id);
+        employer(id);
+        EmployerData data = data(body, id);
         if (salaryChanges.forEmployer(id).stream().anyMatch(c -> c.effectiveOn().isBefore(data.startDate()))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "CHANGE_BEFORE_START");
         }
         if (bonuses(body).stream().anyMatch(b -> b.validFrom() == null)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "BONUS_DATE_REQUIRED");
         }
-        people.updateEmployer(me.id(), id, data);
+        people.updateEmployer(id, data);
         bonuses(body).forEach(b -> people.upsertBonus(id, b.validFrom(), b.amount()));
-        return view(me, id);
+        return view(id);
     }
 
     @DeleteMapping("/employers/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void deleteEmployer(@AuthenticationPrincipal AppUser me, @PathVariable long id) {
-        employer(me, id);
-        people.deleteEmployer(me.id(), id);
+    public void deleteEmployer(@PathVariable long id) {
+        employer(id);
+        people.deleteEmployer(id);
     }
 
     /** A new version of the deductions, valid from a date. A version on the same date is replaced. */
     @PostMapping("/employers/{id}/deductions")
-    public EmployerView saveDeduction(@AuthenticationPrincipal AppUser me, @PathVariable long id,
+    public EmployerView saveDeduction(@PathVariable long id,
                                       @Valid @RequestBody DeductionBody b) {
-        employer(me, id);
+        employer(id);
         people.upsertDeduction(id, b.validFrom(), b.ahvRate(), b.alvRate(), b.nbuRate(), b.pkMonthly());
-        fetch.requestCheck(me.id(), false); // rates are part of the tax table profile
-        return view(me, id);
+        fetch.requestCheck(false); // rates are part of the tax table profile
+        return view(id);
     }
 
     @DeleteMapping("/employers/{id}/deductions/{deductionId}")
-    public EmployerView deleteDeduction(@AuthenticationPrincipal AppUser me, @PathVariable long id,
+    public EmployerView deleteDeduction(@PathVariable long id,
                                         @PathVariable long deductionId) {
-        employer(me, id);
+        employer(id);
         people.findDeduction(id, deductionId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "NOT_FOUND"));
         if (people.deductions(id).size() < 2) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "LAST_DEDUCTION");
         }
         people.deleteDeduction(id, deductionId);
-        return view(me, id);
+        return view(id);
     }
 
     private static List<BonusValues> bonuses(EmployerBody body) {
         return body.bonuses() == null ? List.of() : body.bonuses();
     }
 
-    private EmployerView view(AppUser me, long id) {
-        return view(employer(me, id));
+    private EmployerView view(long id) {
+        return view(employer(id));
     }
 
     private EmployerView view(EmployerRow e) {
@@ -222,9 +220,9 @@ public class SetupController {
     }
 
     /** Checks the body and turns it into the stored form. selfId is the employer being changed (null when new). */
-    private EmployerData data(AppUser me, EmployerBody b, Long selfId) {
+    private EmployerData data(EmployerBody b, Long selfId) {
         String name = b.name().trim();
-        if (people.employers(me.id()).stream()
+        if (people.employers().stream()
                 .anyMatch(e -> e.name().equalsIgnoreCase(name) && (selfId == null || e.id() != selfId))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "NAME_EXISTS");
         }
@@ -240,27 +238,26 @@ public class SetupController {
     // ---- municipalities ----
 
     @GetMapping("/municipalities")
-    public List<MunicipalityRow> municipalities(@AuthenticationPrincipal AppUser me) {
-        return people.municipalities(me.id());
+    public List<MunicipalityRow> municipalities() {
+        return people.municipalities();
     }
 
     @PostMapping("/municipalities")
     @ResponseStatus(HttpStatus.CREATED)
-    public MunicipalityRow addMunicipality(@AuthenticationPrincipal AppUser me,
-                                           @Valid @RequestBody MunicipalityBody b) {
+    public MunicipalityRow addMunicipality(@Valid @RequestBody MunicipalityBody b) {
         String name = b.name().trim();
         String canton = b.canton() == null || b.canton().isBlank() ? null : b.canton().trim().toUpperCase();
         String estvId = b.estvId() == null || b.estvId().isBlank() ? null : b.estvId().trim();
-        if (people.municipalityNameExists(me.id(), name)) {
+        if (people.municipalityNameExists(name)) {
             // two places can share a name (Mels SG / Mels elsewhere): the canton tells them apart
-            if (canton == null || people.municipalityNameExists(me.id(), name + " (" + canton + ")")) {
+            if (canton == null || people.municipalityNameExists(name + " (" + canton + ")")) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "NAME_EXISTS");
             }
             name = name + " (" + canton + ")";
         }
-        long id = people.insertMunicipality(me.id(), name, canton, estvId);
-        fetch.requestCheck(me.id(), false);
-        return people.findMunicipality(me.id(), id).orElseThrow();
+        long id = people.insertMunicipality(name, canton, estvId);
+        fetch.requestCheck(false);
+        return people.findMunicipality(id).orElseThrow();
     }
 
     /**
@@ -293,13 +290,13 @@ public class SetupController {
     // ---- tax table of a scenario (manual import; the automatic fetch will use the same storage) ----
 
     @GetMapping("/scenarios/{id}/tax-table")
-    public Map<String, Object> taxTable(@AuthenticationPrincipal AppUser me, @PathVariable long id) {
-        ScenarioRow s = scenario(me, id);
+    public Map<String, Object> taxTable(@PathVariable long id) {
+        ScenarioRow s = scenario(id);
         if (s.municipalityId() == null) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "NO_MUNICIPALITY");
         }
         TaxProfile profile = profiles.profile(s);
-        List<TaxRowEntry> rows = people.taxRows(me.id(), s.municipalityId(), s.year(), profile.hash());
+        List<TaxRowEntry> rows = people.taxRows(s.municipalityId(), s.year(), profile.hash());
         return Map.of("year", s.year(), "municipalityId", s.municipalityId(), "rows", rows);
     }
 
@@ -309,27 +306,27 @@ public class SetupController {
      * estimatedFrom is then the year of that table. Nothing is saved or fetched.
      */
     @PostMapping("/scenarios/{id}/tax-table/preview")
-    public TaxPreview previewTaxTable(@AuthenticationPrincipal AppUser me, @PathVariable long id,
+    public TaxPreview previewTaxTable(@PathVariable long id,
                                       @Valid @RequestBody TaxPreviewBody body) {
-        scenario(me, id);
-        if (people.findMunicipality(me.id(), body.municipalityId()).isEmpty()) {
+        scenario(id);
+        if (people.findMunicipality(body.municipalityId()).isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "UNKNOWN_MUNICIPALITY");
         }
-        TaxProfile profile = profiles.profile(me.id(), body.year(), body.taxCivilStatus(), body.taxDenomination(),
+        TaxProfile profile = profiles.profile(body.year(), body.taxCivilStatus(), body.taxDenomination(),
                 body.taxChildren(), body.taxPartnerIncome(), body.taxWealth());
-        List<TaxRowEntry> rows = people.taxRows(me.id(), body.municipalityId(), body.year(), profile.hash());
+        List<TaxRowEntry> rows = people.taxRows(body.municipalityId(), body.year(), profile.hash());
         if (!rows.isEmpty()) {
             return new TaxPreview(rows, null);
         }
-        return people.estimateTable(me.id(), body.municipalityId(), profile.householdHash())
+        return people.estimateTable(body.municipalityId(), profile.householdHash())
                 .map(t -> new TaxPreview(people.taxRowsOf(t.id()), t.year()))
                 .orElseGet(() -> new TaxPreview(List.of(), null));
     }
 
     @PutMapping("/scenarios/{id}/tax-table")
-    public Map<String, Object> importTaxTable(@AuthenticationPrincipal AppUser me, @PathVariable long id,
+    public Map<String, Object> importTaxTable(@PathVariable long id,
                                               @Valid @RequestBody TaxTableBody body) {
-        ScenarioRow s = scenario(me, id);
+        ScenarioRow s = scenario(id);
         if (s.municipalityId() == null) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "NO_MUNICIPALITY");
         }
@@ -343,18 +340,18 @@ public class SetupController {
                 .map(r -> new TaxRowEntry(r.income(), r.tax()))
                 .sorted((a, b) -> a.income().compareTo(b.income())).toList();
         TaxProfile profile = profiles.profile(s);
-        people.replaceTaxTable(me.id(), s.municipalityId(), s.year(), profile.hash(), profile.householdHash(),
+        people.replaceTaxTable(s.municipalityId(), s.year(), profile.hash(), profile.householdHash(),
                 "MANUAL", rows);
         return Map.of("imported", rows.size());
     }
 
-    private EmployerRow employer(AppUser me, long id) {
-        return people.findEmployer(me.id(), id)
+    private EmployerRow employer(long id) {
+        return people.findEmployer(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "NOT_FOUND"));
     }
 
-    private ScenarioRow scenario(AppUser me, long id) {
-        return scenarios.find(me.id(), id)
+    private ScenarioRow scenario(long id) {
+        return scenarios.find(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "NOT_FOUND"));
     }
 }

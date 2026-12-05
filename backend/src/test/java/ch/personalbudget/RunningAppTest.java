@@ -1,6 +1,7 @@
 package ch.personalbudget;
 
 import ch.personalbudget.security.SessionCookie;
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.builder.SpringApplicationBuilder;
@@ -22,8 +23,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * The whole application, started and stopped like in production, over real HTTP: the start (what it refuses and which
- * user it uses), a session across a restart, and what the server does with forwarded headers. Test values only.
+ * The whole application, started and stopped like in production, over real HTTP: the start (what it refuses and what it
+ * creates), a session across a restart, and what the server does with forwarded headers. Test values only.
  */
 @Testcontainers
 class RunningAppTest {
@@ -58,8 +59,18 @@ class RunningAppTest {
         return start("--app.auth.password-hash=" + HASH);
     }
 
-    private long users() {
-        return jdbc.sql("select count(*) from app_user").query(Long.class).single();
+    private boolean tableExists(String name) {
+        return jdbc.sql("select to_regclass('public.' || :n) is not null").param("n", name).query(Boolean.class).single();
+    }
+
+    private long count(String sql) {
+        return jdbc.sql(sql).query(Long.class).single();
+    }
+
+    /** The database as an older version left it, up to the given migration. */
+    private void migrateTo(String version) {
+        Flyway.configure().dataSource(new DriverManagerDataSource(postgres.getJdbcUrl(), postgres.getUsername(),
+                postgres.getPassword())).target(version).load().migrate();
     }
 
     private boolean migrated() {
@@ -94,20 +105,37 @@ class RunningAppTest {
     }
 
     @Test
-    void anEmptyDatabaseGetsTheOneUserOnceWithABaseScenarioAndNoStoredPassword() {
+    void anEmptyDatabaseGetsABaseScenarioAndTheFirstUseOnce() {
         startWithPassword().close();
+        String since = jdbc.sql("select value from app_settings where key='tasks_since'").query(String.class).single();
         startWithPassword().close();
-        assertThat(users()).isOne();
-        assertThat(jdbc.sql("select password_hash from app_user").query(String.class).optional()).isEmpty();
-        assertThat(jdbc.sql("select name from scenario where is_base").query(String.class).single()).isEqualTo("Monatsbudget");
+        assertThat(jdbc.sql("select key from app_settings").query(String.class).list()).containsExactly("tasks_since");
+        assertThat(jdbc.sql("select value from app_settings").query(String.class).single()).isEqualTo(since);
+        assertThat(count("select count(*) from scenario")).isOne();
+        assertThat(count("select count(*) from budget_group where kind='SAVINGS'")).isOne();
+        assertThat(tableExists("app_user")).isFalse();
     }
 
     @Test
-    void moreThanOneUserStopsTheStartAndKeepsEverything() {
+    void moreThanOneUserStopsTheStartAndChangesNothing() {
+        migrateTo("26"); // as 1.3.0 left it: even the migration that is fine on its own is not applied
+        jdbc.sql("insert into app_user (username, password_hash) values ('a','x'),('b','x')").update();
+        assertThatThrownBy(this::startWithPassword).hasStackTraceContaining("The database has 2 users")
+                .hasStackTraceContaining("Nothing was changed");
+        assertThat(count("select count(*) from app_user")).isEqualTo(2);
+        assertThat(tableExists("auth_session")).isFalse();
+        assertThat(tableExists("app_settings")).isFalse();
+        assertThat(jdbc.sql("select max(version::int) from flyway_schema_history").query(Integer.class).single())
+                .isEqualTo(26);
+    }
+
+    @Test
+    void demoModeRefusesADatabaseWithRealDataAndKeepsIt() {
         startWithPassword().close();
-        jdbc.sql("insert into app_user (username) values ('second')").update();
-        assertThatThrownBy(this::startWithPassword).hasStackTraceContaining("The database has 2 users");
-        assertThat(users()).isEqualTo(2);
+        assertThatThrownBy(() -> start("--spring.profiles.active=dev"))
+                .hasStackTraceContaining("holds data that is not demo data");
+        assertThat(count("select count(*) from scenario")).isOne();
+        assertThat(jdbc.sql("select key from app_settings").query(String.class).list()).containsExactly("tasks_since");
     }
 
     // ---- over HTTP ----

@@ -46,7 +46,7 @@ class TaxApiTest {
 
     private long baseId(Cookie s) throws Exception {
         String body = mvc.perform(get("/api/scenarios").cookie(s)).andReturn().getResponse().getContentAsString();
-        Matcher m = Pattern.compile("\"id\":(\\d+),\"userId\":\\d+,\"isBase\":true").matcher(body);
+        Matcher m = Pattern.compile("\"id\":(\\d+),\"isBase\":true").matcher(body);
         m.find();
         return Long.parseLong(m.group(1));
     }
@@ -106,9 +106,9 @@ class TaxApiTest {
     @Test
     void theBirthdayIsSavedAndCanBeCleared() throws Exception {
         Cookie s = login();
-        saveBirthday(s, "{\"birthday\":\"1999-05-05\",\"splitItems\":false}");
+        saveBirthday(s, "{\"birthday\":\"1999-05-05\"}");
         mvc.perform(get("/api/settings").cookie(s)).andExpect(jsonPath("$.birthday").value("1999-05-05"));
-        saveBirthday(s, "{\"birthday\":null,\"splitItems\":false}");
+        saveBirthday(s, "{\"birthday\":null}");
         mvc.perform(get("/api/settings").cookie(s)).andExpect(jsonPath("$.birthday").doesNotExist());
     }
 
@@ -126,12 +126,12 @@ class TaxApiTest {
         Cookie s = login();
         long id = baseId(s);
         // the demo birthday, which the demo table was seeded with (other tests change it)
-        String seeded = "{\"birthday\":\"1990-05-15\",\"splitItems\":false}";
+        String seeded = "{\"birthday\":\"1990-05-15\"}";
         saveBirthday(s, seeded);
         mvc.perform(get("/api/scenarios/" + id + "/tax-status").cookie(s)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.state").value("OK"));
         // another birthday changes the profile: the demo table of 2026 now serves as an estimate
-        saveBirthday(s, "{\"birthday\":\"1999-05-05\",\"splitItems\":false}");
+        saveBirthday(s, "{\"birthday\":\"1999-05-05\"}");
         try {
             mvc.perform(get("/api/scenarios/" + id + "/tax-status").cookie(s))
                     .andExpect(jsonPath("$.state").value("ESTIMATE"))

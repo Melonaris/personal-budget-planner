@@ -35,7 +35,7 @@ Never committed (see `.gitignore`): `.env`, the original spreadsheet, logs, back
 |---|---|
 | Calculation engine (`backend/src/main/java/ch/personalbudget/calc`) | Done, 26 unit tests |
 | Database schema (Flyway `V1__init.sql`) and data access | Done |
-| Login (password only, bcrypt hash from the settings, sessions in the database, CSRF, rate limit), demo users | Done |
+| Login (password only, bcrypt hash from the settings, sessions in the database, CSRF, rate limit), demo data | Done |
 | REST API: scenarios (copy/save), groups, items, savings targets, employers + yearly settings, municipalities, tax table import, calculation | Done, 14 integration tests against a real PostgreSQL |
 | Credits (of the user, added to scenarios; draws, yearly interest, deferred repayment, paid off) and bank accounts (assign items, credits, savings targets; monthly transfer summary): database, API, UI | Done, 14 more backend tests |
 | Salary-change view (log with change in CHF and %, step chart): database, API, UI | Done, 14 more backend tests, 4 more frontend tests |
@@ -67,6 +67,10 @@ docker compose up -d
 Open `http://localhost:8091` and click "Demo (leer)" or "Demo (Testdaten)". The password `demo-Password-2026`
 (invented) can also be typed; it opens the demo with data.
 
+There is one set of demo data. "Demo (leer)" replaces it with an empty budget each time; "Demo (Testdaten)" brings the
+filled demo back if the empty one is there and otherwise keeps it with your changes. A demo started before 3.0.0 has to
+be stopped first (`docker compose down`).
+
 - This is the **only** thing `docker compose up` starts. It uses invented data in a database held in memory (`tmpfs`),
   its own Compose project (`budget-demo`), and never the real data.
 - Every `up` rebuilds from the current files; `--build` is not needed.
@@ -87,8 +91,8 @@ cd backend
 ```
 
 The API runs on `http://127.0.0.1:8080` against the demo database (`127.0.0.1:5434`); the `dev` profile creates the
-invented users `demo` (filled budget) and `demo-leer` (empty); the demo password's hash is in
-`backend/src/main/resources/application-dev.yml`. It refuses to start with any other `APP_PASSWORD_HASH`.
+invented demo data; the demo password's hash is in `backend/src/main/resources/application-dev.yml`. It refuses to
+start with any other `APP_PASSWORD_HASH`, and on a database that holds data it did not put there.
 Never use the `dev` profile when the app is reachable from outside.
 
 ```powershell
@@ -157,9 +161,8 @@ this folder.
 ## Login
 
 One password, no user name. The backend checks it against the bcrypt hash in the setting `APP_PASSWORD_HASH`; no
-password is stored in the database or accepted as a setting. The login belongs to the one user of the database: an
-empty database gets that user at the first start, and with more than one user the backend refuses to start. There is
-no sign-up page.
+password is stored in the database or accepted as a setting. The app has one person: there are no users and there is
+no sign-up page. What belongs to no other table (birthday, first use) is in `app_settings`, one row per key.
 
 **Create the hash** (it asks twice, without showing the input; at least 12 characters, at most 72 bytes):
 
@@ -212,6 +215,23 @@ scripts/restore.sh backups/budget-<time>.dump      # replaces the whole database
 docker start budget-backend
 ```
 
+### Upgrading to 3.0.0
+
+3.0.0 removes the users from the database. **Going back needs the backup made just before**, and what you enter after
+the upgrade is lost then.
+
+1. The database must hold one user at most, or 3.0.0 does not start (it changes nothing then):
+   `docker exec budget-db psql -U budget -d budget -c "select id, username from app_user"`
+2. `scripts/backup.sh`, and keep the file.
+3. Set the new `APP_VERSION` and `docker compose up -d` in the deployment project. Coming from 1.x, set
+   `APP_PASSWORD_HASH` first (see "Login").
+
+The user ID, user name, old password hash and the unused split-items setting are not carried over.
+
+**Back to the previous version:** `docker stop budget-backend`, then `scripts/restore.sh backups/budget-<time>.dump`,
+then set the old `APP_VERSION` and `docker compose up -d`. Do not `docker start budget-backend` in between: that starts
+3.0.0 again, which migrates the restored database. Coming back to 1.x also needs the settings it used.
+
 `--container NAME` (both) and `--app-container NAME` (restore) point them at other containers. The dumps hold salary
 data; `backups/` is git-ignored.
 
@@ -231,7 +251,7 @@ header: read the `XSRF-TOKEN` cookie and send its value as `X-XSRF-TOKEN`.
 | `GET /api/scenarios/{id}/calculation` | Monthly budget result and warning codes |
 | `GET/POST /api/employers`, `PUT/DELETE /api/employers/{id}`, `POST /api/employers/{id}/deductions` | Employers (start salary, pay model, monthly bonus versions) and dated deductions |
 | `GET/POST /api/accounts`, `PUT/DELETE /api/accounts/{id}` | Bank accounts. Deleting one only clears the links. |
-| `GET/POST /api/credits`, `PUT/DELETE /api/credits/{id}` | Credits of the user with their draws (the monthly payment is calculated) |
+| `GET/POST /api/credits`, `PUT/DELETE /api/credits/{id}` | Credits with their draws (the monthly payment is calculated) |
 | `PUT /api/credits/{id}/paid-off` | Mark as paid off (gone from every budget) or take that back |
 | `POST /api/scenarios/{id}/credits`, `PUT/DELETE /api/scenarios/{id}/credits/{creditId}` | Add a credit to a scenario, switch it on or off there (not in the base scenario), remove it. `GET /api/scenarios/{id}` lists them |
 | `GET /api/scenarios/{id}/transfers` | What flows to each account per month |

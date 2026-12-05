@@ -1,6 +1,5 @@
 package ch.personalbudget.web;
 
-import ch.personalbudget.data.PeopleRepo;
 import ch.personalbudget.security.AuthService;
 import ch.personalbudget.security.SessionCookie;
 import ch.personalbudget.seed.DemoSeeder;
@@ -33,7 +32,7 @@ public class AuthController {
         }
     }
 
-    /** Which demo user to log in as: the one with demo data (default) or the empty one. */
+    /** Which demo data to open: the filled one (default) or the empty one. */
     public record DemoRequest(boolean empty) {
     }
 
@@ -42,14 +41,12 @@ public class AuthController {
     }
 
     private final AuthService auth;
-    private final PeopleRepo people;
     private final boolean demoMode;
     private final ObjectProvider<DemoSeeder> demoSeeder;
 
-    public AuthController(AuthService auth, PeopleRepo people, @Value("${app.seed-demo:false}") boolean demoMode,
+    public AuthController(AuthService auth, @Value("${app.seed-demo:false}") boolean demoMode,
                           ObjectProvider<DemoSeeder> demoSeeder) {
         this.auth = auth;
-        this.people = people;
         this.demoMode = demoMode;
         this.demoSeeder = demoSeeder;
     }
@@ -60,7 +57,7 @@ public class AuthController {
     }
 
     /**
-     * Demo mode only (profile "dev", invented data): logs in as one of the two demo users without a password.
+     * Demo mode only (profile "dev", invented data): logs in without a password, with the filled or the empty demo.
      * Outside demo mode this endpoint does not exist (404), so it can never open a real account.
      */
     @PostMapping("/demo-login")
@@ -69,11 +66,8 @@ public class AuthController {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
         boolean empty = body != null && body.empty();
-        if (empty) {
-            demoSeeder.ifAvailable(DemoSeeder::resetEmptyUser); // the empty demo always starts empty
-        }
-        long user = people.userId(empty ? DemoSeeder.EMPTY_USERNAME : DemoSeeder.USERNAME).orElseThrow();
-        return loggedIn(auth.startSession(user, SessionCookie.read(request).orElse(null)));
+        demoSeeder.ifAvailable(empty ? DemoSeeder::showEmpty : DemoSeeder::showData);
+        return loggedIn(auth.startSession(SessionCookie.read(request).orElse(null)));
     }
 
     @PostMapping("/login")
@@ -84,7 +78,10 @@ public class AuthController {
         return switch (result.outcome()) {
             case RATE_LIMITED -> ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).build();
             case WRONG_PASSWORD -> ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
-            case SUCCESS -> loggedIn(result.token());
+            case SUCCESS -> {
+                demoSeeder.ifAvailable(DemoSeeder::showData); // demo mode: opens the filled demo
+                yield loggedIn(result.token());
+            }
         };
     }
 

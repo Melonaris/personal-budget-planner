@@ -24,10 +24,9 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -82,8 +81,8 @@ public class TaxFetchService {
         return t;
     });
     private boolean firstRequestDone;
-    /** Checks per user that are waiting for the worker or running, and the table being filled right now. */
-    private final Map<Long, Integer> pendingChecks = new ConcurrentHashMap<>();
+    /** Checks that are waiting for the worker or running, and the table being filled right now. */
+    private final AtomicInteger pendingChecks = new AtomicInteger();
     private volatile Long activeTableId;
 
     @Autowired
@@ -141,16 +140,16 @@ public class TaxFetchService {
 
     // ---- what has to be fetched ----
 
-    /** The tables the scenarios of a user need (own municipality, year and profile), without duplicates. */
-    public List<Need> needs(long userId) {
+    /** The tables the scenarios need (own municipality, year and profile), without duplicates. */
+    public List<Need> needs() {
         List<Need> result = new ArrayList<>();
         Set<String> seen = new LinkedHashSet<>();
-        for (ScenarioRow s : scenarios.list(userId)) {
+        for (ScenarioRow s : scenarios.list()) {
             if (s.municipalityId() == null) {
                 continue;
             }
             TaxProfile profile = profiles.profile(s);
-            Optional<MunicipalityRow> municipality = people.findMunicipality(userId, s.municipalityId());
+            Optional<MunicipalityRow> municipality = people.findMunicipality(s.municipalityId());
             if (municipality.isEmpty()) {
                 continue;
             }
@@ -162,21 +161,21 @@ public class TaxFetchService {
     }
 
     /**
-     * Asks the background worker to look at the tables of this user. Cheap to call after every change of
+     * Asks the background worker to look at the tables. Cheap to call after every change of
      * tax-relevant data. With force, tables that failed recently are retried now.
      */
-    public void requestCheck(long userId, boolean force) {
+    public void requestCheck(boolean force) {
         if (!enabled) {
             return;
         }
-        pendingChecks.merge(userId, 1, Integer::sum);
+        pendingChecks.incrementAndGet();
         worker.submit(() -> {
             try {
-                checkUser(userId, force);
+                checkUser(force);
             } catch (RuntimeException e) {
-                log.error("Tax table check for user {} failed", userId, e);
+                log.error("Tax table check failed", e);
             } finally {
-                pendingChecks.computeIfPresent(userId, (id, n) -> n > 1 ? n - 1 : null);
+                pendingChecks.decrementAndGet();
             }
         });
     }
@@ -187,18 +186,18 @@ public class TaxFetchService {
         return active != null && active == tableId;
     }
 
-    /** True while a check of this user's tables is waiting or running. */
-    public boolean isCheckPending(long userId) {
-        return pendingChecks.containsKey(userId);
+    /** True while a check of the tables is waiting or running. */
+    public boolean isCheckPending() {
+        return pendingChecks.get() > 0;
     }
 
-    /** Fetches every missing table of the user that is due. Runs in the calling thread. */
-    public void checkUser(long userId, boolean force) {
+    /** Fetches every missing table that is due. Runs in the calling thread. */
+    public void checkUser(boolean force) {
         if (!enabled) {
             return;
         }
-        for (Need need : needs(userId)) {
-            Optional<TaxTableRow> table = people.findTaxTable(userId, need.municipality().id(),
+        for (Need need : needs()) {
+            Optional<TaxTableRow> table = people.findTaxTable(need.municipality().id(),
                     need.scenario().year(), need.profile().hash());
             if (table.isPresent() && "OK".equals(table.get().status())) {
                 continue;
@@ -206,7 +205,7 @@ public class TaxFetchService {
             if (table.isPresent() && !force && !due(table.get())) {
                 continue;
             }
-            if (!fetch(userId, need)) {
+            if (!fetch(need)) {
                 // the service is unhappy: do not keep knocking with the next table of this check
                 break;
             }
@@ -225,12 +224,12 @@ public class TaxFetchService {
     // ---- the fetch itself ----
 
     /** Returns false if the service refused or failed (so callers can stop), true otherwise. */
-    boolean fetch(long userId, Need need) {
+    boolean fetch(Need need) {
         MunicipalityRow municipality = need.municipality();
         ScenarioRow s = need.scenario();
         TaxProfile p = need.profile();
-        long tableId = people.ensureFetchingTable(userId, municipality.id(), s.year(), p.hash(), p.householdHash());
-        int failuresBefore = people.findTaxTable(userId, municipality.id(), s.year(), p.hash()).orElseThrow()
+        long tableId = people.ensureFetchingTable(municipality.id(), s.year(), p.hash(), p.householdHash());
+        int failuresBefore = people.findTaxTable(municipality.id(), s.year(), p.hash()).orElseThrow()
                 .failures();
         if (p.age() == null) {
             people.recordAttempt(tableId, failuresBefore, NO_BIRTHDAY, clock.instant());

@@ -11,7 +11,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
-/** The credits of a user with their draws, and which scenarios they were added to. */
+/** The credits with their draws, and which scenarios they were added to. */
 @Repository
 public class CreditRepo {
 
@@ -21,28 +21,27 @@ public class CreditRepo {
         this.jdbc = jdbc;
     }
 
-    public List<CreditRow> list(long userId) {
-        return jdbc.sql("select * from credit where user_id=:u order by name, id")
-                .param("u", userId).query(CreditRow.class).list();
+    public List<CreditRow> list() {
+        return jdbc.sql("select * from credit order by name, id").query(CreditRow.class).list();
     }
 
-    public Optional<CreditRow> find(long userId, long id) {
-        return jdbc.sql("select * from credit where id=:id and user_id=:u").param("id", id).param("u", userId)
+    public Optional<CreditRow> find(long id) {
+        return jdbc.sql("select * from credit where id=:id").param("id", id)
                 .query(CreditRow.class).optional();
     }
 
-    public boolean nameExists(long userId, String name, long exceptId) {
-        return jdbc.sql("select count(*) from credit where user_id=:u and name=:n and id <> :id")
-                .param("u", userId).param("n", name).param("id", exceptId).query(Long.class).single() > 0;
+    public boolean nameExists(String name, long exceptId) {
+        return jdbc.sql("select count(*) from credit where name=:n and id <> :id").param("n", name)
+                .param("id", exceptId).query(Long.class).single() > 0;
     }
 
     @Transactional
-    public long insert(long userId, CreditRow c, List<DrawRow> draws) {
+    public long insert(CreditRow c, List<DrawRow> draws) {
         long id = jdbc.sql("""
-                insert into credit (user_id, name, yearly_rate, interest_from, repayment_start, runtime_months,
+                insert into credit (name, yearly_rate, interest_from, repayment_start, runtime_months,
                   essential, account_id)
-                values (:u,:n,:r,:i,:d,:m,:e,:acct) returning id""")
-                .param("u", userId).param("n", c.name()).param("r", c.yearlyRate()).param("i", c.interestFrom())
+                values (:n,:r,:i,:d,:m,:e,:acct) returning id""").param("n", c.name()).param("r", c.yearlyRate())
+                        .param("i", c.interestFrom())
                 .param("d", c.repaymentStart()).param("m", c.runtimeMonths()).param("e", c.essential())
                 .param("acct", c.accountId()).query(Long.class).single();
         replaceDraws(id, draws);

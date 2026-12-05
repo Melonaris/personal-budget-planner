@@ -23,7 +23,7 @@ Success (confirmed by you): one change updates everything, the phone is usable f
 
 ## 2. Users and roles
 
-- **One user at a time; data belongs to one account.** Login and authentication exist **from the start**: the MVP ships with a demo user (demo data), but login, password hashing and per-user data separation are real, so real users can be added later without a rewrite.
+- **One person; there are no users.** A password protects the app (login with a session), and demo mode has invented data. (Until 2.0.0 data belonged to a user account.)
 - Hosting and VPN access are **not** part of the MVP.
 
 ## 3. Data model
@@ -94,7 +94,7 @@ Interest is added once a year (5.6). A credit that was added to a scenario appea
 ### MVP
 
 **Tax modal:** clicking the tax value (or a tax button) opens a modal where you enter all inputs for the tax request (civil status, denomination, children, partner income, wealth, municipality...). The inputs are saved **on the current scenario**. Changing them only affects that scenario. After saving, the app fetches the tax table for that profile.
-0. Login and authentication from the start (demo user for now).
+0. Login and authentication from the start.
 1. Employer + yearly settings (salary, rates, PK, 13th salary, payments per year).
 2. Budget groups and items (create, edit, reorder, interval, amount kinds, active on/off, account assignment).
 3. Monthly calculation (section 5): net, tax, costs, savings, 20 % check.
@@ -226,7 +226,7 @@ Source: the calculator of the Federal Tax Administration (ESTV), an internal ser
 - The spreadsheet remains untouched; the app never writes to it.
 - Tax tables follow the personal situation set in the tax profile (civil status, denomination). The spreadsheet's original settings are unknown.
 - No import (you chose "start fresh"); the app starts with demo data you can delete.
-- Hosting and VPN are decided after the MVP works. Login exists from the start (demo user).
+- Hosting and VPN are decided after the MVP works. Login exists from the start.
 
 ## 8. Open questions
 

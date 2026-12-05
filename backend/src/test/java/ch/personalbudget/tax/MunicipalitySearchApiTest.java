@@ -1,6 +1,5 @@
 package ch.personalbudget.tax;
 
-import ch.personalbudget.seed.DemoSeeder;
 import ch.personalbudget.TestLogin;
 import jakarta.servlet.http.Cookie;
 import ch.personalbudget.data.PeopleRepo;
@@ -193,7 +192,7 @@ class MunicipalitySearchApiTest {
         // without a canton there is no way to make the name unique
         mvc.perform(post("/api/municipalities").cookie(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"Hasle b. B.\"}")).andExpect(status().isConflict());
-        assertThat(people.municipalities(people.userId(DemoSeeder.USERNAME).orElseThrow()))
+        assertThat(people.municipalities())
                 .extracting(m -> m.name()).contains("Mels", "Mels (XX)");
     }
 }

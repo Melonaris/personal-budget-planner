@@ -2,7 +2,6 @@ export type Kind = 'FIXED' | 'SHARED' | 'PER_WEEK' | 'PER_WORKDAY';
 
 export interface Scenario {
   id: number;
-  userId: number;
   isBase: boolean;
   name: string;
   employerId: number | null;
@@ -26,7 +25,7 @@ export interface Scenario {
 }
 
 /** The editable part of a scenario (request body of PUT /api/scenarios/{id}). */
-export type ScenarioBody = Omit<Scenario, 'id' | 'userId' | 'isBase'>;
+export type ScenarioBody = Omit<Scenario, 'id' | 'isBase'>;
 
 export interface Group {
   id: number;
@@ -173,7 +172,6 @@ export interface Calculation {
 /** thirteenthMonths is empty when the 13th salary is spread over all payments, else the months (1 to 12) it is paid in. */
 export interface Employer {
   id: number;
-  userId: number;
   name: string;
   active: boolean;
   startDate: string;
@@ -237,7 +235,6 @@ export interface EmployerView {
 
 export interface Municipality {
   id: number;
-  userId: number;
   name: string;
   estvId: string | null;
   canton: string | null;
@@ -272,7 +269,6 @@ export interface EstvLocation {
 
 export interface Task {
   id: number;
-  userId: number;
   kind: string;
   year: number;
   dueOn: string;
@@ -286,7 +282,6 @@ export interface TaskOverview {
 
 export interface PersonalSettings {
   birthday: string | null;
-  splitItems: boolean;
 }
 
 export interface WealthView {
@@ -321,7 +316,6 @@ export interface TaxRow {
 
 export interface Account {
   id: number;
-  userId: number;
   name: string;
   bank: string | null;
 }
@@ -333,7 +327,6 @@ export interface AccountBody {
 
 export interface Credit {
   id: number;
-  userId: number;
   name: string;
   /** a fraction: 0.007 = 0.7 % */
   yearlyRate: number;
@@ -413,7 +406,6 @@ export interface AccountTransfer {
 
 export interface SalaryChange {
   id: number;
-  userId: number;
   employerId: number | null;
   effectiveOn: string;
   grossMonthly: number;
