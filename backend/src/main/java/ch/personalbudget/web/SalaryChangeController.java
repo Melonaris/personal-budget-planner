@@ -3,7 +3,6 @@ package ch.personalbudget.web;
 import ch.personalbudget.data.PeopleRepo;
 import ch.personalbudget.data.Rows.SalaryChangeRow;
 import ch.personalbudget.data.SalaryChangeRepo;
-import ch.personalbudget.security.AppUser;
 import ch.personalbudget.service.SalaryChangeService;
 import ch.personalbudget.service.SalaryChangeService.ChangeView;
 import jakarta.validation.Valid;
@@ -13,7 +12,6 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -68,43 +66,43 @@ public class SalaryChangeController {
     }
 
     @GetMapping("/salary-changes")
-    public List<ChangeView> list(@AuthenticationPrincipal AppUser me) {
-        return service.views(me.id());
+    public List<ChangeView> list() {
+        return service.views();
     }
 
     @PostMapping("/salary-changes")
     @ResponseStatus(HttpStatus.CREATED)
-    public SalaryChangeRow create(@AuthenticationPrincipal AppUser me, @Valid @RequestBody ChangeBody b) {
-        checkEmployer(me, b);
-        return get(me, repo.insert(me.id(), b.employerId(), b.effectiveOn(), b.grossMonthly(), b.position(),
+    public SalaryChangeRow create(@Valid @RequestBody ChangeBody b) {
+        checkEmployer(b);
+        return get(repo.insert(b.employerId(), b.effectiveOn(), b.grossMonthly(), b.position(),
                 b.changeType()));
     }
 
     @PutMapping("/salary-changes/{id}")
-    public SalaryChangeRow update(@AuthenticationPrincipal AppUser me, @PathVariable long id,
+    public SalaryChangeRow update(@PathVariable long id,
                                   @Valid @RequestBody ChangeBody b) {
-        get(me, id);
-        checkEmployer(me, b);
-        repo.update(me.id(), id, b.employerId(), b.effectiveOn(), b.grossMonthly(), b.position(),
+        get(id);
+        checkEmployer(b);
+        repo.update(id, b.employerId(), b.effectiveOn(), b.grossMonthly(), b.position(),
                 b.changeType());
-        return get(me, id);
+        return get(id);
     }
 
     @DeleteMapping("/salary-changes/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void delete(@AuthenticationPrincipal AppUser me, @PathVariable long id) {
-        get(me, id);
-        repo.delete(me.id(), id);
+    public void delete(@PathVariable long id) {
+        get(id);
+        repo.delete(id);
     }
 
-    private SalaryChangeRow get(AppUser me, long id) {
-        return repo.find(me.id(), id)
+    private SalaryChangeRow get(long id) {
+        return repo.find(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "NOT_FOUND"));
     }
 
     /** The employer must exist and the change must not lie before the entry date (that is the start salary). */
-    private void checkEmployer(AppUser me, ChangeBody b) {
-        var employer = people.findEmployer(me.id(), b.employerId())
+    private void checkEmployer(ChangeBody b) {
+        var employer = people.findEmployer(b.employerId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "UNKNOWN_EMPLOYER"));
         if (b.effectiveOn().isBefore(employer.startDate())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "CHANGE_BEFORE_START");

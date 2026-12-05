@@ -1,11 +1,9 @@
 package ch.personalbudget.web;
 
 import ch.personalbudget.data.ScenarioRepo;
-import ch.personalbudget.security.AppUser;
 import ch.personalbudget.service.TransferService;
 import ch.personalbudget.service.TransferService.AccountTransfer;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -28,8 +26,8 @@ public class TransferController {
     }
 
     @GetMapping("/scenarios/{id}/transfers")
-    public List<AccountTransfer> transfers(@AuthenticationPrincipal AppUser me, @PathVariable long id) {
-        scenarios.find(me.id(), id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "NOT_FOUND"));
-        return transfers.transfers(me.id(), id);
+    public List<AccountTransfer> transfers(@PathVariable long id) {
+        scenarios.find(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "NOT_FOUND"));
+        return transfers.transfers(id);
     }
 }

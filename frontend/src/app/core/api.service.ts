@@ -169,8 +169,8 @@ export class ApiService {
 
   // personal settings and wealth of a tax year
   personalSettings(): Observable<PersonalSettings> { return this.http.get<PersonalSettings>('/api/settings'); }
-  savePersonalSettings(birthday: string | null, splitItems: boolean): Observable<PersonalSettings> {
-    return this.http.put<PersonalSettings>('/api/settings', { birthday, splitItems });
+  savePersonalSettings(birthday: string | null): Observable<PersonalSettings> {
+    return this.http.put<PersonalSettings>('/api/settings', { birthday });
   }
   wealth(taxYear: number): Observable<WealthView> { return this.http.get<WealthView>(`/api/wealth/${taxYear}`); }
 }

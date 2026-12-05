@@ -25,7 +25,6 @@ export class SettingsPage {
 
   protected readonly birthday = signal('');
   protected readonly birthdayMessage = signal<string | null>(null);
-  protected readonly splitItems = signal(false);
 
   constructor() {
     void this.load();
@@ -34,13 +33,12 @@ export class SettingsPage {
   private async load(): Promise<void> {
     const personal = await firstValueFrom(this.api.personalSettings());
     this.birthday.set(personal.birthday ?? '');
-    this.splitItems.set(personal.splitItems);
   }
 
   protected async saveBirthday(value: string): Promise<void> {
     this.birthdayMessage.set(null);
     try {
-      await firstValueFrom(this.api.savePersonalSettings(value === '' ? null : value, this.splitItems()));
+      await firstValueFrom(this.api.savePersonalSettings(value === '' ? null : value));
       this.birthday.set(value);
       this.birthdayMessage.set(this.translate.instant('settings.birthdaySaved'));
     } catch (e) {

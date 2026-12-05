@@ -16,7 +16,7 @@ public final class TestLogin {
     private TestLogin() {
     }
 
-    /** The demo user with data (profile "dev"). */
+    /** The filled demo (profile "dev"). */
     public static Cookie demo(MockMvc mvc) throws Exception {
         return login(mvc, DemoPasswordGuard.PASSWORD);
     }

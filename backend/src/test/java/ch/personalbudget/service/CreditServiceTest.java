@@ -17,7 +17,7 @@ class CreditServiceTest {
     private static final CreditRow CREDIT = credit(null);
 
     private static CreditRow credit(LocalDate paidOffOn) {
-        return new CreditRow(1, 1, "Test", BigDecimal.ZERO, null, LocalDate.of(2030, 3, 1), 12, false, null, paidOffOn);
+        return new CreditRow(1, "Test", BigDecimal.ZERO, null, LocalDate.of(2030, 3, 1), 12, false, null, paidOffOn);
     }
 
     @Test

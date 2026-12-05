@@ -4,7 +4,7 @@ import ch.personalbudget.data.PeopleRepo;
 import ch.personalbudget.data.Rows.ScenarioRow;
 import ch.personalbudget.data.Rows.TaxTableRow;
 import ch.personalbudget.data.ScenarioRepo;
-import ch.personalbudget.security.AppUser;
+import ch.personalbudget.data.SettingsRepo;
 import ch.personalbudget.tax.TaxFetchService;
 import ch.personalbudget.tax.TaxProfile;
 import ch.personalbudget.tax.TaxProfileService;
@@ -14,7 +14,6 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotNull;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -36,8 +35,8 @@ import java.util.Optional;
 @RequestMapping("/api")
 public class TaxController {
 
-    /** Personal settings: birthday (tax) and whether items can be split between people. */
-    public record SettingsBody(LocalDate birthday, boolean splitItems) {
+    /** Personal settings: the birthday (tax). */
+    public record SettingsBody(LocalDate birthday) {
     }
 
     /** exact: the wealth as calculated; rounded: what is sent to the tax calculator (CHF 1'000 steps). */
@@ -60,43 +59,44 @@ public class TaxController {
     private final TaxProfileService profiles;
     private final WealthService wealth;
     private final TaxFetchService fetch;
+    private final SettingsRepo appSettings;
 
     public TaxController(PeopleRepo people, ScenarioRepo scenarios, TaxProfileService profiles, WealthService wealth,
-                         TaxFetchService fetch) {
+                         TaxFetchService fetch, SettingsRepo appSettings) {
         this.people = people;
         this.scenarios = scenarios;
         this.profiles = profiles;
         this.wealth = wealth;
         this.fetch = fetch;
+        this.appSettings = appSettings;
     }
 
     // ---- personal settings ----
 
     @GetMapping("/settings")
-    public SettingsBody settings(@AuthenticationPrincipal AppUser me) {
-        return new SettingsBody(people.birthday(me.id()), people.splitItems(me.id()));
+    public SettingsBody settings() {
+        return new SettingsBody(appSettings.birthday());
     }
 
     @PutMapping("/settings")
-    public SettingsBody saveSettings(@AuthenticationPrincipal AppUser me, @RequestBody SettingsBody body) {
+    public SettingsBody saveSettings(@RequestBody SettingsBody body) {
         LocalDate b = body.birthday();
         if (b != null && (b.isAfter(LocalDate.now()) || b.getYear() < 1900)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_BIRTHDAY");
         }
-        people.setBirthday(me.id(), b);
-        people.setSplitItems(me.id(), body.splitItems());
-        fetch.requestCheck(me.id(), false);
-        return settings(me);
+        appSettings.setBirthday(b);
+        fetch.requestCheck(false);
+        return settings();
     }
 
     // ---- wealth of a tax year ----
 
     @GetMapping("/wealth/{taxYear}")
-    public WealthView wealthView(@AuthenticationPrincipal AppUser me, @PathVariable int taxYear) {
+    public WealthView wealthView(@PathVariable int taxYear) {
         checkYear(taxYear);
         // the manual wealth field belongs to scenarios; the base scenario's value is the fallback shown here
-        BigDecimal manual = scenarios.findBase(me.id()).map(ScenarioRow::taxWealth).orElse(null);
-        var w = wealth.wealth(me.id(), taxYear, manual);
+        BigDecimal manual = scenarios.findBase().map(ScenarioRow::taxWealth).orElse(null);
+        var w = wealth.wealth(taxYear, manual);
         return new WealthView(taxYear, LocalDate.of(taxYear - 1, 12, 31), w.amount(),
                 WealthService.roundForTax(w.amount()), w.source().name());
     }
@@ -104,33 +104,33 @@ public class TaxController {
     // ---- state of a scenario's tax table ----
 
     @GetMapping("/scenarios/{id}/tax-status")
-    public TaxStatus status(@AuthenticationPrincipal AppUser me, @PathVariable long id) {
-        ScenarioRow s = scenario(me, id);
+    public TaxStatus status(@PathVariable long id) {
+        ScenarioRow s = scenario(id);
         if (s.municipalityId() == null) {
             return new TaxStatus("MISSING", null, 0, fetch.steps().size(), null, null, null, null, null, false, false,
                     false);
         }
-        return statusOf(me.id(), s.municipalityId(), s.year(), profiles.profile(s),
-                wealth.wealth(me.id(), s.year(), s.taxWealth()).source());
+        return statusOf(s.municipalityId(), s.year(), profiles.profile(s),
+                wealth.wealth(s.year(), s.taxWealth()).source());
     }
 
     /** The same for tax inputs that need not be saved yet (the scenario dialog shows the progress of its inputs). */
     @PostMapping("/scenarios/{id}/tax-status/preview")
-    public TaxStatus previewStatus(@AuthenticationPrincipal AppUser me, @PathVariable long id,
+    public TaxStatus previewStatus(@PathVariable long id,
                                    @Valid @RequestBody TaxPreviewBody body) {
-        scenario(me, id);
-        if (people.findMunicipality(me.id(), body.municipalityId()).isEmpty()) {
+        scenario(id);
+        if (people.findMunicipality(body.municipalityId()).isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "UNKNOWN_MUNICIPALITY");
         }
-        TaxProfile profile = profiles.profile(me.id(), body.year(), body.taxCivilStatus(), body.taxDenomination(),
+        TaxProfile profile = profiles.profile(body.year(), body.taxCivilStatus(), body.taxDenomination(),
                 body.taxChildren(), body.taxPartnerIncome(), body.taxWealth());
-        return statusOf(me.id(), body.municipalityId(), body.year(), profile,
-                wealth.wealth(me.id(), body.year(), body.taxWealth()).source());
+        return statusOf(body.municipalityId(), body.year(), profile,
+                wealth.wealth(body.year(), body.taxWealth()).source());
     }
 
-    private TaxStatus statusOf(long userId, long municipalityId, int year, TaxProfile p, WealthService.Source source) {
+    private TaxStatus statusOf(long municipalityId, int year, TaxProfile p, WealthService.Source source) {
         int needed = fetch.steps().size();
-        Optional<TaxTableRow> table = people.findTaxTable(userId, municipalityId, year, p.hash());
+        Optional<TaxTableRow> table = people.findTaxTable(municipalityId, year, p.hash());
         if (table.isPresent() && "OK".equals(table.get().status())) {
             int rows = people.taxRowsOf(table.get().id()).size();
             return new TaxStatus("OK", null, rows, rows, null, table.get().lastAttemptAt(), p.age(), p.wealth(),
@@ -139,11 +139,11 @@ public class TaxController {
         int fetched = table.map(t -> people.taxRowsOf(t.id()).size()).orElse(0);
         String error = table.map(TaxTableRow::lastError).orElse(null);
         Instant last = table.map(TaxTableRow::lastAttemptAt).orElse(null);
-        var estimate = people.estimateTable(userId, municipalityId, p.householdHash());
-        boolean planned = fetch.needs(userId).stream().anyMatch(n -> n.municipality().id() == municipalityId
+        var estimate = people.estimateTable(municipalityId, p.householdHash());
+        boolean planned = fetch.needs().stream().anyMatch(n -> n.municipality().id() == municipalityId
                 && n.scenario().year() == year && n.profile().hash().equals(p.hash()));
         boolean loading = table.map(t -> fetch.isLoading(t.id())).orElse(false);
-        boolean queued = !loading && planned && error == null && fetch.isCheckPending(userId);
+        boolean queued = !loading && planned && error == null && fetch.isCheckPending();
         return new TaxStatus(estimate.isPresent() ? "ESTIMATE" : "MISSING", estimate.map(TaxTableRow::year).orElse(null),
                 fetched, needed, error, last, p.age(), p.wealth(), source.name(), loading, queued, planned);
     }
@@ -151,13 +151,13 @@ public class TaxController {
     /** "Try again now": also retries a table that failed recently. The fetch itself runs in the background. */
     @PostMapping("/scenarios/{id}/tax-status/retry")
     @ResponseStatus(HttpStatus.ACCEPTED)
-    public void retry(@AuthenticationPrincipal AppUser me, @PathVariable long id) {
-        scenario(me, id);
-        fetch.requestCheck(me.id(), true);
+    public void retry(@PathVariable long id) {
+        scenario(id);
+        fetch.requestCheck(true);
     }
 
-    private ScenarioRow scenario(AppUser me, long id) {
-        return scenarios.find(me.id(), id)
+    private ScenarioRow scenario(long id) {
+        return scenarios.find(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "NOT_FOUND"));
     }
 

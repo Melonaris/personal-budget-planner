@@ -44,8 +44,8 @@ public class TransferService {
         this.accounts = accounts;
     }
 
-    public List<AccountTransfer> transfers(long userId, long scenarioId) {
-        Calculation calc = calculation.calculate(userId, scenarioId);
+    public List<AccountTransfer> transfers(long scenarioId) {
+        Calculation calc = calculation.calculate(scenarioId);
 
         Map<Long, List<Line>> byAccount = new LinkedHashMap<>();
         List<Line> unassigned = new ArrayList<>();
@@ -60,7 +60,7 @@ public class TransferService {
                 }
             }
         }
-        for (CreditService.BudgetCredit v : credits.ofScenario(userId, scenarioId)) {
+        for (CreditService.BudgetCredit v : credits.ofScenario(scenarioId)) {
             if (v.countsNow() && v.summary().monthlyPayment().signum() > 0) {
                 add(byAccount, unassigned, v.credit().accountId(),
                         new Line("CREDIT", v.credit().name(), v.summary().monthlyPayment()));
@@ -74,7 +74,7 @@ public class TransferService {
         }
 
         List<AccountTransfer> result = new ArrayList<>();
-        for (AccountRow a : accounts.list(userId)) {
+        for (AccountRow a : accounts.list()) {
             List<Line> lines = byAccount.getOrDefault(a.id(), List.of());
             result.add(new AccountTransfer(a.id(), a.name(), a.bank(), sum(lines), lines));
         }

@@ -18,7 +18,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * Credits of a user: runs the credit calculator and decides if a credit counts in a budget today.
+ * Credits: runs the credit calculator and decides if a credit counts in a budget today.
  * Payments fall on the last day of each month, starting with the month of the repayment start.
  */
 @Service
@@ -71,16 +71,16 @@ public class CreditService {
                 summary(c, draws));
     }
 
-    public List<CreditView> views(long userId) {
-        return credits.list(userId).stream().map(this::view).toList();
+    public List<CreditView> views() {
+        return credits.list().stream().map(this::view).toList();
     }
 
     /** The credits that were added to a scenario (by name), without the finished ones. */
-    public List<BudgetCredit> ofScenario(long userId, long scenarioId) {
+    public List<BudgetCredit> ofScenario(long scenarioId) {
         LocalDate today = LocalDate.now(clock);
         Map<Long, ScenarioCreditRow> links = credits.ofScenario(scenarioId).stream()
                 .collect(Collectors.toMap(ScenarioCreditRow::creditId, Function.identity()));
-        return credits.list(userId).stream()
+        return credits.list().stream()
                 .filter(c -> links.containsKey(c.id()) && !finishedOn(c, today))
                 .map(c -> {
                     Boolean active = links.get(c.id()).active();

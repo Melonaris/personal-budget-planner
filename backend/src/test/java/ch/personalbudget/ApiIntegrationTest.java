@@ -63,7 +63,7 @@ class ApiIntegrationTest {
 
     private long baseScenarioId(Cookie s) throws Exception {
         String body = mvc.perform(get("/api/scenarios").cookie(s)).andReturn().getResponse().getContentAsString();
-        Matcher m = Pattern.compile("\"id\":(\\d+),\"userId\":\\d+,\"isBase\":true").matcher(body);
+        Matcher m = Pattern.compile("\"id\":(\\d+),\"isBase\":true").matcher(body);
         if (!m.find()) {
             throw new AssertionError("no base scenario in " + body);
         }
@@ -171,15 +171,25 @@ class ApiIntegrationTest {
         mvc.perform(get("/api/scenarios").cookie(s)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(org.hamcrest.Matchers.greaterThan(0)));
 
-        // the empty demo user has a budget without any group except Sparen
+        // the empty demo has a budget without any group except Sparen
         Cookie empty = demoLogin("{\"empty\":true}");
         mvc.perform(get("/api/employers").cookie(empty)).andExpect(jsonPath("$.length()").value(0));
-        // whatever was entered there is gone at the next empty demo login, and so is the old session
+        // whatever was entered there is gone at the next empty demo login
         mvc.perform(post("/api/employers").cookie(empty).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content(employerBody("Test AG"))).andExpect(status().isCreated());
         Cookie again = demoLogin("{\"empty\":true}");
         mvc.perform(get("/api/employers").cookie(again)).andExpect(jsonPath("$.length()").value(0));
-        mvc.perform(get("/api/employers").cookie(empty)).andExpect(status().isUnauthorized());
+
+        // the filled demo comes back after the empty one, and then keeps what is entered in it
+        Cookie filled = demoLogin("{\"empty\":false}");
+        mvc.perform(get("/api/employers").cookie(filled)).andExpect(jsonPath("$[0].employer.name").value("Demo AG"));
+        mvc.perform(post("/api/accounts").cookie(filled).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"Bleibt\"}")).andExpect(status().isCreated());
+        Cookie later = demoLogin("{\"empty\":false}");
+        mvc.perform(get("/api/accounts").cookie(later)).andExpect(jsonPath("$[?(@.name == 'Bleibt')]").isNotEmpty());
+        demoLogin("{\"empty\":true}");
+        Cookie fresh = demoLogin("{\"empty\":false}");
+        mvc.perform(get("/api/accounts").cookie(fresh)).andExpect(jsonPath("$[?(@.name == 'Bleibt')]").isEmpty());
     }
 
     private Cookie demoLogin(String body) throws Exception {
@@ -314,7 +324,7 @@ class ApiIntegrationTest {
         Matcher e = Pattern.compile("\"employer\":\\{\"id\":(\\d+)").matcher(employers);
         e.find();
         String munis = mvc.perform(get("/api/municipalities").cookie(s)).andReturn().getResponse().getContentAsString();
-        Matcher mm = Pattern.compile("\"id\":(\\d+),\"userId\":\\d+,\"name\":\"Mels\"").matcher(munis);
+        Matcher mm = Pattern.compile("\"id\":(\\d+),\"name\":\"Mels\"").matcher(munis);
         mm.find();
         String body = scenarioJson("Mit Kindern", 2)
                 .replace("\"employerId\":null", "\"employerId\":" + e.group(1))
@@ -498,22 +508,6 @@ class ApiIntegrationTest {
             mvc.perform(delete("/api/salary-changes/" + raiseId).cookie(s).with(csrf()))
                     .andExpect(status().isNoContent());
         }
-    }
-
-    // ---- data separation between users ----
-
-    @Test
-    void otherUsersCannotSeeOrChangeMyData() throws Exception {
-        Cookie mine = demo();
-        long base = baseScenarioId(mine);
-        long other = people.userId("other").orElseGet(() -> people.insertUser("other"));
-        Cookie theirs = new Cookie(SessionCookie.NAME, auth.startSession(other, null));
-        mvc.perform(get("/api/scenarios").cookie(theirs)).andExpect(jsonPath("$.length()").value(0));
-        mvc.perform(get("/api/scenarios/" + base).cookie(theirs)).andExpect(status().isNotFound());
-        mvc.perform(get("/api/scenarios/" + base + "/calculation").cookie(theirs)).andExpect(status().isNotFound());
-        mvc.perform(delete("/api/scenarios/" + base).cookie(theirs).with(csrf())).andExpect(status().isNotFound());
-        mvc.perform(post("/api/scenarios").cookie(theirs).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"name\":\"x\",\"copyFromId\":" + base + "}")).andExpect(status().isNotFound());
     }
 
     // ---- validation ----

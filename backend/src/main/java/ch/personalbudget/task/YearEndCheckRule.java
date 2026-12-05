@@ -9,7 +9,7 @@ import java.util.List;
 /**
  * "Year-end check": on 31 December check the balances of the savings ledger (set them on the positions in Sparen).
  * They are the wealth of the next year's tax calculation. The task shows from 31 December on. If the app did not
- * run that day, last year's task is still created afterwards. No task for years before the user existed.
+ * run that day, last year's task is still created afterwards. No task for years before the app was first used.
  */
 @Component
 public class YearEndCheckRule implements TaskRule {
@@ -17,11 +17,11 @@ public class YearEndCheckRule implements TaskRule {
     public static final String KIND = "YEAR_END_CHECK";
 
     @Override
-    public List<Wanted> wanted(LocalDate today, LocalDate userSince, LocalDate birthday) {
+    public List<Wanted> wanted(LocalDate today, LocalDate since, LocalDate birthday) {
         List<Wanted> result = new ArrayList<>();
         for (int year = today.getYear() - 1; year <= today.getYear(); year++) {
             LocalDate due = LocalDate.of(year, 12, 31);
-            if (!today.isBefore(due) && year >= userSince.getYear()) {
+            if (!today.isBefore(due) && year >= since.getYear()) {
                 result.add(new Wanted(KIND, year, due));
             }
         }

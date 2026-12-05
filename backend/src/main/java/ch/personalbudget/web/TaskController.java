@@ -1,10 +1,8 @@
 package ch.personalbudget.web;
 
 import ch.personalbudget.data.TaskRepo.TaskRow;
-import ch.personalbudget.security.AppUser;
 import ch.personalbudget.task.TaskService;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -24,18 +22,18 @@ public class TaskController {
     }
 
     @GetMapping
-    public TaskService.Overview list(@AuthenticationPrincipal AppUser me) {
-        return tasks.overview(me.id());
+    public TaskService.Overview list() {
+        return tasks.overview();
     }
 
     @PostMapping("/{id}/done")
-    public TaskRow done(@AuthenticationPrincipal AppUser me, @PathVariable long id) {
-        return tasks.setDone(me.id(), id, true).orElseThrow(TaskController::notFound);
+    public TaskRow done(@PathVariable long id) {
+        return tasks.setDone(id, true).orElseThrow(TaskController::notFound);
     }
 
     @PostMapping("/{id}/reopen")
-    public TaskRow reopen(@AuthenticationPrincipal AppUser me, @PathVariable long id) {
-        return tasks.setDone(me.id(), id, false).orElseThrow(TaskController::notFound);
+    public TaskRow reopen(@PathVariable long id) {
+        return tasks.setDone(id, false).orElseThrow(TaskController::notFound);
     }
 
     private static ResponseStatusException notFound() {

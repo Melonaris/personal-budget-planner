@@ -99,13 +99,13 @@ public class CalculationService {
         this.ledger = ledger;
     }
 
-    public Calculation calculate(long userId, long scenarioId) {
-        return calculate(load(userId, scenarioId, true));
+    public Calculation calculate(long scenarioId) {
+        return calculate(load(scenarioId, true));
     }
 
     /** Everything that does not depend on the tax, for as long as the tax table (or municipality) is missing. */
-    public Calculation calculateWithoutTax(long userId, long scenarioId) {
-        Calculation c = calculate(load(userId, scenarioId, false));
+    public Calculation calculateWithoutTax(long scenarioId) {
+        Calculation c = calculate(load(scenarioId, false));
         return new Calculation(c.result().withoutTax(), List.of(), c.itemMonthly(), c.emergencyBalance(),
                 c.emergencyFromLedger(), c.creditsTotal());
     }
@@ -116,7 +116,7 @@ public class CalculationService {
         Params params = new Params(s.homeofficeDays(), s.holidayWeeks(), s.savingsThreshold());
         List<TargetRow> targetRows = scenarios.targets(s.id());
         List<SavingsTarget> targets = targetRows.stream()
-                .map(t -> toTarget(t, ledger.balance(s.userId(), t.name()).orElse(orZero(t.startBalance())))).toList();
+                .map(t -> toTarget(t, ledger.balance(t.name()).orElse(orZero(t.startBalance())))).toList();
         EmergencyBalance emergency = emergencyBalance(s, targetRows);
         SavingsPlan plan = new SavingsPlan(BigDecimal.ZERO, s.emergencyMonths(), emergency.amount(), targets);
 
@@ -160,7 +160,7 @@ public class CalculationService {
     /** The ledger is the source of the emergency balance as soon as it holds entries for that fund. */
     private EmergencyBalance emergencyBalance(ScenarioRow s, List<TargetRow> targets) {
         return targets.stream().filter(TargetRow::emergencyFund).findFirst()
-                .flatMap(t -> ledger.balance(s.userId(), t.name()))
+                .flatMap(t -> ledger.balance(t.name()))
                 .map(b -> new EmergencyBalance(b, true))
                 .orElseGet(() -> new EmergencyBalance(s.emergencyBalance(), false));
     }
@@ -171,8 +171,8 @@ public class CalculationService {
      * Starts from the ledger balances; funds without ledger entries start at 0. The first step is the
      * month-end of {@code first}.
      */
-    public Projection project(long userId, long scenarioId, java.time.YearMonth first, int months) {
-        Input in = load(userId, scenarioId, true);
+    public Projection project(long scenarioId, java.time.YearMonth first, int months) {
+        Input in = load(scenarioId, true);
         ScenarioRow s = in.scenario();
         Salary salary = in.salary();
         Params params = new Params(s.homeofficeDays(), s.holidayWeeks(), s.savingsThreshold());
@@ -182,9 +182,9 @@ public class CalculationService {
 
         Map<String, BigDecimal> balance = new LinkedHashMap<>();
         for (TargetRow t : targetRows) {
-            balance.put(t.name(), ledger.balance(userId, t.name()).orElse(BigDecimal.ZERO));
+            balance.put(t.name(), ledger.balance(t.name()).orElse(BigDecimal.ZERO));
         }
-        if (emergencyName != null && ledger.balance(userId, emergencyName).isEmpty()) {
+        if (emergencyName != null && ledger.balance(emergencyName).isEmpty()) {
             balance.put(emergencyName, s.emergencyBalance());
         }
         Map<String, BigDecimal> start = new LinkedHashMap<>();
@@ -212,21 +212,21 @@ public class CalculationService {
         return new Projection(start, steps, target == null ? null : Money.round(target, 2), emergencyName);
     }
 
-    private Input load(long userId, long scenarioId, boolean withTax) {
-        ScenarioRow s = scenarios.find(userId, scenarioId)
+    private Input load(long scenarioId, boolean withTax) {
+        ScenarioRow s = scenarios.find(scenarioId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Szenario nicht gefunden"));
         if (s.employerId() == null) {
             throw unprocessable("NO_EMPLOYER");
         }
-        Salary salary = salaryOf(userId, s);
+        Salary salary = salaryOf(s);
         // the placeholder has no tax: the caller drops everything that would come from it
-        Tax tax = withTax ? taxOf(userId, s)
+        Tax tax = withTax ? taxOf(s)
                 : new Tax(new TaxTable(List.of(new TaxRow(BigDecimal.ZERO, BigDecimal.ZERO))), null);
 
         List<Group> groups = scenarios.groups(s.id()).stream().map(g -> new Group(g.name(), g.active(),
                 scenarios.items(g.id()).stream().map(CalculationService::toItem).toList(),
                 "SAVINGS".equals(g.kind()))).toList();
-        List<BudgetCredit> budgetCredits = credits.ofScenario(userId, s.id());
+        List<BudgetCredit> budgetCredits = credits.ofScenario(s.id());
         return new Input(s, salary, tax.table(), tax.estimatedFrom(),
                 withCredits(groups, budgetCredits, BudgetCredit::countsNow), groups, budgetCredits);
     }
@@ -235,16 +235,16 @@ public class CalculationService {
     }
 
     /** The scenario's own tax table, else an earlier one of the same municipality and household as estimate. */
-    private Tax taxOf(long userId, ScenarioRow s) {
+    private Tax taxOf(ScenarioRow s) {
         if (s.municipalityId() == null) {
             throw unprocessable("NO_MUNICIPALITY");
         }
         TaxProfile profile = taxProfiles.profile(s);
-        List<TaxRowEntry> rows = people.taxRows(userId, s.municipalityId(), s.year(), profile.hash());
+        List<TaxRowEntry> rows = people.taxRows(s.municipalityId(), s.year(), profile.hash());
         Integer estimatedFrom = null;
         if (rows.isEmpty()) {
             // not fetched yet: use the latest complete table of this municipality and household, marked as estimate
-            var estimate = people.estimateTable(userId, s.municipalityId(), profile.householdHash());
+            var estimate = people.estimateTable(s.municipalityId(), profile.householdHash());
             if (estimate.isEmpty()) {
                 throw unprocessable("NO_TAX_TABLE");
             }
@@ -278,8 +278,8 @@ public class CalculationService {
      * Salary, deductions and monthly bonus of the scenario's employer on the reference day of the scenario year (see
      * {@link SalaryTimeline#referenceDay}): the start salary plus every raise or cut in effect.
      */
-    private Salary salaryOf(long userId, ScenarioRow s) {
-        EmployerRow employer = people.findEmployer(userId, s.employerId())
+    private Salary salaryOf(ScenarioRow s) {
+        EmployerRow employer = people.findEmployer(s.employerId())
                 .orElseThrow(() -> unprocessable("NO_EMPLOYER"));
         LocalDate day = SalaryTimeline.referenceDay(s.year(), LocalDate.now(clock));
         BigDecimal gross = SalaryTimeline.grossOn(employer, salaryChanges.forEmployer(employer.id()), day);
