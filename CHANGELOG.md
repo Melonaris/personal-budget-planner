@@ -6,6 +6,8 @@ Versions up to 1.0.0 are not listed here.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-05
+
 ### Added
 - Sparen: you can choose which percentage position gets the rounding rest («Rest» in the savings dialog). Only positions without a limit can be chosen.
 
