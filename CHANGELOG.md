@@ -6,6 +6,8 @@ Versions up to 1.0.0 are not listed here.
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-05
+
 ### Changed
 - Login: only the password is asked for, there is no user name any more. The password is the one set for this installation; after the update you log in again.
 - Login: you stay logged in for 8 hours from the login, also when the app is restarted in between.
