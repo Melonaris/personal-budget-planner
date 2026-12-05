@@ -6,6 +6,8 @@ Versions up to 1.0.0 are not listed here.
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-06
+
 ### Changed
 - Updating needs action: back up the database first. This version changes how your data is stored, and going back to an older version needs that backup (see «Upgrading to 3.0.0» in the README).
 - Updating: your data stays as it is. If the database holds more than one user, the app does not start and changes nothing.
