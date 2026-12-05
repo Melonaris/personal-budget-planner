@@ -6,6 +6,8 @@ Versions up to 1.0.0 are not listed here.
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-12-05
+
 ### Changed
 - Lohn: the date in the salary history is plain text instead of a link; entries can no longer be opened from the list to edit or delete them.
 
