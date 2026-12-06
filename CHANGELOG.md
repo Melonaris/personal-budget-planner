@@ -5,6 +5,11 @@ New entries go under "Unreleased"; the release script gives them the version and
 
 ## [Unreleased]
 
+## [3.8.2] - 2026-12-07
+
+### Fixed
+- Sparen positions of type Fixbetrag (e.g. Säule 3a) have a "Notwendig" switch; it decides whether they count towards the essential costs behind "Monate Kosten" limits and the emergency fund target (existing Fixbetrag positions stay on).
+
 ## [3.8.1] - 2026-12-06
 
 ### Fixed

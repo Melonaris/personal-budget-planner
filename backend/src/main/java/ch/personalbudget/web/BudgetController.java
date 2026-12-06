@@ -118,7 +118,7 @@ public class BudgetController {
                              /** Percentage position that takes the rounding rest; at most one, without a limit. */
                              Boolean roundingSink,
                              @Size(max = 500) String note,
-                             /** Marks a fixed-amount position as notwendig (an essential cost, highlighted in the "Notwendige" view); ignored for other kinds. */
+                             /** Marks a Fixbetrag (PRIMARY) position as notwendig (an essential cost, highlighted in the "Notwendige" view); ignored for other kinds. */
                              Boolean essential) {
     }
 
@@ -263,7 +263,7 @@ public class BudgetController {
                         t.limitMonths(), t.startBalance(),
                         Boolean.TRUE.equals(t.roundingSink()),
                         t.note() == null || t.note().isBlank() ? null : t.note().trim(),
-                        "FIXED".equals(t.kind()) && Boolean.TRUE.equals(t.essential()))).toList());
+                        "PRIMARY".equals(t.kind()) && Boolean.TRUE.equals(t.essential()))).toList());
         if (scenarios.find(id).map(ScenarioRow::isBase).orElse(false)) {
             ledger.syncStartBalances(); // a new position with a start balance gets its opening entry
         }
