@@ -162,6 +162,39 @@ describe('BudgetPage forecast picker', () => {
   });
 });
 
+describe('BudgetPage notes of savings positions', () => {
+  it('a Sparen row with a note carries the note icon, one without has none', async () => {
+    HTMLDialogElement.prototype.showModal ??= function () { /* jsdom has no modal dialogs */ };
+    const withNote = { ...sparkonto, note: 'Für die Ferien' } as Target;
+    const other = { ...sparkonto, id: 6, name: 'Fonds', note: null } as Target;
+    const both = { ...detail, savingsTargets: [withNote, other] } as unknown as ScenarioDetail;
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        provideTranslateService({ lang: 'de', fallbackLang: 'de' }),
+        {
+          provide: ApiService,
+          useValue: {
+            scenarios: () => of([scenario]), scenario: () => of(both), calculation: () => of(calculation),
+            calculationWithoutTax: () => of(calculation),
+            taxStatus: () => of({ state: 'OK', loading: false, queuePosition: null, planned: true, fetched: 31, needed: 31 }),
+            ledger: () => of({ state: { started: true }, entries: [] }), savingsChart: () => of(chart),
+          },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(BudgetPage);
+    for (let i = 0; i < 3; i++) {
+      fixture.detectChanges();
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    fixture.detectChanges();
+    const hints = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('app-note-hint .hint'));
+    expect(hints.map((h) => h.getAttribute('title'))).toEqual(['Für die Ferien']);
+  });
+});
+
 describe('BudgetPage while the tax data loads', () => {
   const loading = {
     state: 'ESTIMATE', estimatedFrom: 2025, loading: false, planned: true, fetched: 0, needed: 31, age: 36, wealth: 0,

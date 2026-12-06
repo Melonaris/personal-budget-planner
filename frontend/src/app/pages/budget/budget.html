@@ -362,6 +362,7 @@
         <button type="button" class="item-main" (click)="openDetail(t.name)">
           <span class="name">{{ t.name }}</span>
         </button>
+        <app-note-hint [note]="t.note" />
         <span class="num amount">{{ t.amount | chf }}</span>
       </li>
     }
@@ -395,6 +396,7 @@
             · {{ i.amount | chf }}{{ i.sharedBy > 1 ? ' ÷ ' + i.sharedBy : '' }}
             @if (gv.group.kind === 'SAVINGS') { · {{ (i.free ? 'savings.free' : 'savings.bound') | translate }} }</span>
         </button>
+        <app-note-icon class="note" [note]="i.note" />
         <span class="num amount">{{ shown()?.itemMonthly?.[i.id] | chf }}</span>
       </li>
     }

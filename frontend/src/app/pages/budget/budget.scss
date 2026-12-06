@@ -66,8 +66,13 @@ table.kv tr.tax-loading td { text-align: left; padding: .2rem 0; }
 .item-main:hover:not(:disabled) { background: none; }
 .items li:has(.item-main:hover) { background: var(--primary-soft); }
 .items li.off:has(.item-main:hover) { background: #d9dee6; }
+.items li .note { margin-left: .5rem; }
 .item-main .name { display: block; }
 .item-main .meta { display: block; line-height: 1.3; }
+/* a note icon shows when the row is hovered or focused; without hover (touch) it is always there */
+.items li app-note-hint { opacity: 0; }
+.items li:hover app-note-hint, .items li:focus-within app-note-hint { opacity: 1; }
+@media (hover: none) { .items li app-note-hint { opacity: 1; } }
 .amount { min-width: 5.5rem; line-height: 1.3; }
 
 /* Sparen group: a divider between primary and secondary */

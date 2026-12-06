@@ -8,7 +8,8 @@ import { monthText } from '../../core/month';
 import { changeLabel } from '../../core/savings';
 import { ChfPipe } from '../../core/chf.pipe';
 import { Modal } from '../../ui/modal';
-import { historyX, monthIndex } from '../charts/chart-geometry';
+import { NoteHint } from '../../ui/note-hint';
+import { forecastStartX, historyX, monthIndex } from '../charts/chart-geometry';
 import { LinePart, LineChart, LineSeries, RefLine, VMark } from '../charts/line-chart';
 
 type Action = 'ADD' | 'SUBTRACT' | 'ABSOLUTE';
@@ -19,7 +20,7 @@ type Action = 'ADD' | 'SUBTRACT' | 'ABSOLUTE';
  */
 @Component({
   selector: 'app-position-detail',
-  imports: [Modal, TranslatePipe, ChfPipe, LineChart],
+  imports: [Modal, TranslatePipe, ChfPipe, LineChart, NoteHint],
   template: `
     <app-modal [title]="target().name" (closed)="closed.emit()">
       <div class="stack">
@@ -28,6 +29,8 @@ type Action = 'ADD' | 'SUBTRACT' | 'ABSOLUTE';
           <span class="grow"></span>
           <span class="chip">+{{ monthly() | chf }} {{ 'position.perMonthShort' | translate }}</span>
         </div>
+
+        @if (target().note) { <p class="note small"><app-note-hint [note]="target().note" /> {{ target().note }}</p> }
 
         <dl class="figures">
           @if (forecastMonth(); as fm) {
@@ -116,6 +119,7 @@ type Action = 'ADD' | 'SUBTRACT' | 'ABSOLUTE';
     .figures dd { margin: 0; font-variant-numeric: tabular-nums; }
     .figures .big { font-size: 1.35rem; font-weight: 600; }
     .chart { margin: 0; }
+    .note { margin: 0; display: flex; gap: .4rem; align-items: center; color: var(--muted); }
     .seg { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
     .seg button { flex: 1; border: 0; border-radius: 0; background: transparent; color: inherit; min-height: 2.25rem; }
     .seg button.on { background: var(--primary); color: #fff; font-weight: 600; }
@@ -195,8 +199,9 @@ export class PositionDetail {
     const parts: LinePart[] = [];
     if (hist.length > 0) { parts.push({ points: hist, dashed: false }); }
     if (proj.length > 0) {
-      const start = hist.length > 0 ? hist[hist.length - 1] : { x: this.todayX, y: this.balance() };
-      parts.push({ points: [start, ...proj], dashed: true });
+      // today's balance sits on the previous month-end, so every month step of the forecast is equally wide
+      const y = hist.length > 0 ? hist[hist.length - 1].y : this.balance();
+      parts.push({ points: [{ x: forecastStartX(this.now), y }, ...proj], dashed: true });
     }
     return [{ name: this.translate.instant('detail.balance'), color: '#1f4e79', parts }];
   });

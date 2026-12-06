@@ -8,6 +8,7 @@ import { ApiService, errorCode } from '../../core/api.service';
 import { ChfPipe, PctPipe } from '../../core/chf.pipe';
 import { BudgetCredit, Calculation, Group, GroupView, Item, ItemBody, Scenario, ScenarioDetail, Target, TaxStatus } from '../../core/models';
 import { NameDialog } from '../../ui/name-dialog';
+import { NoteHint } from '../../ui/note-hint';
 import { currentMonth, forecastChoice, forecastLast } from '../../core/forecast';
 import { monthText } from '../../core/month';
 import { CreditInfo } from './credit-info';
@@ -15,6 +16,7 @@ import { CreditPicker } from './credit-picker';
 import { DatePicker } from '../../ui/date-picker';
 import { ItemDialog } from './item-dialog';
 import { OrderQueue, moveWithin } from '../../core/order';
+import { NoteIcon } from '../../ui/note-icon';
 import { ElementInjector } from '../../ui/element-injector';
 import { PositionDetail } from './position-detail';
 import { SavingsDialog } from './savings-dialog';
@@ -33,7 +35,7 @@ const CREDITS_ID = 0;
 /** Main page: pick a scenario, edit groups and items, see the monthly result. */
 @Component({
   selector: 'app-budget',
-  imports: [RouterLink, NgTemplateOutlet, TranslatePipe, ChfPipe, PctPipe, ItemDialog, ScenarioDialog, SavingsDialog, PositionDetail, TaxQueue, NameDialog, DatePicker, CreditPicker, CreditInfo, CdkDropList, CdkDrag, CdkDragHandle, ElementInjector],
+  imports: [RouterLink, NgTemplateOutlet, TranslatePipe, ChfPipe, PctPipe, ItemDialog, ScenarioDialog, SavingsDialog, PositionDetail, TaxQueue, NameDialog, DatePicker, CreditPicker, CreditInfo, CdkDropList, CdkDrag, CdkDragHandle, ElementInjector, NoteIcon, NoteHint],
   templateUrl: './budget.html',
   styleUrl: './budget.scss',
 })
@@ -272,7 +274,7 @@ export class BudgetPage {
   private targetRows(rule: Target['kind'], amounts: Record<string, number> | undefined) {
     return (this.detail()?.savingsTargets ?? [])
       .filter((t) => t.kind === rule && amounts?.[t.name] !== undefined)
-      .map((t) => ({ id: t.id, name: t.name, amount: amounts![t.name] }));
+      .map((t) => ({ id: t.id, name: t.name, note: t.note, amount: amounts![t.name] }));
   }
 
   // ---- order (drag and drop, or the arrow keys on a handle) ----

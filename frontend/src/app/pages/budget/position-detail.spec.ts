@@ -70,6 +70,15 @@ describe('PositionDetail', () => {
     expect((f.nativeElement as HTMLElement).querySelector('form')).not.toBeNull(); // booking is possible
   });
 
+  it('shows the note of the position', async () => {
+    const f = await open(true, null);
+    expect((f.nativeElement as HTMLElement).querySelector('.note')).toBeNull();
+    f.componentRef.setInput('target', { name: 'Sparkonto', note: 'Für die Ferien' } as Target);
+    await settle(f);
+    expect((f.nativeElement as HTMLElement).querySelector('.note .hint')?.getAttribute('title')).toBe('Für die Ferien');
+    expect(text(f)).toContain('Für die Ferien');
+  });
+
   it('shows the expected balance and the growth for a future month', async () => {
     const f = await open(true, '2031-03');
     expect(savingsChart).toHaveBeenCalledWith(7, 'THIS_YEAR', '2031-03');
@@ -113,6 +122,15 @@ describe('PositionDetail', () => {
     expect(series.parts[0].points[0].y).toBe(1000);          // today's balance, before the first month-end
     expect(series.parts[0].points[1].y).toBe(1200);
     expect(series.parts[0].points[0].x).toBeLessThan(series.parts[0].points[1].x);
+  });
+
+  it('spaces the forecast evenly: the start sits one month before the first month-end', async () => {
+    savingsChart.mockReturnValue(of({ ...chart({ '2026-12': 1200, '2027-01': 1400, '2027-02': 1600 }), history: [] }));
+    const f = await open(true, '2027-02');
+    const [series] = (f.componentInstance as unknown as { chartSeries(): LineSeries[] }).chartSeries();
+    const xs = series.parts[0].points.map((p) => p.x);
+    const steps = xs.slice(1).map((x, i) => x - xs[i]);
+    expect(steps.every((s) => s === 1)).toBe(true);
   });
 
   it('shows the limit as a line and marks the month it is reached, then stays flat', async () => {

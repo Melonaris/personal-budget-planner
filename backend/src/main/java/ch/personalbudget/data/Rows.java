@@ -85,7 +85,7 @@ public final class Rows {
     public record TargetRow(long id, long scenarioId, String name, BigDecimal share, boolean emergencyFund,
                             int sortOrder, Long accountId, String kind, BigDecimal amount, int timesPerYear,
                             BigDecimal limitAmount, Integer limitMonths, BigDecimal startBalance,
-                            boolean roundingSink) {
+                            boolean roundingSink, String note) {
     }
 
     /** employmentPercent is only set on a Pensum change: the Pensum from effectiveOn on. Null = unchanged. */
