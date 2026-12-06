@@ -12,7 +12,7 @@ Versions up to 1.0.0 are not listed here.
 - Salary history: a new column shows the Pensum of each entry.
 
 ### Changed
-- Savings balances can only be changed in the Monatsbudget. In every other budget the window of a savings position shows the balance and chart, with a note that balances are changed in the Monatsbudget.
+- Savings balances can only be changed in the Monatsbudget. In every other budget the window of a savings position shows the balance and chart, with a note and a button that opens the same position in the Monatsbudget, where balances can be changed.
 
 ### Fixed
 - Savings share: it is shown rounded down (below 1 % as «<1 %»), so it no longer reads 20 % while the target of 20 % is reported as missed. When the target is missed, a red pill shows the share together with the message.

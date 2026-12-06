@@ -385,6 +385,15 @@ export class BudgetPage {
     this.detailName.set(name);
   }
 
+  /** Switches to the Monatsbudget and opens the same position there, where balances can be changed. */
+  protected async openInBase(name: string): Promise<void> {
+    const base = this.scenarios().find((s) => s.isBase);
+    if (!base) { return; }
+    this.detailName.set(null);
+    await this.onSelect(String(base.id));
+    this.openDetail(name);
+  }
+
   /** Runs a change and shows a readable message if the server refuses it. */
   private async run(action: () => Promise<void>): Promise<void> {
     this.actionError.set(null);

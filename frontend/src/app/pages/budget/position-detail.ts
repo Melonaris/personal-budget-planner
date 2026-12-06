@@ -62,7 +62,10 @@ type Action = 'ADD' | 'SUBTRACT' | 'ABSOLUTE';
         }
 
         @if (!scenario().isBase) {
-          <p class="muted small" role="note">{{ 'detail.readOnly' | translate }}</p>
+          <div class="banner" role="note">
+            <p>{{ 'detail.readOnly' | translate }}</p>
+            <button type="button" class="secondary" (click)="openBase.emit()">{{ 'detail.toBase' | translate }}</button>
+          </div>
         } @else if (!started()) {
           <div class="banner warn">
             <p>{{ 'detail.notStarted' | translate }}</p>
@@ -113,6 +116,8 @@ export class PositionDetail implements OnInit {
   /** something was booked: the budget page reloads */
   readonly changed = output<void>();
   readonly closed = output<void>();
+  /** the user wants to book this position in the Monatsbudget */
+  readonly openBase = output<void>();
 
   private readonly api = inject(ApiService);
   private readonly translate = inject(TranslateService);
