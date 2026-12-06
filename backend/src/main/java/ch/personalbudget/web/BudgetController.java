@@ -247,6 +247,7 @@ public class BudgetController {
                 || t.limitAmount() != null || t.limitMonths() != null)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_ROUNDING_SINK");
         }
+        checkStartBalancesLocked(id, body);
         scenarios.replaceTargets(id, body.stream()
                 .map(t -> new TargetRow(0, id, t.name(), t.kind() == null || "PERCENT".equals(t.kind()) ? t.share() : BigDecimal.ZERO,
                         t.emergencyFund(), 0, t.accountId(), t.kind() == null ? "PERCENT" : t.kind(),
@@ -259,6 +260,23 @@ public class BudgetController {
             ledger.syncStartBalances(); // a new position with a start balance gets its opening entry
         }
         return scenarios.targets(id);
+    }
+
+    /**
+     * A start balance that was saved (above 0) cannot be changed any more: it is the opening entry of the position.
+     * The emergency fund is left out, its start balance follows the scenario's emergency balance.
+     */
+    private void checkStartBalancesLocked(long id, List<TargetBody> body) {
+        for (TargetRow old : scenarios.targets(id)) {
+            if (old.emergencyFund() || old.startBalance() == null || old.startBalance().signum() <= 0) {
+                continue;
+            }
+            body.stream().filter(t -> t.name().trim().equals(old.name()) && !t.emergencyFund()).findFirst().ifPresent(t -> {
+                if (t.startBalance() == null || t.startBalance().compareTo(old.startBalance()) != 0) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "START_BALANCE_LOCKED");
+                }
+            });
+        }
     }
 
     // ---- groups ----

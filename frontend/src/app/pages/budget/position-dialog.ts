@@ -68,7 +68,8 @@ import { Modal } from '../../ui/modal';
         <div class="form-grid">
           <label>
             {{ 'savingsDialog.startBalance' | translate }}
-            <input type="number" min="0" step="any" [value]="startBalance() ?? ''"
+            <input type="number" min="0" step="any" [value]="startBalance() ?? ''" [disabled]="startBalanceLocked()"
+                   [attr.title]="startBalanceLocked() ? ('savingsDialog.startBalanceLocked' | translate) : null"
                    (input)="startBalance.set($any($event.target).value === '' ? null : +$any($event.target).value)" />
           </label>
           <label>
@@ -107,6 +108,8 @@ export class PositionDialog {
   readonly accounts = input<Account[]>([]);
   /** Names of the other positions: a name must be unique. */
   readonly takenNames = input<string[]>([]);
+  /** true if the start balance was saved before: it cannot be changed any more */
+  readonly startBalanceLocked = input(false);
   readonly done = output<PositionState>();
   readonly cancelled = output<void>();
 

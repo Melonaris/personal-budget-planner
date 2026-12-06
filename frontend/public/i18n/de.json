@@ -307,6 +307,7 @@
     "savingsShare": "Sparanteil"
   },
   "error": {
+    "START_BALANCE_LOCKED": "Der Startbetrag einer Position kann nach dem Speichern nicht mehr geändert werden.",
     "INVALID_ROUNDING_SINK": "Den Rundungsrest kann nur ein Prozentanteil ohne Limite erhalten.",
     "NO_EMPLOYER": "Diesem Szenario ist noch kein Arbeitgeber zugeordnet. Öffne die Szenario-Einstellungen und wähle einen.",
     "NO_SALARY_SETTINGS": "Für diesen Arbeitgeber fehlen Lohn oder Abzüge. Erfasse sie unter «Lohn».",
@@ -592,6 +593,7 @@
     "limitValueChf": "Limite (CHF)",
     "limitValueMonths": "Anzahl Monate",
     "startBalance": "Startbetrag (CHF)",
+    "startBalanceLocked": "Der Startbetrag ist gespeichert und kann nicht mehr geändert werden.",
     "add": "+ Position hinzufügen",
     "notHundred": "Die Anteile ergeben nicht 100 %. Bitte anpassen, dann speichern.",
     "removed": "«{{name}}» wird entfernt. Passe die übrigen Anteile an und speichere.",
