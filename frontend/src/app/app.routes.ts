@@ -16,6 +16,7 @@ export const routes: Routes = [
       { path: 'diagramme', loadComponent: () => import('./pages/charts/charts').then((m) => m.ChartsPage) },
       { path: 'aufgaben', loadComponent: () => import('./pages/tasks').then((m) => m.TasksPage) },
       { path: 'vergleich', loadComponent: () => import('./pages/compare').then((m) => m.ComparePage) },
+      { path: 'changelog', loadComponent: () => import('./pages/changelog').then((m) => m.ChangelogPage) },
       { path: 'einstellungen', loadComponent: () => import('./pages/settings').then((m) => m.SettingsPage) },
     ],
   },

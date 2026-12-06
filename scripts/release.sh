@@ -96,7 +96,9 @@ build_images() {
     name="budget-planner-$part"
     echo "Building $name:$version from $tag ($revision) ..."
     # the files as committed (no CRLF conversion on Windows)
-    git -c core.autocrlf=false -c core.eol=lf archive --format=tar "$tag:$part" | docker build \
+    # the frontend is built from the whole tag (its context is the repository root: the app shows CHANGELOG.md)
+    if [ "$part" = frontend ]; then tree="$tag"; dockerfile="frontend/Dockerfile"; else tree="$tag:$part"; dockerfile="Dockerfile"; fi
+    git -c core.autocrlf=false -c core.eol=lf archive --format=tar "$tree" | docker build -f "$dockerfile" \
       -t "$name:$version" -t "$name:$minor" \
       -t "$REGISTRY/$name:$version" -t "$REGISTRY/$name:$minor" \
       --label "org.opencontainers.image.version=$version" \

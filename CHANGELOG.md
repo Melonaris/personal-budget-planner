@@ -6,6 +6,9 @@ Versions up to 1.0.0 are not listed here.
 
 ## [Unreleased]
 
+### Added
+- Changelog: the version at the bottom of every page opens the list of what is new in each version.
+
 ## [3.2.0] - 2026-12-06
 
 ### Added

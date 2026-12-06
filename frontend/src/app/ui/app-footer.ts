@@ -1,4 +1,6 @@
 import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { TranslatePipe } from '@ngx-translate/core';
 
 /**
  * Shown when the server names no version: `npm start`, the demo. In production nginx names the container's
@@ -24,14 +26,17 @@ export async function serverVersion(load: typeof fetch = fetch): Promise<string>
 /** Version and copyright at the bottom of every page. */
 @Component({
   selector: 'app-footer',
+  imports: [RouterLink, TranslatePipe],
   template: `
     <footer>
-      <span class="version">{{ version() }}</span>
+      <a class="version" routerLink="/changelog" [attr.title]="'changelog.title' | translate">{{ version() }}</a>
       <span class="copyright">&copy; {{ year() }}</span>
     </footer>
   `,
   styles: `
     :host { display: block; }
+    .version { color: inherit; text-decoration: none; }
+    .version:hover { text-decoration: underline; }
     footer { display: flex; justify-content: space-between; gap: 1rem; padding: .5rem 1rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .8rem; }
   `,
 })
