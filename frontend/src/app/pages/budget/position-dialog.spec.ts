@@ -6,7 +6,7 @@ import { PositionDialog } from './position-dialog';
 
 const state: PositionState = {
   name: 'Reise', rule: 'FIXED', amount: 100, timesPerYear: 12, sharePercent: 0, limitKind: 'NONE', limitValue: 0,
-  startBalance: null, emergencyFund: false, accountId: null, roundingSink: false, note: 'alt',
+  startBalance: null, emergencyFund: false, accountId: null, roundingSink: false, note: 'alt', essential: false,
 };
 
 describe('PositionDialog note', () => {
@@ -56,5 +56,16 @@ describe('PositionDialog note', () => {
     fixture.detectChanges();
     expect(numbers()).toBe(before - 1);
     expect(el.querySelector('select')).not.toBeNull();
+  });
+
+  it('saves the notwendig switch', async () => {
+    const { fixture, saved, el } = await open({ ...state, essential: true });
+    const box = el.querySelector<HTMLInputElement>('label.switch:last-of-type input[type="checkbox"]')!;
+    expect(box.checked).toBe(true);
+    box.checked = false;
+    box.dispatchEvent(new Event('change'));
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
+    fixture.detectChanges();
+    expect(saved[0].essential).toBe(false);
   });
 });

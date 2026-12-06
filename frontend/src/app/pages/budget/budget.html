@@ -353,7 +353,8 @@
 <ng-template #targetList let-rows="rows" let-rule="rule">
   <ul class="items" cdkDropList (cdkDropListDropped)="dropped($event, moveTarget.bind(this, rule))">
     @for (t of rows; track t.id; let n = $index) {
-      <li cdkDrag cdkDragLockAxis="y" cdkDragPreviewContainer="parent" [cdkDragDisabled]="rows.length < 2" [class.dim]="highlightEssential()">
+      <li cdkDrag cdkDragLockAxis="y" cdkDragPreviewContainer="parent" [cdkDragDisabled]="rows.length < 2"
+          [class.hl]="highlightEssential() && t.essential" [class.dim]="highlightEssential() && !t.essential">
         @if (rows.length > 1) {
           <!-- fixed amounts are paid in this order, so the handle says that moving them matters -->
           <button type="button" cdkDragHandle class="drag-handle"

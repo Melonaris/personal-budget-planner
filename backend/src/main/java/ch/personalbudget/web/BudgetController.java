@@ -117,7 +117,9 @@ public class BudgetController {
                              @DecimalMin("0") BigDecimal startBalance,
                              /** Percentage position that takes the rounding rest; at most one, without a limit. */
                              Boolean roundingSink,
-                             @Size(max = 500) String note) {
+                             @Size(max = 500) String note,
+                             /** Marks the position as notwendig (highlighted in the "Notwendige" view). */
+                             Boolean essential) {
     }
 
     public record GroupView(GroupRow group, List<ItemRow> items) {
@@ -260,7 +262,8 @@ public class BudgetController {
                         t.timesPerYear() == null ? 12 : t.timesPerYear(), t.limitAmount(),
                         t.limitMonths(), t.startBalance(),
                         Boolean.TRUE.equals(t.roundingSink()),
-                        t.note() == null || t.note().isBlank() ? null : t.note().trim())).toList());
+                        t.note() == null || t.note().isBlank() ? null : t.note().trim(),
+                        Boolean.TRUE.equals(t.essential()))).toList());
         if (scenarios.find(id).map(ScenarioRow::isBase).orElse(false)) {
             ledger.syncStartBalances(); // a new position with a start balance gets its opening entry
         }
