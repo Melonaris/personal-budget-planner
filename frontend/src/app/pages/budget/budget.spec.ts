@@ -190,8 +190,8 @@ describe('BudgetPage notes of savings positions', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     }
     fixture.detectChanges();
-    const hints = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('app-note-hint .hint'));
-    expect(hints.map((h) => h.getAttribute('title'))).toEqual(['Für die Ferien']);
+    const notes = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('app-note-icon .note-box'));
+    expect(notes.map((n) => n.textContent?.trim())).toEqual(['Für die Ferien']);
   });
 });
 

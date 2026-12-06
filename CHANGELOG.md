@@ -5,6 +5,9 @@ New entries go under "Unreleased"; the release script gives them the version and
 
 ## [Unreleased]
 
+### Fixed
+- Sparen group: the note icon of a savings target is now always visible and looks and works like in the other groups (hover, keyboard focus or tap shows the note).
+
 ## [3.4.0] - 2026-12-06
 
 ### Fixed
