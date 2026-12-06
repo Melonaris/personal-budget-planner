@@ -61,7 +61,9 @@ type Action = 'ADD' | 'SUBTRACT' | 'ABSOLUTE';
           </div>
         }
 
-        @if (!started()) {
+        @if (!scenario().isBase) {
+          <p class="muted small" role="note">{{ 'detail.readOnly' | translate }}</p>
+        } @else if (!started()) {
           <div class="banner warn">
             <p>{{ 'detail.notStarted' | translate }}</p>
             <button type="button" class="secondary" (click)="startLedger()" [disabled]="busy()">{{ 'detail.start' | translate }}</button>
