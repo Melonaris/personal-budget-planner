@@ -5,6 +5,9 @@ New entries go under "Unreleased"; the release script gives them the version and
 
 ## [Unreleased]
 
+### Fixed
+- Budget: when the savings target is missed, the red pill on the Sparen card only shows the percentage, so the total stays in place. The message «Sparziel von … nicht erreicht» is shown under the heading.
+
 ## [3.3.1] - 2026-12-06
 
 ### Changed
@@ -14,8 +17,6 @@ New entries go under "Unreleased"; the release script gives them the version and
 
 ### Added
 - Changelog: the version at the bottom of every page opens the list of what is new in each version.
-### Fixed
-- Budget: when the savings target is missed, the red pill on the Sparen card only shows the percentage, so the total stays in place. The message «Sparziel von … nicht erreicht» is shown under the heading.
 
 ## [3.2.0] - 2026-12-06
 
