@@ -5,6 +5,9 @@ New entries go under "Unreleased"; the release script gives them the version and
 
 ## [Unreleased]
 
+### Fixed
+- Sparen positions with a fixed amount that are marked "Notwendig" now count as essential costs: limits in "Monate Kosten" and the emergency fund target include them. The switch is only offered for fixed-amount positions.
+
 ## [3.8.0] - 2026-12-06
 
 ### Added
