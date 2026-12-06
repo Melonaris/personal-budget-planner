@@ -34,7 +34,7 @@
 table.kv th .spinner { margin: 0 .3rem; }
 /* the note stands in for the tax row: its text starts like the other rows, its spinner ends in the amount column */
 table.kv tr.tax-loading td { text-align: left; padding: .2rem 0; }
-.tax-loading .banner { display: flex; align-items: center; gap: .5rem; margin: 0 -.75rem; padding: .35rem calc(.75rem - 1px) .35rem calc(1.75rem - 1px); }
+.tax-loading .banner { display: flex; flex-direction: column; align-items: stretch; gap: .25rem; margin: 0 -.75rem; padding: .35rem calc(.75rem - 1px) .35rem calc(1.75rem - 1px); }
 .tax-loading .spinner { flex: none; margin: 0; }
 .banner.no-tax { margin: .5rem 0; }
 .of-note { display: none; margin: -.25rem 0 .5rem; }

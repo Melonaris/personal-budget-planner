@@ -96,7 +96,7 @@
                         @if (st.estimatedFrom !== null) { {{ 'tax.loadingEstimate' | translate: { year: st.estimatedFrom } }} }
                         {{ 'tax.loadingData' | translate }}
                       </span>
-                      <app-tax-queue [status]="st" />
+                      <app-tax-queue [status]="st" [compact]="true" />
                     </div>
                   </td>
                 </tr>
