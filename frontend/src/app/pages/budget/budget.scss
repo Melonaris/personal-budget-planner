@@ -10,6 +10,8 @@
 .tool { flex: none; width: var(--tap); padding: 0; }
 /* "Notwendige": muted like the other buttons, coloured only while it is on */
 .highlight { flex: none; }
+.picker button.highlight[aria-pressed='false'] { background: var(--excluded); border-color: var(--line); color: var(--muted); }
+.picker button.highlight[aria-pressed='false']:hover:not(:disabled) { background: #d9dee6; }
 .picker button.highlight[aria-pressed='true'] { background: var(--primary-soft); border-color: var(--primary); color: var(--primary-dark); }
 .tool svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 @media (min-width: 900px) {
