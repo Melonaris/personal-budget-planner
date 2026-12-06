@@ -2,9 +2,11 @@
 
 What is new in each version. A version's entries are also the text of its GitHub release page.
 New entries go under "Unreleased"; the release script gives them the version and date.
-Versions up to 1.0.0 are not listed here.
 
 ## [Unreleased]
+
+### Changed
+- Changelog: the list now goes back to the first release, 1.0.0.
 
 ## [3.3.0] - 2026-12-06
 
@@ -86,3 +88,16 @@ Versions up to 1.0.0 are not listed here.
 - Budget groups and their positions can be put in any order: drag them by the handle (⠿) or use the arrow keys on it. In «Sparen», positions are sorted within their own part; fixed amounts are paid from top to bottom.
 - Accounts can be sorted the same way. The account choices and the monthly transfers follow that order; a new account is listed last.
 - Employers can have a monthly bonus on top of the salary: switch it on in the employer dialog and set the amount and the date it is valid from. It counts in the budget, the deductions and the tax.
+
+## [1.0.0] - 2026-12-05
+
+### Added
+- First release: a personal budget planner that replaces the budget spreadsheet. A budget has groups with positions; the monthly amounts, the totals and the savings are calculated from them. Login with a session, German UI, also for phones.
+- Scenarios: copy a budget, change it and compare the results; a scenario can follow the current year.
+- Lohn: employers with start salary, entry date and pay model (13th salary spread over the year or paid in chosen months), the salary history as list and chart (raises and cuts with the change in CHF and %), and dated deductions. A task reminds you to check the deductions on the birthday.
+- Taxes: the tax data of the Bund is fetched automatically in the background (an estimate is used while it is incomplete), with a tax dialog and settings for birthday and wealth.
+- Sparen: savings positions with targets and limits, the booked balances over time and a projection.
+- Kredite and Konten: loans with draws, yearly interest and deferred repayment that are added to budgets; bank accounts that budget positions, credits and savings are assigned to, with a summary of the monthly transfers.
+- Diagramme: the cost breakdown, savings over time and the balance of a credit as charts.
+- Aufgaben: tasks the app asks you to do, for example the check at the end of the year, with a badge in the navigation.
+- Demo mode: the app can start with invented data, or empty, without a password.
