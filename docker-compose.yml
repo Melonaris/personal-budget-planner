@@ -56,7 +56,9 @@ services:
     tmpfs: [/tmp]
 
   frontend:
-    build: ./frontend
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
     image: budget-demo-frontend
     pull_policy: build
     depends_on:
