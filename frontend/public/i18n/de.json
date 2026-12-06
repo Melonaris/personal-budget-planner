@@ -119,6 +119,7 @@
     "timesPerYear": "Zahlungen pro Jahr",
     "sharedBy": "Aufgeteilt auf (Personen)",
     "note": "Notiz",
+    "noteIcon": "Notiz anzeigen",
     "active": "Im Budget",
     "essential": "Notwendig",
     "essentialHelp": "«Notwendig» zählt für den Notgroschen (Monate × notwendige Kosten).",

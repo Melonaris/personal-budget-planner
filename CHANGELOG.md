@@ -5,6 +5,9 @@ New entries go under "Unreleased"; the release script gives them the version and
 
 ## [Unreleased]
 
+### Added
+- A position with a note now shows a small note icon before its amount; hover it, focus it with the keyboard or tap it to read the note.
+
 ## [3.3.3] - 2026-12-06
 
 ### Fixed

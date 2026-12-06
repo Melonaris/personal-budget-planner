@@ -66,6 +66,7 @@ table.kv tr.tax-loading td { text-align: left; padding: .2rem 0; }
 .item-main:hover:not(:disabled) { background: none; }
 .items li:has(.item-main:hover) { background: var(--primary-soft); }
 .items li.off:has(.item-main:hover) { background: #d9dee6; }
+.items li .note { margin-left: .5rem; }
 .item-main .name { display: block; }
 .item-main .meta { display: block; line-height: 1.3; }
 .amount { min-width: 5.5rem; line-height: 1.3; }
