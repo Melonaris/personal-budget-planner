@@ -642,6 +642,7 @@
     "readOnly": "Saldo kann nur im Monatsbudget geändert werden.",
     "toBase": "Zum Monatsbudget",
     "expected": "Erwartet Ende {{month}}",
+    "forecastPoint": "Ende {{month}} (Prognose)",
     "today": "Heute",
     "growth": "Wachstum",
     "limitReachedMark": "Limite erreicht",

@@ -5,6 +5,12 @@ New entries go under "Unreleased"; the release script gives them the version and
 
 ## [Unreleased]
 
+### Fixed
+- Savings detail: the last month on the chart axis is no longer cut off at the right edge («Dez. 26» was shown as «Dez. 2»).
+
+### Changed
+- Savings detail: a point in the forecast is titled «Ende Dezember 2026 (Prognose)», so it is clear that it is the expected balance at the end of the month and not the current balance.
+
 ## [3.3.2] - 2026-12-06
 
 ### Fixed

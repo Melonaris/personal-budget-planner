@@ -219,10 +219,12 @@ export class PositionDetail {
     }
     return marks;
   });
-  /** "Juli 2027" for a point on the axis (the tooltip title). */
+  /** "Juli 2027" for a booked point; "Ende Juli 2027 (Prognose)" for a forecast point, which is the expected month-end balance. */
   protected readonly pointLabel = (x: number): string => {
     const m = Math.round(x);
-    return new Date(Math.floor(m / 12), m % 12, 1).toLocaleDateString('de-CH', { month: 'long', year: 'numeric' });
+    const month = new Date(Math.floor(m / 12), m % 12, 1).toLocaleDateString('de-CH', { month: 'long', year: 'numeric' });
+    const forecast = Number.isInteger(x) && this.projection().some((p) => monthIndex(p.month) === m);
+    return forecast ? this.translate.instant('detail.forecastPoint', { month }) : month;
   };
 
   protected readonly hintKind = computed<'up' | 'down' | null>(() => {
