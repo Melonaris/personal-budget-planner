@@ -5,6 +5,8 @@ New entries go under "Unreleased"; the release script gives them the version and
 
 ## [Unreleased]
 
+## [3.3.3] - 2026-12-06
+
 ### Fixed
 - Savings detail: the last month on the chart axis is no longer cut off at the right edge («Dez. 26» was shown as «Dez. 2»).
 
