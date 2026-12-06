@@ -15,6 +15,7 @@ import ch.personalbudget.tax.TaxFetchService;
 import ch.personalbudget.tax.TaxProfile;
 import ch.personalbudget.tax.TaxProfileService;
 import jakarta.validation.Valid;
+import ch.personalbudget.service.PensumRules;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
@@ -67,7 +68,7 @@ public class SetupController {
      * thirteenthMonths: months (1 to 12) in which a part of the 13th salary is paid out; empty = spread over all
      * payments. deduction is only used when an employer is created: it is valid from the entry date.
      * hasMonthlyBonus missing = off. bonuses are new versions to save with the employer (a version on the same date
-     * is replaced); versions not named are kept.
+     * is replaced); versions not named are kept. employmentPercent (Pensum at the entry date) missing = 100.
      */
     public record EmployerBody(
             @NotBlank @Size(max = 200) String name,
@@ -79,7 +80,8 @@ public class SetupController {
             List<@Min(1) @Max(12) Integer> thirteenthMonths,
             @Valid DeductionValues deduction,
             Boolean hasMonthlyBonus,
-            List<@NotNull @Valid BonusValues> bonuses) {
+            List<@NotNull @Valid BonusValues> bonuses,
+            @DecimalMin("1") @DecimalMax("100") BigDecimal employmentPercent) {
     }
 
     public record DeductionBody(
@@ -172,6 +174,9 @@ public class SetupController {
         if (bonuses(body).stream().anyMatch(b -> b.validFrom() == null)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "BONUS_DATE_REQUIRED");
         }
+        if (PensumRules.firstViolation(data.employmentPercent(), salaryChanges.forEmployer(id)).isPresent()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "PENSUM_ORDER");
+        }
         people.updateEmployer(id, data);
         bonuses(body).forEach(b -> people.upsertBonus(id, b.validFrom(), b.amount()));
         return view(id);
@@ -232,7 +237,8 @@ public class SetupController {
         List<Integer> months = b.hasThirteenthSalary() && b.thirteenthMonths() != null
                 ? b.thirteenthMonths().stream().distinct().sorted().toList() : List.of();
         return new EmployerData(name, b.startDate(), b.endDate(), b.baseGrossMonthly(), b.hasThirteenthSalary(),
-                b.paymentsPerYear(), months, Boolean.TRUE.equals(b.hasMonthlyBonus()));
+                b.paymentsPerYear(), months, Boolean.TRUE.equals(b.hasMonthlyBonus()),
+                b.employmentPercent() != null ? b.employmentPercent() : new BigDecimal("100"));
     }
 
     // ---- municipalities ----

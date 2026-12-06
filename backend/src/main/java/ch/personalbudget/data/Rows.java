@@ -17,13 +17,14 @@ public final class Rows {
     public record EmployerRow(long id, String name, boolean active, LocalDate startDate,
                               LocalDate endDate, BigDecimal baseGrossMonthly, boolean hasThirteenthSalary,
                               int paymentsPerYear, java.util.List<Integer> thirteenthMonths,
-                              boolean hasMonthlyBonus) {
+                              boolean hasMonthlyBonus, BigDecimal employmentPercent) {
     }
 
-    /** The editable part of an employer. */
+    /** The editable part of an employer. employmentPercent is the Pensum at the entry date (100 = full time). */
     public record EmployerData(String name, LocalDate startDate, LocalDate endDate, BigDecimal baseGrossMonthly,
                                boolean hasThirteenthSalary, int paymentsPerYear,
-                               java.util.List<Integer> thirteenthMonths, boolean hasMonthlyBonus) {
+                               java.util.List<Integer> thirteenthMonths, boolean hasMonthlyBonus,
+                               BigDecimal employmentPercent) {
     }
 
     /** Monthly bonus of an employer from validFrom until the next version. */
@@ -87,8 +88,10 @@ public final class Rows {
                             boolean roundingSink) {
     }
 
+    /** employmentPercent is only set on a Pensum change: the Pensum from effectiveOn on. Null = unchanged. */
     public record SalaryChangeRow(long id, Long employerId, LocalDate effectiveOn,
-                                  BigDecimal grossMonthly, String position, String changeType) {
+                                  BigDecimal grossMonthly, String position, String changeType,
+                                  BigDecimal employmentPercent) {
     }
 
     public record LedgerEntryRow(long id, String fund, String kind, LocalDate entryDate,

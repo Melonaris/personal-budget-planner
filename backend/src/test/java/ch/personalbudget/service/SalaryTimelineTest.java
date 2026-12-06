@@ -16,10 +16,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SalaryTimelineTest {
 
     private static final EmployerRow EMPLOYER = new EmployerRow(1, "Acme", true, LocalDate.of(2021, 4, 1), null,
-            new BigDecimal("7200"), false, 12, List.of(), true);
+            new BigDecimal("7200"), false, 12, List.of(), true, new BigDecimal("100"));
 
     private static SalaryChangeRow change(long id, String date, String gross) {
-        return new SalaryChangeRow(id, 1L, LocalDate.parse(date), new BigDecimal(gross), null, null);
+        return new SalaryChangeRow(id, 1L, LocalDate.parse(date), new BigDecimal(gross), null, null, null);
     }
 
     private static DeductionRow deduction(long id, String from, String pk) {
@@ -82,7 +82,7 @@ class SalaryTimelineTest {
     @Test
     void noBonusCountsWhileItIsSwitchedOff() {
         var off = new EmployerRow(1, "Acme", true, LocalDate.of(2021, 4, 1), null, new BigDecimal("7200"), false,
-                12, List.of(), false);
+                12, List.of(), false, new BigDecimal("100"));
         assertThat(SalaryTimeline.bonusOn(off, List.of(bonus(1, "2022-01-01", "80.60")), LocalDate.of(2026, 1, 1)))
                 .isEqualByComparingTo("0");
     }

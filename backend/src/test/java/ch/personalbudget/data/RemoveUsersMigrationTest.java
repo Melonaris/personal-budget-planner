@@ -77,8 +77,9 @@ class RemoveUsersMigrationTest {
         return db;
     }
 
+    /** Up to the migration that removes the users (28): later migrations add columns and would change the rows. */
     private static void migrateAll(DriverManagerDataSource db) {
-        Flyway.configure().dataSource(db).group(true).load().migrate();
+        Flyway.configure().dataSource(db).group(true).target("28").load().migrate();
     }
 
     @ParameterizedTest

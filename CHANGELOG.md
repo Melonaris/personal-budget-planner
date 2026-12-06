@@ -6,6 +6,11 @@ Versions up to 1.0.0 are not listed here.
 
 ## [Unreleased]
 
+### Added
+- Part-time work: an employer has a Pensum (100 % by default) next to the gross salary, which is the salary for that Pensum. Below 100 % the dialog shows what the salary comes to at 100 %.
+- Salary changes: the new types «Pensumerhöhung» and «Pensumreduktion» set a new Pensum from a date on. The app checks that it is really higher or lower than the Pensum before that date.
+- Salary history: a new column shows the Pensum of each entry.
+
 ## [3.0.0] - 2026-12-06
 
 ### Changed

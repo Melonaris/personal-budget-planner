@@ -14,7 +14,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SalaryChangeServiceTest {
 
     private static SalaryChangeRow row(long id, Long employer, String date, String gross) {
-        return new SalaryChangeRow(id, employer, LocalDate.parse(date), new BigDecimal(gross), null, null);
+        return new SalaryChangeRow(id, employer, LocalDate.parse(date), new BigDecimal(gross), null, null, null);
     }
 
     @Test
@@ -64,5 +64,31 @@ class SalaryChangeServiceTest {
         List<ChangeView> views = SalaryChangeService.withChanges(List.of(
                 row(1, null, "2024-01-01", "5000"), row(2, null, "2025-01-01", "5500")));
         assertThat(views.get(1).changePercent()).isEqualByComparingTo("10.00");
+    }
+
+    private static SalaryChangeRow pensum(long id, Long employer, String date, String gross, String percent) {
+        return new SalaryChangeRow(id, employer, LocalDate.parse(date), new BigDecimal(gross), null,
+                "PENSUM_REDUCTION", new BigDecimal(percent));
+    }
+
+    @Test
+    void thePensumCarriesOverToEntriesWithoutOne() {
+        SalaryChangeRow start = new SalaryChangeRow(0, 7L, LocalDate.parse("2024-01-01"), new BigDecimal("8000"),
+                null, null, new BigDecimal("100"));
+        List<ChangeView> views = SalaryChangeService.withChanges(List.of(start,
+                pensum(1, 7L, "2025-01-01", "6400", "80"), row(2, 7L, "2026-01-01", "6600")));
+        assertThat(views.get(0).employmentPercent()).isEqualByComparingTo("100");
+        assertThat(views.get(1).employmentPercent()).isEqualByComparingTo("80");
+        assertThat(views.get(2).employmentPercent()).isEqualByComparingTo("80");
+    }
+
+    @Test
+    void thePensumIsKeptPerEmployer() {
+        SalaryChangeRow a = new SalaryChangeRow(0, 7L, LocalDate.parse("2024-01-01"), new BigDecimal("8000"),
+                null, null, new BigDecimal("60"));
+        SalaryChangeRow b = new SalaryChangeRow(0, 8L, LocalDate.parse("2024-02-01"), new BigDecimal("5000"),
+                null, null, new BigDecimal("100"));
+        List<ChangeView> views = SalaryChangeService.withChanges(List.of(a, b, row(1, 8L, "2025-01-01", "5200")));
+        assertThat(views.get(2).employmentPercent()).isEqualByComparingTo("100");
     }
 }
