@@ -16,6 +16,9 @@
         <app-date-picker mode="month" [label]="'forecast.label' | translate" [hideLabel]="true" [clearable]="false"
                          [min]="thisMonth" [max]="lastForecastMonth" [value]="forecastValue()" (valueChange)="onForecast($event)" />
       </div>
+      <button type="button" class="secondary highlight" [attr.aria-pressed]="highlightEssential()"
+              [title]="'scenario.highlightEssentialHelp' | translate"
+              (click)="highlightEssential.set(!highlightEssential())">{{ 'scenario.highlightEssential' | translate }}</button>
       <button type="button" class="secondary tool" [title]="'scenario.duplicate' | translate" [attr.aria-label]="'scenario.duplicate' | translate" (click)="newScenario()">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" /></svg>
       </button>
@@ -239,7 +242,8 @@
         <ul class="items">
           @for (c of detail()!.credits; track c.credit.id) {
             <!-- struck through when switched off by hand, only grey while its repayment has not started -->
-            <li [class.off]="c.active === false">
+            <li [class.off]="c.active === false" [class.hl]="highlightEssential() && c.credit.essential"
+                [class.dim]="highlightEssential() && !c.credit.essential">
               <span class="drag-spacer"></span>
               @if (!isBase()) {
                 <button type="button" class="count-toggle" [attr.aria-pressed]="!c.countsNow" (click)="toggleCredit(c)"
@@ -349,7 +353,7 @@
 <ng-template #targetList let-rows="rows" let-rule="rule">
   <ul class="items" cdkDropList (cdkDropListDropped)="dropped($event, moveTarget.bind(this, rule))">
     @for (t of rows; track t.id; let n = $index) {
-      <li cdkDrag cdkDragLockAxis="y" cdkDragPreviewContainer="parent" [cdkDragDisabled]="rows.length < 2">
+      <li cdkDrag cdkDragLockAxis="y" cdkDragPreviewContainer="parent" [cdkDragDisabled]="rows.length < 2" [class.dim]="highlightEssential()">
         @if (rows.length > 1) {
           <!-- fixed amounts are paid in this order, so the handle says that moving them matters -->
           <button type="button" cdkDragHandle class="drag-handle"
@@ -375,7 +379,8 @@
     @for (i of items; track i.id; let n = $index) {
       <!-- struck through when the group or the item itself is not counted; the item keeps its own flag -->
       <li cdkDrag cdkDragLockAxis="y" cdkDragPreviewContainer="parent" [cdkDragDisabled]="items.length < 2"
-          [class.off]="!gv.group.active || !i.active">
+          [class.off]="!gv.group.active || !i.active" [class.hl]="highlightEssential() && i.essential"
+          [class.dim]="highlightEssential() && !i.essential">
         @if (items.length > 1) {
           <button type="button" cdkDragHandle class="drag-handle"
                   [attr.aria-label]="'order.handle' | translate: { name: i.name }"

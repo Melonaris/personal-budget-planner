@@ -266,3 +266,63 @@ describe('BudgetPage while the tax data loads', () => {
     }
   });
 });
+
+describe('BudgetPage "Notwendige" highlight', () => {
+  let fixture: ComponentFixture<BudgetPage>;
+  const el = () => fixture.nativeElement as HTMLElement;
+  const rent = { id: 1, groupId: 2, name: 'Miete', amount: 1800, timesPerYear: 12, kind: 'EXPENSE', sharedBy: 1, active: true, essential: true, note: null, sortOrder: 1, accountId: null, savingsSlot: null };
+  const streaming = { ...rent, id: 2, name: 'Streaming', amount: 20, essential: false, sortOrder: 2 };
+  const wohnen = { id: 2, scenarioId: 1, name: 'Wohnen', active: true, sortOrder: 1, kind: 'NORMAL', hidden: false };
+  const withItems = {
+    scenario, groups: [{ group: wohnen, items: [rent, streaming] }, { group: sparen, items: [] }], savingsTargets: [], credits: [],
+  } as unknown as ScenarioDetail;
+
+  beforeEach(async () => {
+    HTMLDialogElement.prototype.showModal ??= function () { /* nothing to open */ };
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        provideTranslateService({ lang: 'de', fallbackLang: 'de' }),
+        {
+          provide: ApiService,
+          useValue: {
+            scenarios: () => of([scenario]),
+            scenario: () => of(withItems),
+            calculation: () => of(calculation),
+            calculationWithoutTax: () => of(calculation),
+            taxStatus: () => of({ state: 'OK', loading: false, queuePosition: null, planned: true, fetched: 31, needed: 31 }),
+            ledger: () => of({ state: { started: true }, entries: [] }),
+            savingsChart: () => of(chart),
+          },
+        },
+      ],
+    });
+    fixture = TestBed.createComponent(BudgetPage);
+    for (let i = 0; i < 3; i++) {
+      fixture.detectChanges();
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    fixture.detectChanges();
+  });
+
+  const rows = () => Array.from(el().querySelectorAll<HTMLElement>('.items li'));
+  const button = () => el().querySelector<HTMLButtonElement>('.picker button.highlight')!;
+
+  it('is off at first and marks no row', () => {
+    expect(button().getAttribute('aria-pressed')).toBe('false');
+    expect(rows().some((r) => r.classList.contains('hl') || r.classList.contains('dim'))).toBe(false);
+  });
+
+  it('lights up the essential positions and greys out the others while it is on', () => {
+    button().click();
+    fixture.detectChanges();
+    expect(button().getAttribute('aria-pressed')).toBe('true');
+    const [essential, other] = rows();
+    expect(essential.classList.contains('hl')).toBe(true);
+    expect(other.classList.contains('dim')).toBe(true);
+    button().click();
+    fixture.detectChanges();
+    expect(rows().some((r) => r.classList.contains('hl') || r.classList.contains('dim'))).toBe(false);
+  });
+});
