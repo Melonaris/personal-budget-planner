@@ -5,6 +5,8 @@ New entries go under "Unreleased"; the release script gives them the version and
 
 ## [Unreleased]
 
+## [3.6.0] - 2026-12-06
+
 ### Added
 - Budget page: a "Notwendige" button next to the month highlights all positions marked as necessary and greys out the others.
 
