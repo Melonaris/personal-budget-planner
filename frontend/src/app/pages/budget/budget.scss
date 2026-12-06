@@ -1,7 +1,11 @@
 /* the scenario selector and its icon buttons have the width of the groups column, the year that of the side column */
 .toolbar { display: grid; gap: .5rem; grid-template-columns: 1fr; margin-bottom: 1rem; align-items: center; }
-.picker { display: flex; gap: .5rem; min-width: 0; }
-.picker .select { flex: 1; min-width: 0; }
+/* budget select, forecast month, then the buttons; on a phone the month and the buttons wrap to a second line */
+.picker { display: flex; flex-wrap: wrap; gap: .5rem; min-width: 0; align-items: flex-start; }
+.picker .select { flex: 1 1 12rem; min-width: 0; }
+.forecast { flex: 0 0 9.5rem; }
+.forecast-note { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-bottom: 1rem; }
+.forecast-note p { margin: 0; flex: 1 1 16rem; }
 .picker select { font-weight: 600; }
 .tool { flex: none; width: var(--tap); padding: 0; }
 .tool svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }

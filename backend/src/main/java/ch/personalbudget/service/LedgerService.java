@@ -277,13 +277,27 @@ public class LedgerService {
 
     /** History (month-end balances so far) and a projection with the monthly split of the given scenario. */
     public Chart chart(long scenarioId, Horizon horizon) {
+        return chart(scenarioId, horizon, null);
+    }
+
+    /** The farthest month a projection may reach, counted from the current month. */
+    public static final int MAX_YEARS_AHEAD = 50;
+
+    /**
+     * Like {@link #chart(long, Horizon)}, but with {@code until} the projection runs to the end of that month
+     * (at most {@link #MAX_YEARS_AHEAD} years from now) and the horizon is ignored.
+     */
+    public Chart chart(long scenarioId, Horizon horizon, YearMonth until) {
         Optional<LocalDate> started = repo.startedOn();
         List<HistoryPoint> history = started.map(s -> history(s)).orElse(List.of());
 
         LocalDate today = today();
         YearMonth now = YearMonth.from(today);
+        if (until != null && until.isAfter(now.plusYears(MAX_YEARS_AHEAD))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_MONTH");
+        }
         YearMonth first = now.atEndOfMonth().isAfter(today) ? now : now.plusMonths(1);
-        YearMonth last = switch (horizon) {
+        YearMonth last = until != null ? until : switch (horizon) {
             case THIS_YEAR -> YearMonth.of(today.getYear(), 12);
             case NEXT_YEAR -> YearMonth.of(today.getYear() + 1, 12);
             case FIVE_YEARS -> now.plusYears(5);

@@ -109,8 +109,11 @@ export class ApiService {
   setFundBalance(fund: string, balance: number): Observable<LedgerView> {
     return this.http.put<LedgerView>('/api/ledger/balance', { fund, balance });
   }
-  savingsChart(scenarioId: number, horizon: Horizon): Observable<SavingsChart> {
-    return this.http.get<SavingsChart>(`/api/scenarios/${scenarioId}/savings-chart`, { params: new HttpParams().set('horizon', horizon) });
+  /** With `until` ("2031-03") the projection runs to the end of that month (at most 50 years) and the horizon is ignored. */
+  savingsChart(scenarioId: number, horizon: Horizon, until?: string): Observable<SavingsChart> {
+    let params = new HttpParams().set('horizon', horizon);
+    if (until) { params = params.set('until', until); }
+    return this.http.get<SavingsChart>(`/api/scenarios/${scenarioId}/savings-chart`, { params });
   }
 
   // salary-change log (separate from the budget)

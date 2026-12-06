@@ -387,6 +387,31 @@ class LedgerApiTest {
     }
 
     @Test
+    void theProjectionCanRunToAnyChosenMonthUpToFiftyYears() throws Exception {
+        Cookie s = login();
+        open(s, "{}");
+        clock.setDate("2026-03-10");
+        s = login();   // the session of the earlier day has expired
+        long base = baseId(s);
+
+        String until = json(s, "/api/scenarios/" + base + "/savings-chart?until=2031-03");
+        List<String> months = JsonPath.read(until, "$.projection[*].month");
+        assertThat(months).hasSize(61).startsWith("2026-03").endsWith("2031-03");
+
+        // fifty years: the current month-end plus 600 more
+        String fifty = json(s, "/api/scenarios/" + base + "/savings-chart?until=2076-03");
+        List<Number> spar = JsonPath.read(fifty, "$.projection[*].balances.Sparkonto");
+        assertThat(spar).hasSize(601);
+        assertThat(spar.get(600).doubleValue()).isGreaterThan(spar.get(60).doubleValue());
+
+        // one month too far, and something that is no month
+        mvc.perform(get("/api/scenarios/" + base + "/savings-chart?until=2076-04").cookie(s))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/scenarios/" + base + "/savings-chart?until=morgen").cookie(s))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void theProjectionStopsFillingTheEmergencyFundOnceItIsFull() throws Exception {
         Cookie s = login();
         long base = baseId(s);
@@ -416,19 +441,7 @@ class LedgerApiTest {
     void aCreditThatStartsInsideTheHorizonLowersTheProjectionFromThatMonth() throws Exception {
         Cookie s = login();
         open(s, "{}");
-        long sc = copyScenario(s, "Ledger Kredit");
-        // 1200 drawn, no interest, 12 months: payment 100 from June 2026 on
-        String created = mvc.perform(post("/api/credits").cookie(s).with(csrf())
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("""
-                        {"name":"Start im Juni","yearlyRate":0,"repaymentStart":"2026-06-01","runtimeMonths":12,
-                         "essential":false,"accountId":null,
-                         "draws":[{"date":"2026-01-10","amount":1200}]}""")).andExpect(status().isCreated())
-                .andReturn().getResponse().getContentAsString();
-        mvc.perform(post("/api/scenarios/" + sc + "/credits").cookie(s).with(csrf())
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"creditId\":%s}".formatted((Object) JsonPath.read(created, "$.credit.id"))))
-                .andExpect(status().isNoContent());
+        long sc = scenarioWithJuneCredit(s, "Ledger Kredit");
         clock.setDate("2026-03-10");
         s = login();   // the session of the earlier day has expired
         List<Number> spar = JsonPath.read(json(s, "/api/scenarios/" + sc + "/savings-chart?horizon=THIS_YEAR"),
@@ -436,6 +449,48 @@ class LedgerApiTest {
         double may = spar.get(2).doubleValue() - spar.get(1).doubleValue();   // Mar=0, Apr=1, May=2, Jun=3
         double june = spar.get(3).doubleValue() - spar.get(2).doubleValue();
         assertThat(may - june).isCloseTo(25.0, within(0.02));                  // 100 less, a quarter goes to Sparkonto
+    }
+
+    @Test
+    void aForecastFarAheadSeesACreditEndAndAMonthThatIsOverIsEmpty() throws Exception {
+        Cookie s = login();
+        open(s, "{}");
+        long sc = scenarioWithJuneCredit(s, "Ledger Kredit Ausblick");   // payments June 2026 to May 2027
+        clock.setDate("2026-03-10");
+        s = login();   // the session of the earlier day has expired
+
+        List<Number> spar = JsonPath.read(json(s, "/api/scenarios/" + sc + "/savings-chart?until=2027-12"),
+                "$.projection[*].balances.Sparkonto");
+        // Mar 2026 = index 0, so May 2027 = 14 (last payment) and June 2027 = 15 (free again)
+        double lastPaid = spar.get(14).doubleValue() - spar.get(13).doubleValue();
+        double free = spar.get(15).doubleValue() - spar.get(14).doubleValue();
+        // by then the emergency fund is full (October 2026) and its share flows to the others: half of the 100 that
+        // the credit no longer takes reaches the Sparkonto, not the quarter it got while the fund was filling
+        assertThat(free - lastPaid).isCloseTo(50.0, within(0.02));
+
+        // the current month is one point; a month that is already over has none, and is no error
+        String now = json(s, "/api/scenarios/" + sc + "/savings-chart?until=2026-03");
+        assertThat((List<?>) JsonPath.read(now, "$.projection")).hasSize(1);
+        String past = json(s, "/api/scenarios/" + sc + "/savings-chart?until=2026-01");
+        assertThat((List<?>) JsonPath.read(past, "$.projection")).isEmpty();
+    }
+
+    /** A copy of the base scenario with a credit that is paid from June 2026 for 12 months (100 a month). */
+    private long scenarioWithJuneCredit(Cookie s, String name) throws Exception {
+        long sc = copyScenario(s, name);
+        // 1200 drawn, no interest, 12 months: payment 100 from June 2026 on
+        String created = mvc.perform(post("/api/credits").cookie(s).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"name":"Start im Juni (%s)","yearlyRate":0,"repaymentStart":"2026-06-01","runtimeMonths":12,
+                         "essential":false,"accountId":null,
+                         "draws":[{"date":"2026-01-10","amount":1200}]}""".formatted(name))).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        mvc.perform(post("/api/scenarios/" + sc + "/credits").cookie(s).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"creditId\":%s}".formatted((Object) JsonPath.read(created, "$.credit.id"))))
+                .andExpect(status().isNoContent());
+        return sc;
     }
 
     // ---- credit curve ----

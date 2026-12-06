@@ -7,6 +7,7 @@ Versions up to 1.0.0 are not listed here.
 ## [Unreleased]
 
 ### Added
+- Savings forecast: a month picker (up to 50 years ahead) on the budget page. With a future month selected, a savings position shows the expected balance at the end of that month and how much it grew, assuming the salary and taxes stay as today and no interest. Nothing is booked, and balances cannot be changed while a future month is selected.
 - Part-time work: an employer has a Pensum (100 % by default) next to the gross salary, which is the salary for that Pensum. Below 100 % the dialog shows what the salary comes to at 100 %.
 - Salary changes: the new types «Pensumerhöhung» and «Pensumreduktion» set a new Pensum from a date on. The app checks that it is really higher or lower than the Pensum before that date.
 - Salary history: a new column shows the Pensum of each entry.

@@ -306,6 +306,7 @@
     "NOT_FOUND": "Nicht gefunden.",
     "DUPLICATE_INCOME_STEP": "Eine Einkommensstufe kommt doppelt vor.",
     "INVALID_YEAR": "Ungültiges Jahr.",
+    "INVALID_MONTH": "Ungültiger Monat. Der Ausblick reicht höchstens 50 Jahre.",
     "HTTP_400": "Die Eingabe ist ungültig.",
     "HTTP_401": "Bitte erneut anmelden.",
     "HTTP_403": "Nicht erlaubt. Bitte Seite neu laden und erneut versuchen.",
@@ -604,6 +605,11 @@
     "every1": "{{amount}} / Jahr",
     "perMonthShort": "pro Monat"
   },
+  "forecast": {
+    "label": "Ausblick auf einen Monat",
+    "backToToday": "Zurück zu heute",
+    "note": "Ausblick bis Ende {{month}}: Lohn und Steuern bleiben wie heute, ohne Zins. Es wird nichts gebucht oder gespeichert."
+  },
   "detail": {
     "balance": "Stand",
     "perMonth": "Pro Monat",
@@ -615,6 +621,12 @@
     "monthsToGo": "noch ca. {{months}} Monate",
     "readOnly": "Saldo kann nur im Monatsbudget geändert werden.",
     "toBase": "Zum Monatsbudget",
+    "expected": "Erwartet Ende {{month}}",
+    "today": "Heute",
+    "growth": "Wachstum",
+    "limitReachedMark": "Limite erreicht",
+    "noForecast": "Für diesen Monat kann keine Prognose berechnet werden.",
+    "forecastReadOnly": "Im Ausblick kann der Saldo nicht geändert werden. Wechsle zurück zu heute, um zu buchen.",
     "notStarted": "Der Sparverlauf läuft noch nicht. Starte ihn mit den Startbeträgen deiner Positionen, dann kannst du hier Beträge buchen.",
     "start": "Sparverlauf starten",
     "action": "Buchung",
