@@ -63,6 +63,8 @@
     "yearShown": "Jahr {{year}}",
     "yearShownCurrent": "Jahr {{year}} (aktuell)",
     "select": "Szenario wählen",
+    "highlightEssential": "Notwendige",
+    "highlightEssentialHelp": "Notwendige Positionen hervorheben",
     "settings": "Szenario-Einstellungen",
     "name": "Name",
     "employer": "Arbeitgeber (Lohn)",
