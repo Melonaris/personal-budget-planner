@@ -91,10 +91,36 @@ class TaxApiTest {
                         .contentType(MediaType.APPLICATION_JSON).content(body.formatted(m.group(1), 2031)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.fetched").value(0))
                 .andExpect(jsonPath("$.needed").value(31)).andExpect(jsonPath("$.planned").value(false))
-                .andExpect(jsonPath("$.loading").value(false)).andExpect(jsonPath("$.queued").value(false));
+                .andExpect(jsonPath("$.loading").value(false)).andExpect(jsonPath("$.queuePosition").doesNotExist());
         mvc.perform(post("/api/scenarios/" + id + "/tax-status/preview").cookie(s).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content(body.formatted("999999", 2031)))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void theStatusTellsAboutTheWealthTableToo() throws Exception {
+        Cookie s = login();
+        long id = baseId(s);
+        mvc.perform(get("/api/scenarios/" + id + "/tax-status").cookie(s)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.wealthTable.state").value("OK"))
+                .andExpect(jsonPath("$.wealthTable.needed").value(30))
+                .andExpect(jsonPath("$.wealthTable.loading").value(false));
+        String detail = mvc.perform(get("/api/scenarios/" + id).cookie(s)).andReturn().getResponse()
+                .getContentAsString();
+        Matcher m = Pattern.compile("\"municipalityId\":(\\d+)").matcher(detail);
+        m.find();
+        // a household without any wealth table: missing, nothing fetched yet and not planned, so no place in a queue
+        String body = """
+                {"municipalityId":%s,"year":2026,"taxCivilStatus":"VERHEIRATET","taxDenomination":"REFORMIERT",
+                 "taxChildren":3}""".formatted(m.group(1));
+        mvc.perform(post("/api/scenarios/" + id + "/tax-status/preview").cookie(s).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.wealthTable.state").value("MISSING"))
+                .andExpect(jsonPath("$.wealthTable.fetched").value(0))
+                .andExpect(jsonPath("$.wealthTable.needed").value(30))
+                .andExpect(jsonPath("$.wealthTable.queuePosition").doesNotExist())
+                .andExpect(jsonPath("$.pausedUntil").doesNotExist());
     }
 
     @Test

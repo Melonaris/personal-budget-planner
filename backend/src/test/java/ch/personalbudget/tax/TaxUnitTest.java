@@ -88,7 +88,7 @@ class TaxUnitTest {
     // ---- profile hash ----
 
     private static TaxProfile profile(String civil, int children, String wealth, Integer age) {
-        return new TaxProfile(civil, "KONFESSIONSLOS", children, null, bd(wealth), age);
+        return new TaxProfile(civil, "KONFESSIONSLOS", children, age);
     }
 
     @Test
@@ -97,7 +97,7 @@ class TaxUnitTest {
         assertThat(base.hash()).isEqualTo(profile("LEDIG", 0, "0", 27).hash());
         assertThat(base.hash()).isNotEqualTo(profile("VERHEIRATET", 0, "0", 27).hash());
         assertThat(base.hash()).isNotEqualTo(profile("LEDIG", 1, "0", 27).hash());
-        assertThat(base.hash()).isNotEqualTo(profile("LEDIG", 0, "5000", 27).hash());
+        assertThat(base.hash()).isEqualTo(profile("LEDIG", 0, "5000", 27).hash()); // the wealth is not part of it
         assertThat(base.hash()).isNotEqualTo(profile("LEDIG", 0, "0", 28).hash());
         assertThat(base.hash()).isNotEqualTo(profile("LEDIG", 0, "0", null).hash());
     }
@@ -184,6 +184,38 @@ class TaxUnitTest {
                     .contains("\"Relationship\":1").contains("\"Confession1\":5").contains("\"Age1\":27")
                     .contains("\"RevenueType1\":2").contains("\"Revenue1\":75000").contains("\"Fortune\":5000")
                     .contains("\"Children\":[{\"Age\":8}]").contains("\"RevenueType2\":0");
+        } finally {
+            f.server().stop(0);
+        }
+    }
+
+    @Test
+    void theWealthTaxIsTheSumOfCantonCityAndChurchNotTheTotal() throws Exception {
+        Fake f = fake(i -> new String[]{"200", "{\"response\":{\"TotalTax\":2053,\"TotalNetTax\":2053,"
+                + "\"FortuneTaxCanton\":937,\"FortuneTaxCity\":1000,\"FortuneTaxChurch\":116,"
+                + "\"IncomeTaxCanton\":0}}"});
+        try {
+            var result = new HttpEstvClient(f.url()).calculate(new TaxRequest(2026, "888700000", 1, 4, List.of(), 40,
+                    BigDecimal.ZERO, bd(600000), 0, 0, BigDecimal.ZERO));
+            assertThat(result.wealthTax()).isEqualByComparingTo("2053");
+            assertThat(result.total()).isEqualByComparingTo("2053");
+            assertThat(result.available()).isTrue();
+            // income 0 and the wealth go out as they are
+            assertThat(f.bodies().get(0)).contains("\"Revenue1\":0").contains("\"Fortune\":600000");
+        } finally {
+            f.server().stop(0);
+        }
+    }
+
+    @Test
+    void aMissingWealthTaxPartCountsAsZeroAndNoWealthTaxIsZero() throws Exception {
+        Fake f = fake(i -> i == 0
+                ? new String[]{"200", "{\"response\":{\"TotalTax\":5,\"TotalNetTax\":5,\"FortuneTaxCanton\":3}}"}
+                : new String[]{"200", "{\"response\":{\"TotalTax\":9,\"TotalNetTax\":9}}"});
+        try {
+            var client = new HttpEstvClient(f.url());
+            assertThat(client.calculate(request()).wealthTax()).isEqualByComparingTo("3");
+            assertThat(client.calculate(request()).wealthTax()).isEqualByComparingTo("0");
         } finally {
             f.server().stop(0);
         }

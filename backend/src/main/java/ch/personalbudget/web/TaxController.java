@@ -43,15 +43,24 @@ public class TaxController {
     public record WealthView(int taxYear, LocalDate asOf, BigDecimal exact, BigDecimal rounded, String source) {
     }
 
+    /** The wealth table of the household: state OK or MISSING; fetched / needed rows; the queue like the income table. */
+    public record WealthTableStatus(String state, int fetched, int needed, String error, boolean loading,
+                                    Integer queuePosition, Long startsInSeconds, Long doneInSeconds) {
+    }
+
     /**
      * state: OK (own table), ESTIMATE (table of an earlier year in use, a fetch is pending),
      * MISSING (nothing to calculate with). fetched / needed: rows already there / wanted; error: last error code.
-     * loading: rows are being fetched right now; queued: waiting for the fetch worker; planned: a saved scenario
-     * uses these inputs, so they get fetched at all.
+     * loading: rows are being fetched right now; planned: a saved scenario uses these inputs, so they get fetched
+     * at all. queuePosition / queueLength: place among the tables that are waiting (null if it does not wait);
+     * startsInSeconds / doneInSeconds: estimates. pausedUntil / pauseReason: nothing goes out until then
+     * (BUDGET: the limit per hour; TOO_MANY_REQUESTS: the ESTV asked to slow down).
      */
     public record TaxStatus(String state, Integer estimatedFrom, int fetched, int needed, String error,
                             Instant lastAttemptAt, Integer age, BigDecimal wealth, String wealthSource,
-                            boolean loading, boolean queued, boolean planned) {
+                            boolean loading, boolean planned, Integer queuePosition, Integer queueLength,
+                            Long startsInSeconds, Long doneInSeconds, Instant pausedUntil, String pauseReason,
+                            WealthTableStatus wealthTable) {
     }
 
     private final PeopleRepo people;
@@ -108,10 +117,9 @@ public class TaxController {
         ScenarioRow s = scenario(id);
         if (s.municipalityId() == null) {
             return new TaxStatus("MISSING", null, 0, fetch.steps().size(), null, null, null, null, null, false, false,
-                    false);
+                    null, null, null, null, null, null, null);
         }
-        return statusOf(s.municipalityId(), s.year(), profiles.profile(s),
-                wealth.wealth(s.year(), s.taxWealth()).source());
+        return statusOf(s.municipalityId(), s.year(), profiles.profile(s), wealth.wealth(s.year(), s.taxWealth()));
     }
 
     /** The same for tax inputs that need not be saved yet (the scenario dialog shows the progress of its inputs). */
@@ -123,18 +131,22 @@ public class TaxController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "UNKNOWN_MUNICIPALITY");
         }
         TaxProfile profile = profiles.profile(body.year(), body.taxCivilStatus(), body.taxDenomination(),
-                body.taxChildren(), body.taxPartnerIncome(), body.taxWealth());
-        return statusOf(body.municipalityId(), body.year(), profile,
-                wealth.wealth(body.year(), body.taxWealth()).source());
+                body.taxChildren());
+        return statusOf(body.municipalityId(), body.year(), profile, wealth.wealth(body.year(), body.taxWealth()));
     }
 
-    private TaxStatus statusOf(long municipalityId, int year, TaxProfile p, WealthService.Source source) {
+    private TaxStatus statusOf(long municipalityId, int year, TaxProfile p, WealthService.Wealth w) {
         int needed = fetch.steps().size();
+        var queue = fetch.queue();
+        var queued = queue.get(TaxFetchService.key(TaxFetchService.Kind.INCOME, municipalityId, year, p.hash()));
+        var pause = fetch.pause();
+        BigDecimal wealthShown = WealthService.roundForTax(w.amount());
+        WealthTableStatus wealthTable = wealthTableStatus(municipalityId, year, p, queue);
         Optional<TaxTableRow> table = people.findTaxTable(municipalityId, year, p.hash());
         if (table.isPresent() && "OK".equals(table.get().status())) {
             int rows = people.taxRowsOf(table.get().id()).size();
-            return new TaxStatus("OK", null, rows, rows, null, table.get().lastAttemptAt(), p.age(), p.wealth(),
-                    source.name(), false, false, true);
+            return new TaxStatus("OK", null, rows, rows, null, table.get().lastAttemptAt(), p.age(), wealthShown,
+                    w.source().name(), false, true, null, null, null, null, null, null, wealthTable);
         }
         int fetched = table.map(t -> people.taxRowsOf(t.id()).size()).orElse(0);
         String error = table.map(TaxTableRow::lastError).orElse(null);
@@ -143,9 +155,28 @@ public class TaxController {
         boolean planned = fetch.needs().stream().anyMatch(n -> n.municipality().id() == municipalityId
                 && n.scenario().year() == year && n.profile().hash().equals(p.hash()));
         boolean loading = table.map(t -> fetch.isLoading(t.id())).orElse(false);
-        boolean queued = !loading && planned && error == null && fetch.isCheckPending();
         return new TaxStatus(estimate.isPresent() ? "ESTIMATE" : "MISSING", estimate.map(TaxTableRow::year).orElse(null),
-                fetched, needed, error, last, p.age(), p.wealth(), source.name(), loading, queued, planned);
+                fetched, needed, error, last, p.age(), wealthShown, w.source().name(), loading, planned,
+                queued == null ? null : queued.position(), queued == null ? null : queued.length(),
+                queued == null ? null : queued.startsInSeconds(), queued == null ? null : queued.doneInSeconds(),
+                pause.map(TaxFetchService.Pause::until).orElse(null),
+                pause.map(TaxFetchService.Pause::reason).orElse(null), wealthTable);
+    }
+
+    private WealthTableStatus wealthTableStatus(long municipalityId, int year, TaxProfile p,
+                                                java.util.Map<String, TaxFetchService.QueueInfo> queue) {
+        int needed = fetch.wealthSteps().size();
+        var queued = queue.get(TaxFetchService.key(TaxFetchService.Kind.WEALTH, municipalityId, year,
+                p.householdHash()));
+        var table = people.findWealthTable(municipalityId, year, p.householdHash());
+        if (table.isPresent() && "OK".equals(table.get().status())) {
+            return new WealthTableStatus("OK", needed, needed, null, false, null, null, null);
+        }
+        int fetched = table.map(t -> people.wealthRowsOf(t.id()).size()).orElse(0);
+        return new WealthTableStatus("MISSING", fetched, needed, table.map(t -> t.lastError()).orElse(null),
+                table.map(t -> fetch.isWealthLoading(t.id())).orElse(false),
+                queued == null ? null : queued.position(), queued == null ? null : queued.startsInSeconds(),
+                queued == null ? null : queued.doneInSeconds());
     }
 
     /** "Try again now": also retries a table that failed recently. The fetch itself runs in the background. */

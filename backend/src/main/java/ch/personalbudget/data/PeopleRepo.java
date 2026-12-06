@@ -7,6 +7,8 @@ import ch.personalbudget.data.Rows.EmployerRow;
 import ch.personalbudget.data.Rows.MunicipalityRow;
 import ch.personalbudget.data.Rows.TaxRowEntry;
 import ch.personalbudget.data.Rows.TaxTableRow;
+import ch.personalbudget.data.Rows.WealthRowEntry;
+import ch.personalbudget.data.Rows.WealthTableRow;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -247,7 +249,7 @@ public class PeopleRepo {
                 .update();
     }
 
-    /** Replaces the table for (municipality, year, profile). Used by manual import. */
+    /** Replaces the table for (municipality, year, profile). Used to seed the demo. */
     @Transactional
     public void replaceTaxTable(long municipalityId, int year, String profileHash,
                                 String householdHash, String origin, List<TaxRowEntry> rows) {
@@ -264,5 +266,87 @@ public class PeopleRepo {
             jdbc.sql("insert into tax_row (tax_table_id, income, tax) values (:t,:i,:x)")
                     .param("t", id).param("i", r.income()).param("x", r.tax()).update();
         }
+    }
+
+    // ---- wealth tables ----
+
+    private static final String WEALTH_COLUMNS = "id, municipality_id, year, household_hash, status, fetched_at, "
+            + "last_attempt_at, failures, last_error";
+
+    public Optional<WealthTableRow> findWealthTable(long municipalityId, int year, String householdHash) {
+        return jdbc.sql("select " + WEALTH_COLUMNS + " from wealth_table where municipality_id=:m and year=:y "
+                        + "and household_hash=:h").param("m", municipalityId).param("y", year)
+                .param("h", householdHash).query(WealthTableRow.class).optional();
+    }
+
+    public List<WealthRowEntry> wealthRowsOf(long tableId) {
+        return jdbc.sql("select wealth, tax from wealth_row where wealth_table_id=:t order by wealth")
+                .param("t", tableId).query(WealthRowEntry.class).list();
+    }
+
+    /** Rows of the complete wealth table (status OK); empty if there is none. */
+    public List<WealthRowEntry> wealthRows(long municipalityId, int year, String householdHash) {
+        return findWealthTable(municipalityId, year, householdHash).filter(t -> "OK".equals(t.status()))
+                .map(t -> wealthRowsOf(t.id())).orElse(List.of());
+    }
+
+    /** Creates the wealth table in state FETCHING if it does not exist yet (an existing one is left alone). */
+    public long ensureWealthTable(long municipalityId, int year, String householdHash) {
+        jdbc.sql("""
+                insert into wealth_table (municipality_id, year, household_hash) values (:m,:y,:h)
+                on conflict (municipality_id, year, household_hash) do nothing""")
+                .param("m", municipalityId).param("y", year).param("h", householdHash).update();
+        return findWealthTable(municipalityId, year, householdHash).orElseThrow().id();
+    }
+
+    public void addWealthRow(long tableId, BigDecimal wealth, BigDecimal tax) {
+        jdbc.sql("""
+                insert into wealth_row (wealth_table_id, wealth, tax) values (:t,:w,:x)
+                on conflict (wealth_table_id, wealth) do update set tax=:x""")
+                .param("t", tableId).param("w", wealth).param("x", tax).update();
+    }
+
+    public void markWealthTableComplete(long tableId, Instant at) {
+        jdbc.sql("update wealth_table set status='OK', fetched_at=:at, last_attempt_at=:at, failures=0, "
+                + "last_error=null where id=:t").param("t", tableId).param("at", utc(at)).update();
+    }
+
+    public void recordWealthAttempt(long tableId, int failures, String error, Instant at) {
+        jdbc.sql("update wealth_table set last_attempt_at=:at, failures=:f, last_error=:e where id=:t")
+                .param("t", tableId).param("f", failures).param("e", error).param("at", utc(at)).update();
+    }
+
+    /** Replaces a wealth table with a complete one. Used to seed the demo. */
+    @Transactional
+    public void replaceWealthTable(long municipalityId, int year, String householdHash, List<WealthRowEntry> rows) {
+        long id = ensureWealthTable(municipalityId, year, householdHash);
+        jdbc.sql("delete from wealth_row where wealth_table_id=:t").param("t", id).update();
+        for (WealthRowEntry r : rows) {
+            addWealthRow(id, r.wealth(), r.tax());
+        }
+        markWealthTableComplete(id, Instant.now());
+    }
+
+    /** Wealth tables that are not complete yet (for the status display and the retry rule). */
+    public List<WealthTableRow> incompleteWealthTables() {
+        return jdbc.sql("select " + WEALTH_COLUMNS + " from wealth_table where status<>'OK'")
+                .query(WealthTableRow.class).list();
+    }
+
+    // ---- requests to the ESTV (for the limit per hour) ----
+
+    public void recordEstvRequest(Instant at) {
+        jdbc.sql("insert into estv_request (at) values (:at)").param("at", utc(at)).update();
+    }
+
+    /** The times of the requests since the given instant, oldest first. */
+    public List<Instant> estvRequestsSince(Instant since) {
+        return jdbc.sql("select at from estv_request where at > :s order by at").param("s", utc(since))
+                .query(OffsetDateTime.class).list().stream().map(OffsetDateTime::toInstant).toList();
+    }
+
+    /** Old entries are of no use: the limit looks at one hour. */
+    public void deleteEstvRequestsBefore(Instant before) {
+        jdbc.sql("delete from estv_request where at <= :b").param("b", utc(before)).update();
     }
 }

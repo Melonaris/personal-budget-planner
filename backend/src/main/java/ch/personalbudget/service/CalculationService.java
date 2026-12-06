@@ -23,10 +23,13 @@ import ch.personalbudget.data.Rows.ScenarioRow;
 import ch.personalbudget.data.Rows.DeductionRow;
 import ch.personalbudget.data.Rows.EmployerRow;
 import ch.personalbudget.data.Rows.TaxRowEntry;
+import ch.personalbudget.data.Rows.WealthRowEntry;
 import ch.personalbudget.data.SalaryChangeRepo;
 import ch.personalbudget.data.ScenarioRepo;
 import ch.personalbudget.service.CreditService.BudgetCredit;
+import ch.personalbudget.calc.WealthTaxTable;
 import ch.personalbudget.tax.TaxProfile;
+import ch.personalbudget.tax.WealthService;
 import ch.personalbudget.tax.TaxProfileService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -67,9 +70,22 @@ public class CalculationService {
                               boolean emergencyFromLedger, BigDecimal creditsTotal) {
     }
 
-    /** Balances after each future month-end. Keys are fund names; the pillar 3a uses {@link #PILLAR_3A}. */
+    /**
+     * Warning: the wealth tax is not a value of the wealth table, because the wealth is above its last step. Followed
+     * by ":" and the highest wealth of the table.
+     */
+    public static final String WEALTH_TAX_CALCULATED = "WEALTH_TAX_CALCULATED";
+
+    /** Warning: there is no wealth table yet, so the tax is the income tax alone. */
+    public static final String WEALTH_TAX_MISSING = "WEALTH_TAX_MISSING";
+
+    /**
+     * Balances after each future month-end. Keys are fund names; the pillar 3a uses {@link #PILLAR_3A}.
+     * warnings are about the tax of the projected months (the wealth tax codes above); the calculated one is followed
+     * by the highest wealth of the table and the first month in which it was needed.
+     */
     public record Projection(Map<String, BigDecimal> start, List<Map<String, BigDecimal>> steps,
-                             BigDecimal emergencyTarget, String emergencyFund) {
+                             BigDecimal emergencyTarget, String emergencyFund, List<String> warnings) {
     }
 
     private record EmergencyBalance(BigDecimal amount, boolean fromLedger) {
@@ -77,7 +93,8 @@ public class CalculationService {
 
     /** estimatedFrom is the year of the table that stands in for a missing one, else null. */
     private record Input(ScenarioRow scenario, Salary salary, TaxTable table, Integer estimatedFrom,
-                         List<Group> groups, List<Group> plainGroups, List<BudgetCredit> credits) {
+                         WealthTaxTable wealthTable, List<Group> groups, List<Group> plainGroups,
+                         List<BudgetCredit> credits) {
     }
 
     private final ScenarioRepo scenarios;
@@ -85,11 +102,14 @@ public class CalculationService {
     private final CreditService credits;
     private final LedgerRepo ledger;
     private final TaxProfileService taxProfiles;
+    private final WealthService wealthService;
     private final SalaryChangeRepo salaryChanges;
     private final Clock clock;
 
     public CalculationService(ScenarioRepo scenarios, PeopleRepo people, CreditService credits, LedgerRepo ledger,
-                              TaxProfileService taxProfiles, SalaryChangeRepo salaryChanges, Clock clock) {
+                              TaxProfileService taxProfiles, WealthService wealthService, SalaryChangeRepo salaryChanges,
+                              Clock clock) {
+        this.wealthService = wealthService;
         this.salaryChanges = salaryChanges;
         this.clock = clock;
         this.taxProfiles = taxProfiles;
@@ -120,9 +140,13 @@ public class CalculationService {
         EmergencyBalance emergency = emergencyBalance(s, targetRows);
         SavingsPlan plan = new SavingsPlan(BigDecimal.ZERO, s.emergencyMonths(), emergency.amount(), targets);
 
-        BudgetCalculator.Result r = BudgetCalculator.calculate(in.salary(), in.table(), in.groups(), params, plan);
+        // the tax is the income tax of the income table plus the wealth tax of the wealth at the end of last year
+        WealthTax wealthTax = wealthTax(in, s.year(), wealthService.wealth(s.year(), s.taxWealth()).amount());
+        BudgetCalculator.Result r = BudgetCalculator.calculate(in.salary(), in.table().plus(wealthTax.tax()),
+                in.groups(), params, plan);
 
         List<String> warnings = new ArrayList<>();
+        warnings.addAll(wealthTax.warnings());
         if (in.estimatedFrom() != null) {
             warnings.add(TAX_ESTIMATED + ":" + in.estimatedFrom()); // the frontend shows the year
         }
@@ -192,7 +216,28 @@ public class CalculationService {
 
         BigDecimal target = null;
         List<Map<String, BigDecimal>> steps = new ArrayList<>();
+        // wealth at 31 December of each projected year (without the pillar 3a and the PRIMARY positions)
+        Map<Integer, BigDecimal> yearEnd = new LinkedHashMap<>();
+        int thisYear = LocalDate.now(clock).getYear();
+        WealthTax[] taxOfYear = new WealthTax[1];
+        int taxYear = Integer.MIN_VALUE;
+        List<String> warnings = new ArrayList<>();
+        java.time.YearMonth calculatedFrom = null;
         for (int m = 0; m < months; m++) {
+            java.time.YearMonth month = first.plusMonths(m);
+            if (month.getYear() != taxYear) {
+                taxYear = month.getYear();
+                // this year's wealth is the real one; a later year's is what the projection holds at the end of December
+                BigDecimal wealth = taxYear <= thisYear || !yearEnd.containsKey(taxYear - 1)
+                        ? wealthService.wealth(taxYear, s.taxWealth()).amount() : yearEnd.get(taxYear - 1);
+                taxOfYear[0] = wealthTax(in, taxYear, wealth);
+                if (taxOfYear[0].missing() && !warnings.contains(WEALTH_TAX_MISSING)) {
+                    warnings.add(WEALTH_TAX_MISSING);
+                }
+                if (taxOfYear[0].calculated() && calculatedFrom == null) {
+                    calculatedFrom = month;
+                }
+            }
             BigDecimal emergency = emergencyName == null ? BigDecimal.ZERO : balance.get(emergencyName);
             // credits count from the month their repayment starts, so look at the date of the projected month
             java.time.LocalDate monthEnd = first.plusMonths(m).atEndOfMonth();
@@ -200,16 +245,22 @@ public class CalculationService {
                     c -> CreditService.countsOn(c.credit(), c.active(), monthEnd));
             final Map<String, BigDecimal> now = balance;
             List<SavingsTarget> targets = targetRows.stream().map(t -> toTarget(t, now.get(t.name()))).toList();
-            BudgetCalculator.Result r = BudgetCalculator.calculate(salary, in.table(), groups, params,
-                    new SavingsPlan(BigDecimal.ZERO, s.emergencyMonths(), emergency, targets));
+            BudgetCalculator.Result r = BudgetCalculator.calculate(salary, in.table().plus(taxOfYear[0].tax()), groups,
+                    params, new SavingsPlan(BigDecimal.ZERO, s.emergencyMonths(), emergency, targets));
             target = r.emergencyTarget();
             r.allocations().forEach((name, amount) -> balance.merge(name, amount, BigDecimal::add));
             r.primaryAmounts().forEach((name, amount) -> balance.merge(name, amount, BigDecimal::add));
             Map<String, BigDecimal> step = new LinkedHashMap<>();
             balance.forEach((k, v) -> step.put(k, Money.round(v, 2)));
             steps.add(step);
+            if (month.getMonthValue() == 12) {
+                yearEnd.put(month.getYear(), wealthOf(balance, targetRows));
+            }
         }
-        return new Projection(start, steps, target == null ? null : Money.round(target, 2), emergencyName);
+        if (calculatedFrom != null && in.wealthTable() != null) {
+            warnings.add(WEALTH_TAX_CALCULATED + ":" + in.wealthTable().highest().toBigInteger() + ":" + calculatedFrom);
+        }
+        return new Projection(start, steps, target == null ? null : Money.round(target, 2), emergencyName, warnings);
     }
 
     private Input load(long scenarioId, boolean withTax) {
@@ -221,17 +272,45 @@ public class CalculationService {
         Salary salary = salaryOf(s);
         // the placeholder has no tax: the caller drops everything that would come from it
         Tax tax = withTax ? taxOf(s)
-                : new Tax(new TaxTable(List.of(new TaxRow(BigDecimal.ZERO, BigDecimal.ZERO))), null);
+                : new Tax(new TaxTable(List.of(new TaxRow(BigDecimal.ZERO, BigDecimal.ZERO))), null, null);
 
         List<Group> groups = scenarios.groups(s.id()).stream().map(g -> new Group(g.name(), g.active(),
                 scenarios.items(g.id()).stream().map(CalculationService::toItem).toList(),
                 "SAVINGS".equals(g.kind()))).toList();
         List<BudgetCredit> budgetCredits = credits.ofScenario(s.id());
-        return new Input(s, salary, tax.table(), tax.estimatedFrom(),
+        return new Input(s, salary, tax.table(), tax.estimatedFrom(), tax.wealthTable(),
                 withCredits(groups, budgetCredits, BudgetCredit::countsNow), groups, budgetCredits);
     }
 
-    private record Tax(TaxTable table, Integer estimatedFrom) {
+    private record Tax(TaxTable table, Integer estimatedFrom, WealthTaxTable wealthTable) {
+    }
+
+    /** The wealth tax of a year, and what has to be said about it. */
+    private record WealthTax(BigDecimal tax, boolean missing, boolean calculated, List<String> warnings) {
+    }
+
+    /**
+     * The wealth tax at the given wealth (at the end of the year before): the table value of the next higher step,
+     * continued with the slope of the last steps above the table. Wealth 0 needs no table.
+     */
+    private WealthTax wealthTax(Input in, int year, BigDecimal wealth) {
+        if (wealth.signum() <= 0) {
+            return new WealthTax(BigDecimal.ZERO, false, false, List.of());
+        }
+        if (in.wealthTable() == null) {
+            return new WealthTax(BigDecimal.ZERO, true, false, List.of(WEALTH_TAX_MISSING));
+        }
+        WealthTaxTable.Lookup lookup = in.wealthTable().lookup(wealth);
+        List<String> warnings = lookup.calculated()
+                ? List.of(WEALTH_TAX_CALCULATED + ":" + in.wealthTable().highest().toBigInteger()) : List.<String>of();
+        return new WealthTax(lookup.tax(), false, lookup.calculated(), warnings);
+    }
+
+    /** Wealth of a set of balances: the savings without the PRIMARY positions (pillar 3a and the like). */
+    private static BigDecimal wealthOf(Map<String, BigDecimal> balance, List<TargetRow> targets) {
+        return balance.entrySet().stream()
+                .filter(e -> targets.stream().noneMatch(t -> t.name().equals(e.getKey()) && "PRIMARY".equals(t.kind())))
+                .map(Map.Entry::getValue).reduce(BigDecimal.ZERO, BigDecimal::add).max(BigDecimal.ZERO);
     }
 
     /** The scenario's own tax table, else an earlier one of the same municipality and household as estimate. */
@@ -251,7 +330,11 @@ public class CalculationService {
             rows = people.taxRowsOf(estimate.get().id());
             estimatedFrom = estimate.get().year();
         }
-        return new Tax(new TaxTable(rows.stream().map(r -> new TaxRow(r.income(), r.tax())).toList()), estimatedFrom);
+        List<WealthRowEntry> wealthRows = people.wealthRows(s.municipalityId(), s.year(), profile.householdHash());
+        WealthTaxTable wealthTable = wealthRows.isEmpty() ? null : new WealthTaxTable(wealthRows.stream()
+                .map(r -> new WealthTaxTable.Row(r.wealth(), r.tax())).toList());
+        return new Tax(new TaxTable(rows.stream().map(r -> new TaxRow(r.income(), r.tax())).toList()), estimatedFrom,
+                wealthTable);
     }
 
     /**

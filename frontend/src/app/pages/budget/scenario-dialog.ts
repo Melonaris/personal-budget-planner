@@ -69,8 +69,7 @@ import { TaxSection, toBody } from './tax-dialog';
         </div>
 
         <hr />
-        <app-tax-section [scenario]="scenario()" [create]="create()" [year]="year()"
-                         (changed)="changed.emit()" />
+        <app-tax-section [scenario]="scenario()" [create]="create()" [year]="year()" />
 
         @if (savingsGroup(); as sg) {
           <hr />
@@ -99,8 +98,6 @@ export class ScenarioDialog implements OnInit {
   /** Id of the newly created scenario. */
   readonly created = output<number>();
   readonly saved = output<void>();
-  /** The tax table changed (import): the page reloads while the dialog stays open. */
-  readonly changed = output<void>();
   private readonly tax = viewChild(TaxSection);
   readonly closed = output<void>();
 

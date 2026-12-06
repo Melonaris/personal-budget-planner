@@ -57,7 +57,6 @@ public class BudgetController {
             @NotBlank @Pattern(regexp = "[A-Z_]{3,30}") String taxCivilStatus,
             @NotBlank @Pattern(regexp = "[A-Z_]{3,30}") String taxDenomination,
             @Min(0) @Max(30) int taxChildren,
-            @DecimalMin("0") BigDecimal taxPartnerIncome,
             @DecimalMin("0") BigDecimal taxWealth,
             @NotNull @DecimalMin("0") @DecimalMax("1") BigDecimal safetyMargin,
             @NotNull @DecimalMin("0") @DecimalMax("5") BigDecimal homeofficeDays,
@@ -71,7 +70,7 @@ public class BudgetController {
             return new ScenarioSettings(name.trim(), employerId, year,
                     yearFollowsCurrent == null ? storedFollowsCurrent : yearFollowsCurrent, municipalityId,
                     taxCivilStatus,
-                    taxDenomination, taxChildren, taxPartnerIncome, taxWealth, safetyMargin, homeofficeDays,
+                    taxDenomination, taxChildren, taxWealth, safetyMargin, homeofficeDays,
                     holidayWeeks, savingsThreshold, pillar3aYearly, emergencyMonths, emergencyBalance);
         }
     }

@@ -102,33 +102,22 @@ Open points before building it:
 - The ledger on "Diagramme" belongs to no budget view. Proposed: entries can still be added and deleted there.
 - The ledger API does not know which budget is being viewed. Proposed: block in the frontend only.
 
-## Look into the future: expected savings balances
+## Salary raises in the savings forecast
 
-Goal: see how much will be in each savings position at a later time, and how it grows until then.
+The savings forecast (month picker on the budget page) keeps the salary as it is today. Planned raises and cuts from
+the salary-change log are ignored; the tax follows the savings (wealth of the year before) but not a new salary.
+Goal: let the forecast follow planned raises.
 
-- A calendar-like field on the budget page, by default today. With today selected everything behaves as usual.
-- With a future month selected, clicking a savings position shows the expected balance at that time and the growth
-  until then.
-- It starts from the current real balances (those the Monatsbudget maintains), in every budget, and adds the monthly
-  payments of the **budget being viewed**.
-- It is a simulation only: nothing is booked or saved.
-- While a future month is selected, no balance can be added, subtracted or set, in any budget.
-- In the Monatsbudget only: the projection view then shows a banner saying that you have to go back to today to change
-  balances, with a button that jumps back to today. Other budgets show no such banner, only the note from the section
-  above.
+## Partner in the tax calculation
 
-Proposed, not confirmed:
+Married people are sent to the tax calculator with the partner's age and denomination of the first person and no partner
+income, so the tax of a couple with two incomes is not right. Goal: enter a partner's income and have the tax table
+(and the wealth tax of the household) follow it. The partner income field was removed from the tax details until then.
 
-- Pick a month rather than a day (money is only booked at month-end) and show the balance at its end.
-- At most 5 years ahead, like the longest range of the savings chart.
+## Home ownership (Wohneigentum)
 
-What exists: the savings chart already projects month by month (`CalculationService.project`), with savings limits
-and the start of credit repayments. A position without a balance in the ledger starts at 0, except the emergency
-fund, which takes the balance entered in that budget.
-
-Open points before building it:
-
-- Check whether the projection follows future salary and tax changes.
+Goal: take the taxable rental value and the deductions of a home (mortgage interest, upkeep) into the tax. The
+calculator of the budget takes the net income, so the tax needs the extra income and deductions as input.
 
 ## Changelog page from the version number
 

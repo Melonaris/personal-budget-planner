@@ -27,6 +27,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Map;
 
@@ -106,9 +108,19 @@ public class LedgerController {
 
     @GetMapping("/scenarios/{id}/savings-chart")
     public Chart chart(@PathVariable long id,
-                       @RequestParam(defaultValue = "THIS_YEAR") Horizon horizon) {
+                       @RequestParam(defaultValue = "THIS_YEAR") Horizon horizon,
+                       @RequestParam(required = false) String until) {
         scenarios.find(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "NOT_FOUND"));
         ledger.catchUp();
-        return ledger.chart(id, horizon);
+        return ledger.chart(id, horizon, until == null ? null : month(until));
+    }
+
+    /** "2031-03"; anything else is a 400 the frontend can translate. */
+    private static YearMonth month(String text) {
+        try {
+            return YearMonth.parse(text);
+        } catch (DateTimeParseException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_MONTH");
+        }
     }
 }

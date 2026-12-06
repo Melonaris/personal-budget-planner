@@ -5,15 +5,15 @@ import { ApiService, errorCode } from '../../core/api.service';
 import { ChfPipe } from '../../core/chf.pipe';
 import { TaxPreview, TaxPreviewBody, TaxStatus } from '../../core/models';
 import { Modal } from '../../ui/modal';
-import { parseTaxRows } from './tax-dialog';
+import { TaxQueue } from './tax-queue';
 
 /**
- * The tax table of the chosen municipality and tax inputs, with the progress of its fetch. Retry and manual import work
- * on the saved scenario, so they are only offered while the inputs are the saved ones.
+ * The tax table of the chosen municipality and tax inputs, with the progress of its fetch. Retry works on the saved
+ * scenario, so it is only offered while the inputs are the saved ones.
  */
 @Component({
   selector: 'app-tax-table-dialog',
-  imports: [Modal, TranslatePipe, ChfPipe],
+  imports: [Modal, TranslatePipe, ChfPipe, TaxQueue],
   template: `
     <app-modal [title]="'tax.tableFor' | translate: { name: municipalityName() }" (closed)="closed.emit()">
       <div class="stack">
@@ -34,10 +34,8 @@ import { parseTaxRows } from './tax-dialog';
         @if (status(); as st) {
           @if (st.state !== 'OK') {
             <div class="fetch small">
-              @if (st.loading || st.queued) {
-                <span role="status">{{ (st.loading ? 'tax.statusFetching' : 'tax.statusQueued') | translate: { name: municipalityName(), fetched: st.fetched, needed: st.needed } }}</span>
-                <progress [value]="st.fetched" [max]="st.needed" [attr.aria-label]="'tax.progress' | translate"></progress>
-              } @else if (st.fetched > 0) {
+              <app-tax-queue [status]="st" />
+              @if (!st.loading && st.queuePosition === null && st.fetched > 0) {
                 <span>{{ 'tax.dataIncomplete' | translate: { fetched: st.fetched, needed: st.needed } }}</span>
               }
               @if (st.age !== null && st.wealth !== null && st.wealthSource !== null) {
@@ -47,7 +45,7 @@ import { parseTaxRows } from './tax-dialog';
             @if (saved()) {
               @if (st.error) { <div class="banner error small" role="alert">{{ 'tax.fetchError.' + st.error | translate }}</div> }
               <!-- while the table is loading or queued there is nothing to try again -->
-              @if (!st.loading && !st.queued) {
+              @if (!st.loading && st.queuePosition === null) {
                 <div class="row">
                   <button type="button" class="secondary" (click)="retry()" [disabled]="busy()">{{ 'tax.retry' | translate }}</button>
                 </div>
@@ -68,31 +66,13 @@ import { parseTaxRows } from './tax-dialog';
             </table>
           </div>
         }
-
-        @if (manual() && saved() && preview()) {
-          <button type="button" class="link import-toggle" [attr.aria-expanded]="importShown()"
-                  (click)="importOpen.set(!importShown())">{{ 'tax.import' | translate }}</button>
-          @if (importShown()) {
-            <div class="stack panel">
-              <p class="muted small note">{{ 'tax.importHelp' | translate }}</p>
-              <textarea [value]="importText()" (input)="importText.set($any($event.target).value)"
-                        [attr.aria-label]="'tax.import' | translate" placeholder="40000;2621&#10;42500;2944"></textarea>
-              @if (importMessage()) { <div class="banner" [class.ok]="importOk()" [class.error]="!importOk()" role="status">{{ importMessage() }}</div> }
-              <div class="row">
-                <button type="button" class="secondary" (click)="importTable()" [disabled]="importText().trim() === '' || busy()">{{ 'tax.importButton' | translate }}</button>
-              </div>
-            </div>
-          }
-        }
       </div>
     </app-modal>
   `,
   styles: `
     .rows { max-height: 45vh; overflow: auto; flex: none; }
     .fetch { display: flex; flex-direction: column; gap: .35rem; }
-    progress { width: 100%; height: .6rem; accent-color: var(--primary); }
     .note, .banner.ok { margin: 0; }
-    .import-toggle { align-self: flex-start; }
   `,
 })
 export class TaxTableDialog implements OnInit, OnDestroy {
@@ -101,10 +81,6 @@ export class TaxTableDialog implements OnInit, OnDestroy {
   readonly query = input.required<TaxPreviewBody>();
   /** The inputs are the saved ones of the scenario. */
   readonly saved = input.required<boolean>();
-  /** The municipality was entered by hand: its table may never be fetched, so it can be entered too. */
-  readonly manual = input.required<boolean>();
-  /** The table changed (import). */
-  readonly changed = output<void>();
   readonly closed = output<void>();
 
   private readonly api = inject(ApiService);
@@ -113,18 +89,8 @@ export class TaxTableDialog implements OnInit, OnDestroy {
   protected readonly status = signal<TaxStatus | null>(null);
   protected readonly error = signal<string | null>(null);
   protected readonly retryMessage = signal<string | null>(null);
-  protected readonly importText = signal('');
-  protected readonly importMessage = signal<string | null>(null);
-  protected readonly importOk = signal(false);
   protected readonly busy = signal(false);
-  /** null until the user toggles it: then it is open only if there is no table to show. */
-  protected readonly importOpen = signal<boolean | null>(null);
   private timer: ReturnType<typeof setInterval> | null = null;
-
-  protected importShown(): boolean {
-    const st = this.status();
-    return this.importOpen() ?? (this.preview()?.rows.length === 0 && !st?.loading && !st?.queued);
-  }
 
   async ngOnInit(): Promise<void> {
     // while the table is fetched in the background, show the progress
@@ -149,28 +115,5 @@ export class TaxTableDialog implements OnInit, OnDestroy {
   protected async retry(): Promise<void> {
     await firstValueFrom(this.api.retryTaxFetch(this.scenarioId()));
     this.retryMessage.set(this.translate.instant('tax.retryAsked'));
-  }
-
-  protected async importTable(): Promise<void> {
-    const rows = parseTaxRows(this.importText());
-    if (rows.length === 0) {
-      this.importOk.set(false);
-      this.importMessage.set(this.translate.instant('tax.importNothing'));
-      return;
-    }
-    this.busy.set(true);
-    try {
-      const r = await firstValueFrom(this.api.importTaxTable(this.scenarioId(), rows));
-      this.importOk.set(true);
-      this.importMessage.set(this.translate.instant('tax.importDone', { count: r.imported }));
-      this.importText.set('');
-      await this.load();
-      this.changed.emit();
-    } catch (e) {
-      this.importOk.set(false);
-      this.importMessage.set(this.translate.instant('error.' + errorCode(e)));
-    } finally {
-      this.busy.set(false);
-    }
   }
 }

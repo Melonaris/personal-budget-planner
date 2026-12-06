@@ -11,6 +11,11 @@
           @for (s of scenarios(); track s.id) { <option [value]="s.id" [selected]="s.id === selectedId()">{{ s.isBase ? '★ ' : '' }}{{ s.name }}</option> }
         </select>
       </label>
+      <!-- the month of the savings forecast: today's month = no forecast -->
+      <div class="forecast" [attr.title]="'forecast.label' | translate">
+        <app-date-picker mode="month" [label]="'forecast.label' | translate" [hideLabel]="true" [clearable]="false"
+                         [min]="thisMonth" [max]="lastForecastMonth" [value]="forecastValue()" (valueChange)="onForecast($event)" />
+      </div>
       <button type="button" class="secondary tool" [title]="'scenario.duplicate' | translate" [attr.aria-label]="'scenario.duplicate' | translate" (click)="newScenario()">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" /></svg>
       </button>
@@ -30,6 +35,12 @@
     <div class="banner error" role="alert">{{ 'error.' + actionError() | translate }}</div>
   }
 
+  @if (forecastMonth()) {
+    <div class="banner forecast-note" role="note">
+      <p>{{ 'forecast.note' | translate: { month: forecastLabel() } }}</p>
+      <button type="button" class="secondary" (click)="forecastMonth.set(null)">{{ 'forecast.backToToday' | translate }}</button>
+    </div>
+  }
 
   <div class="layout">
     <!-- result: first on phones, right column on desktop -->
@@ -85,6 +96,7 @@
                         @if (st.estimatedFrom !== null) { {{ 'tax.loadingEstimate' | translate: { year: st.estimatedFrom } }} }
                         {{ 'tax.loadingData' | translate }}
                       </span>
+                      <app-tax-queue [status]="st" />
                     </div>
                   </td>
                 </tr>
@@ -404,12 +416,13 @@
 }
 @if (scenarioDialog(); as d) {
   <app-scenario-dialog [scenario]="scenario()!" [savingsGroup]="savingsGroup()" [create]="d.create"
-                       (created)="onScenarioCreated($event)" (changed)="loadSelected()" (saved)="refreshAfterChange()"
+                       (created)="onScenarioCreated($event)" (saved)="refreshAfterChange()"
                        (closed)="scenarioDialog.set(null)" />
 }
 @if (detailTarget(); as dt) {
-  <app-position-detail [target]="dt" [scenario]="scenario()!" [calc]="calc()!"
-                       (changed)="refreshAfterChange()" (closed)="detailName.set(null)" (openBase)="openInBase(dt.name)" />
+  <app-position-detail [target]="dt" [scenario]="scenario()!" [calc]="calc()!" [forecastMonth]="forecastMonth()"
+                       (changed)="refreshAfterChange()" (closed)="detailName.set(null)" (openBase)="openInBase(dt.name)"
+                       (backToToday)="forecastMonth.set(null)" />
 }
 @if (savingsOpen() && scenario()) {
   <app-savings-dialog [scenario]="scenario()!" [savedTargets]="detail()!.savingsTargets"

@@ -7,12 +7,18 @@ Versions up to 1.0.0 are not listed here.
 ## [Unreleased]
 
 ### Added
+- Savings forecast: a month picker (up to 50 years ahead) on the budget page. With a future month selected, a savings position shows the expected balance at the end of that month and how much it grew, assuming the salary stays as today and no interest. The tax of each year is calculated from the wealth at the end of the year before, so it grows with the savings. Nothing is booked, and balances cannot be changed while a future month is selected.
 - Part-time work: an employer has a Pensum (100 % by default) next to the gross salary, which is the salary for that Pensum. Below 100 % the dialog shows what the salary comes to at 100 %.
 - Salary changes: the new types «Pensumerhöhung» and «Pensumreduktion» set a new Pensum from a date on. The app checks that it is really higher or lower than the Pensum before that date.
 - Salary history: a new column shows the Pensum of each entry.
 
 ### Changed
+- Taxes: the tax now consists of the income tax and the wealth tax, calculated from the wealth at the end of the year before (the budget page shows the total). Without a wealth tax table the income tax alone is used, with a warning; above the highest value of the table the wealth tax is calculated and flagged.
+- Tax data loading: at most 61 requests per hour go to the tax calculator of the Bund. The tax dialogs and the budget page show the place in the queue and when a table starts and is done («In der Warteschlange: Position 2 von 4, startet in ca. 38 Minuten»), and until when loading is paused. Tax tables saved so far are used as estimates until the new ones are loaded.
 - Savings balances can only be changed in the Monatsbudget. In every other budget the window of a savings position shows the balance and chart, with a note and a button that opens the same position in the Monatsbudget, where balances can be changed.
+
+### Removed
+- Partner income in the tax details, and adding a tax table by hand: the tax tables are loaded from the Bund.
 
 ### Fixed
 - Savings share: it is shown rounded down (below 1 % as «<1 %»), so it no longer reads 20 % while the target of 20 % is reported as missed. When the target is missed, a red pill shows the share together with the message.

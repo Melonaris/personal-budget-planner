@@ -41,13 +41,13 @@ public final class Rows {
 
     public record ScenarioRow(long id, boolean isBase, String name, Long employerId, int year,
                               boolean yearFollowsCurrent, Long municipalityId, String taxCivilStatus, String taxDenomination, int taxChildren,
-                              BigDecimal taxPartnerIncome, BigDecimal taxWealth, BigDecimal safetyMargin,
+                              BigDecimal taxWealth, BigDecimal safetyMargin,
                               BigDecimal homeofficeDays, BigDecimal holidayWeeks, BigDecimal savingsThreshold,
                               BigDecimal pillar3aYearly, int emergencyMonths, BigDecimal emergencyBalance) {
 
         public ScenarioRow withYear(int newYear) {
             return new ScenarioRow(id, isBase, name, employerId, newYear, yearFollowsCurrent, municipalityId,
-                    taxCivilStatus, taxDenomination, taxChildren, taxPartnerIncome, taxWealth, safetyMargin,
+                    taxCivilStatus, taxDenomination, taxChildren, taxWealth, safetyMargin,
                     homeofficeDays, holidayWeeks, savingsThreshold, pillar3aYearly, emergencyMonths, emergencyBalance);
         }
     }
@@ -59,13 +59,13 @@ public final class Rows {
     public record ScenarioSettings(String name, Long employerId, int year, boolean yearFollowsCurrent,
                                    Long municipalityId,
                                    String taxCivilStatus, String taxDenomination, int taxChildren,
-                                   BigDecimal taxPartnerIncome, BigDecimal taxWealth, BigDecimal safetyMargin,
+                                   BigDecimal taxWealth, BigDecimal safetyMargin,
                                    BigDecimal homeofficeDays, BigDecimal holidayWeeks, BigDecimal savingsThreshold,
                                    BigDecimal pillar3aYearly, int emergencyMonths, BigDecimal emergencyBalance) {
 
         public ScenarioSettings withName(String newName) {
             return new ScenarioSettings(newName, employerId, year, yearFollowsCurrent, municipalityId, taxCivilStatus, taxDenomination,
-                    taxChildren, taxPartnerIncome, taxWealth, safetyMargin, homeofficeDays, holidayWeeks,
+                    taxChildren, taxWealth, safetyMargin, homeofficeDays, holidayWeeks,
                     savingsThreshold, pillar3aYearly, emergencyMonths, emergencyBalance);
         }
     }
@@ -121,5 +121,15 @@ public final class Rows {
     }
 
     public record TaxRowEntry(BigDecimal income, BigDecimal tax) {
+    }
+
+    /** Wealth tax table of a municipality, year and household; status like {@link TaxTableRow}. */
+    public record WealthTableRow(long id, long municipalityId, int year, String householdHash, String status,
+                                 java.time.Instant fetchedAt, java.time.Instant lastAttemptAt, int failures,
+                                 String lastError) {
+    }
+
+    /** One step of a wealth table: the yearly wealth tax at that wealth. */
+    public record WealthRowEntry(BigDecimal wealth, BigDecimal tax) {
     }
 }
