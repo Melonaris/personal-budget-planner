@@ -85,6 +85,59 @@ To do:
 - Decide what each page has to show and finish it.
 - Put both back into the "⋯" menu (`pages/shell.ts`, desktop and phone menu, and the highlight of the "⋯" button).
 
+## Change savings balances only in the Monatsbudget
+
+Goal: adding, subtracting and setting a balance is only possible in the default budget (★ Monatsbudget).
+
+- In the Monatsbudget the window of a savings position stays as it is.
+- In every other budget the same window is read-only: balance and chart stay, the controls are gone, and so is the
+  button that starts the savings ledger.
+- Instead it shows a short note, always and without a button: balances are changed in the Monatsbudget.
+
+Today: the window books from any budget (`pages/budget/position-detail.ts`) into the one shared ledger. Only the
+Monatsbudget books by itself at month-end.
+
+Open points before building it:
+
+- The ledger on "Diagramme" belongs to no budget view. Proposed: entries can still be added and deleted there.
+- The ledger API does not know which budget is being viewed. Proposed: block in the frontend only.
+
+## Salary raises in the savings forecast
+
+The savings forecast (month picker on the budget page) keeps the salary as it is today. Planned raises and cuts from
+the salary-change log are ignored; the tax follows the savings (wealth of the year before) but not a new salary.
+Goal: let the forecast follow planned raises.
+
+## Partner in the tax calculation
+
+Married people are sent to the tax calculator with the partner's age and denomination of the first person and no partner
+income, so the tax of a couple with two incomes is not right. Goal: enter a partner's income and have the tax table
+(and the wealth tax of the household) follow it. The partner income field was removed from the tax details until then.
+
+## Home ownership (Wohneigentum)
+
+Goal: take the taxable rental value and the deductions of a home (mortgage interest, upkeep) into the tax. The
+calculator of the budget takes the net income, so the tax needs the extra income and deductions as input.
+
+## Changelog page from the version number
+
+Goal: clicking the version of the app opens a page that shows the changelog, so you can see what changed.
+
+Proposed, not confirmed:
+
+- An in-app page, not a link to GitHub: it matches the running version, works offline and does not depend on the
+  repository being visible.
+- Newest version first, with date and the Added / Changed / Fixed groups; the running version is marked.
+- Generated from `CHANGELOG.md` at build time, so there is one source. "Unreleased" is hidden in released builds.
+- The version looks clickable (underline on hover or a small icon).
+- Left out for now: a "What's new" popup after an update, search and filtering. A small dot next to the version until
+  the page was opened is possible later.
+
+Open points before building it:
+
+- The frontend image only sees `frontend/`, but `CHANGELOG.md` is in the repository root: the build setup has to
+  make the file available.
+
 ## Other ideas
 
 - Login throttling (slow down repeated wrong passwords).

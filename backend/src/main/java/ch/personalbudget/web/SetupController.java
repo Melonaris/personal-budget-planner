@@ -15,6 +15,7 @@ import ch.personalbudget.tax.TaxFetchService;
 import ch.personalbudget.tax.TaxProfile;
 import ch.personalbudget.tax.TaxProfileService;
 import jakarta.validation.Valid;
+import ch.personalbudget.service.PensumRules;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
@@ -67,7 +68,7 @@ public class SetupController {
      * thirteenthMonths: months (1 to 12) in which a part of the 13th salary is paid out; empty = spread over all
      * payments. deduction is only used when an employer is created: it is valid from the entry date.
      * hasMonthlyBonus missing = off. bonuses are new versions to save with the employer (a version on the same date
-     * is replaced); versions not named are kept.
+     * is replaced); versions not named are kept. employmentPercent (Pensum at the entry date) missing = 100.
      */
     public record EmployerBody(
             @NotBlank @Size(max = 200) String name,
@@ -79,7 +80,8 @@ public class SetupController {
             List<@Min(1) @Max(12) Integer> thirteenthMonths,
             @Valid DeductionValues deduction,
             Boolean hasMonthlyBonus,
-            List<@NotNull @Valid BonusValues> bonuses) {
+            List<@NotNull @Valid BonusValues> bonuses,
+            @DecimalMin("1") @DecimalMax("100") BigDecimal employmentPercent) {
     }
 
     public record DeductionBody(
@@ -98,16 +100,9 @@ public class SetupController {
                                    @Size(max = 50) String estvId) {
     }
 
-    public record TaxRowBody(@NotNull @DecimalMin("0") BigDecimal income, @NotNull @DecimalMin("0") BigDecimal tax) {
-    }
-
-    public record TaxTableBody(@NotEmpty List<@Valid TaxRowBody> rows) {
-    }
-
     public record TaxPreviewBody(@NotNull Long municipalityId, @Min(2000) @Max(2200) int year,
                                  @NotBlank String taxCivilStatus, @NotBlank String taxDenomination,
-                                 @Min(0) @Max(30) int taxChildren, @DecimalMin("0") BigDecimal taxPartnerIncome,
-                                 @DecimalMin("0") BigDecimal taxWealth) {
+                                 @Min(0) @Max(30) int taxChildren, @DecimalMin("0") BigDecimal taxWealth) {
     }
 
     /** estimatedFrom: year of the table standing in for a missing one, else null. */
@@ -172,6 +167,9 @@ public class SetupController {
         if (bonuses(body).stream().anyMatch(b -> b.validFrom() == null)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "BONUS_DATE_REQUIRED");
         }
+        if (PensumRules.firstViolation(data.employmentPercent(), salaryChanges.forEmployer(id)).isPresent()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "PENSUM_ORDER");
+        }
         people.updateEmployer(id, data);
         bonuses(body).forEach(b -> people.upsertBonus(id, b.validFrom(), b.amount()));
         return view(id);
@@ -232,7 +230,8 @@ public class SetupController {
         List<Integer> months = b.hasThirteenthSalary() && b.thirteenthMonths() != null
                 ? b.thirteenthMonths().stream().distinct().sorted().toList() : List.of();
         return new EmployerData(name, b.startDate(), b.endDate(), b.baseGrossMonthly(), b.hasThirteenthSalary(),
-                b.paymentsPerYear(), months, Boolean.TRUE.equals(b.hasMonthlyBonus()));
+                b.paymentsPerYear(), months, Boolean.TRUE.equals(b.hasMonthlyBonus()),
+                b.employmentPercent() != null ? b.employmentPercent() : new BigDecimal("100"));
     }
 
     // ---- municipalities ----
@@ -287,7 +286,7 @@ public class SetupController {
         }
     }
 
-    // ---- tax table of a scenario (manual import; the automatic fetch will use the same storage) ----
+    // ---- tax table of a scenario (fetched automatically from the ESTV) ----
 
     @GetMapping("/scenarios/{id}/tax-table")
     public Map<String, Object> taxTable(@PathVariable long id) {
@@ -313,7 +312,7 @@ public class SetupController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "UNKNOWN_MUNICIPALITY");
         }
         TaxProfile profile = profiles.profile(body.year(), body.taxCivilStatus(), body.taxDenomination(),
-                body.taxChildren(), body.taxPartnerIncome(), body.taxWealth());
+                body.taxChildren());
         List<TaxRowEntry> rows = people.taxRows(body.municipalityId(), body.year(), profile.hash());
         if (!rows.isEmpty()) {
             return new TaxPreview(rows, null);
@@ -321,28 +320,6 @@ public class SetupController {
         return people.estimateTable(body.municipalityId(), profile.householdHash())
                 .map(t -> new TaxPreview(people.taxRowsOf(t.id()), t.year()))
                 .orElseGet(() -> new TaxPreview(List.of(), null));
-    }
-
-    @PutMapping("/scenarios/{id}/tax-table")
-    public Map<String, Object> importTaxTable(@PathVariable long id,
-                                              @Valid @RequestBody TaxTableBody body) {
-        ScenarioRow s = scenario(id);
-        if (s.municipalityId() == null) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "NO_MUNICIPALITY");
-        }
-        Set<BigDecimal> seen = new HashSet<>();
-        for (TaxRowBody r : body.rows()) {
-            if (!seen.add(r.income().stripTrailingZeros())) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "DUPLICATE_INCOME_STEP");
-            }
-        }
-        List<TaxRowEntry> rows = body.rows().stream()
-                .map(r -> new TaxRowEntry(r.income(), r.tax()))
-                .sorted((a, b) -> a.income().compareTo(b.income())).toList();
-        TaxProfile profile = profiles.profile(s);
-        people.replaceTaxTable(s.municipalityId(), s.year(), profile.hash(), profile.householdHash(),
-                "MANUAL", rows);
-        return Map.of("imported", rows.size());
     }
 
     private EmployerRow employer(long id) {

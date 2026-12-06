@@ -1,12 +1,15 @@
 package ch.personalbudget.web;
 
 import ch.personalbudget.data.PeopleRepo;
+import ch.personalbudget.data.Rows.EmployerRow;
 import ch.personalbudget.data.Rows.SalaryChangeRow;
 import ch.personalbudget.data.SalaryChangeRepo;
+import ch.personalbudget.service.PensumRules;
 import ch.personalbudget.service.SalaryChangeService;
 import ch.personalbudget.service.SalaryChangeService.ChangeView;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -25,6 +28,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -38,11 +42,22 @@ public class SalaryChangeController {
     public record ChangeBody(@NotNull Long employerId, @NotNull LocalDate effectiveOn,
                              @NotNull @DecimalMin(value = "0", inclusive = false) BigDecimal grossMonthly,
                              @Size(max = 100) String position,
-                             @Pattern(regexp = "PROMOTION|DEMOTION|RAISE|CUT") String changeType) {
+                             @Pattern(regexp = "PROMOTION|DEMOTION|RAISE|CUT|PENSUM_INCREASE|PENSUM_REDUCTION")
+                             String changeType,
+                             @DecimalMin("1") @DecimalMax("100") BigDecimal employmentPercent) {
 
-        /** Only a promotion or demotion has a position; a blank one is no position. */
+        /**
+         * Only a promotion or demotion has a position (a blank one is no position); only a Pensum change has a
+         * Pensum.
+         */
         public ChangeBody {
             position = hasPosition(changeType) && position != null && !position.isBlank() ? position.strip() : null;
+            employmentPercent = PensumRules.isPensumChange(changeType) ? employmentPercent : null;
+        }
+
+        @AssertTrue
+        public boolean isPensumGiven() {
+            return !PensumRules.isPensumChange(changeType) || employmentPercent != null;
         }
 
         @AssertTrue
@@ -73,25 +88,33 @@ public class SalaryChangeController {
     @PostMapping("/salary-changes")
     @ResponseStatus(HttpStatus.CREATED)
     public SalaryChangeRow create(@Valid @RequestBody ChangeBody b) {
-        checkEmployer(b);
+        var employer = checkEmployer(b);
+        checkPensum(employer, withEntry(employer.id(), Long.MAX_VALUE, b, null), Long.MAX_VALUE);
         return get(repo.insert(b.employerId(), b.effectiveOn(), b.grossMonthly(), b.position(),
-                b.changeType()));
+                b.changeType(), b.employmentPercent()));
     }
 
     @PutMapping("/salary-changes/{id}")
     public SalaryChangeRow update(@PathVariable long id,
                                   @Valid @RequestBody ChangeBody b) {
         get(id);
-        checkEmployer(b);
+        var employer = checkEmployer(b);
+        checkPensum(employer, withEntry(employer.id(), id, b, id), id);
         repo.update(id, b.employerId(), b.effectiveOn(), b.grossMonthly(), b.position(),
-                b.changeType());
+                b.changeType(), b.employmentPercent());
         return get(id);
     }
 
     @DeleteMapping("/salary-changes/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable long id) {
-        get(id);
+        var row = get(id);
+        people.findEmployer(row.employerId()).ifPresent(employer -> {
+            var rest = repo.forEmployer(employer.id()).stream().filter(c -> c.id() != id).toList();
+            if (PensumRules.firstViolation(employer.employmentPercent(), rest).isPresent()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "PENSUM_ORDER");
+            }
+        });
         repo.delete(id);
     }
 
@@ -101,11 +124,31 @@ public class SalaryChangeController {
     }
 
     /** The employer must exist and the change must not lie before the entry date (that is the start salary). */
-    private void checkEmployer(ChangeBody b) {
+    private EmployerRow checkEmployer(ChangeBody b) {
         var employer = people.findEmployer(b.employerId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "UNKNOWN_EMPLOYER"));
         if (b.effectiveOn().isBefore(employer.startDate())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "CHANGE_BEFORE_START");
         }
+        return employer;
+    }
+
+    /** The employer's entries with this one added, or in place of the entry {@code replaces}. */
+    private List<SalaryChangeRow> withEntry(long employerId, long id, ChangeBody b, Long replaces) {
+        List<SalaryChangeRow> all = new ArrayList<>(repo.forEmployer(employerId).stream()
+                .filter(c -> replaces == null || c.id() != replaces).toList());
+        all.add(new SalaryChangeRow(id, employerId, b.effectiveOn(), b.grossMonthly(), b.position(), b.changeType(),
+                b.employmentPercent()));
+        return all;
+    }
+
+    /**
+     * A Pensum increase has to be above and a reduction below the Pensum valid before it. A later entry that the
+     * change would break is refused with PENSUM_ORDER.
+     */
+    private void checkPensum(EmployerRow employer, List<SalaryChangeRow> entries, long id) {
+        PensumRules.firstViolation(employer.employmentPercent(), entries).ifPresent(v -> {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, v.changeId() == id ? v.code() : "PENSUM_ORDER");
+        });
     }
 }

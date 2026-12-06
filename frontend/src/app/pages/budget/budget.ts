@@ -8,9 +8,11 @@ import { ApiService, errorCode } from '../../core/api.service';
 import { ChfPipe, PctPipe } from '../../core/chf.pipe';
 import { BudgetCredit, Calculation, Group, GroupView, Item, ItemBody, Scenario, ScenarioDetail, Target, TaxStatus } from '../../core/models';
 import { NameDialog } from '../../ui/name-dialog';
+import { currentMonth, forecastChoice, forecastLast } from '../../core/forecast';
 import { monthText } from '../../core/month';
 import { CreditInfo } from './credit-info';
 import { CreditPicker } from './credit-picker';
+import { DatePicker } from '../../ui/date-picker';
 import { ItemDialog } from './item-dialog';
 import { OrderQueue, moveWithin } from '../../core/order';
 import { ElementInjector } from '../../ui/element-injector';
@@ -19,6 +21,7 @@ import { SavingsDialog } from './savings-dialog';
 import { ScenarioDialog } from './scenario-dialog';
 import { toBody } from './tax-dialog';
 import { warningParts } from '../../core/warnings';
+import { TaxQueue } from './tax-queue';
 
 type NameAction = { kind: 'newGroup' } | { kind: 'renameGroup'; group: Group };
 
@@ -30,7 +33,7 @@ const CREDITS_ID = 0;
 /** Main page: pick a scenario, edit groups and items, see the monthly result. */
 @Component({
   selector: 'app-budget',
-  imports: [RouterLink, NgTemplateOutlet, TranslatePipe, ChfPipe, PctPipe, ItemDialog, ScenarioDialog, SavingsDialog, PositionDetail, NameDialog, CreditPicker, CreditInfo, CdkDropList, CdkDrag, CdkDragHandle, ElementInjector],
+  imports: [RouterLink, NgTemplateOutlet, TranslatePipe, ChfPipe, PctPipe, ItemDialog, ScenarioDialog, SavingsDialog, PositionDetail, TaxQueue, NameDialog, DatePicker, CreditPicker, CreditInfo, CdkDropList, CdkDrag, CdkDragHandle, ElementInjector],
   templateUrl: './budget.html',
   styleUrl: './budget.scss',
 })
@@ -57,7 +60,7 @@ export class BudgetPage {
   /** The tax status while the table of the selected scenario is loading or waiting for it, else null. */
   protected readonly taxLoading = computed(() => {
     const t = this.taxStatus();
-    return t && t.scenarioId === this.selectedId() && (t.status.loading || t.status.queued) ? t.status : null;
+    return t && t.scenarioId === this.selectedId() && (t.status.loading || t.status.queuePosition !== null) ? t.status : null;
   });
   private taxTimer: ReturnType<typeof setTimeout> | undefined;
   /** only the answer to the latest status request counts */
@@ -71,6 +74,21 @@ export class BudgetPage {
   protected readonly savingsOpen = signal(false);
   protected readonly creditPicker = signal(false);
   protected readonly creditInfo = signal<BudgetCredit | null>(null);
+  /** The month of the savings forecast ("2031-03"); null = today, everything as usual. */
+  protected readonly forecastMonth = signal<string | null>(null);
+  /** The month picker's range: from this month to the same month 50 years ahead. */
+  protected readonly thisMonth = currentMonth(new Date());
+  protected readonly lastForecastMonth = forecastLast(new Date());
+  /** What the picker shows: the forecast month, today's month while there is none. */
+  protected readonly forecastValue = computed(() => this.forecastMonth() ?? this.thisMonth);
+  protected readonly forecastLabel = computed(() => {
+    const m = this.forecastMonth();
+    return m ? new Date(+m.slice(0, 4), +m.slice(5, 7) - 1, 1).toLocaleDateString('de-CH', { month: 'long', year: 'numeric' }) : '';
+  });
+  protected onForecast(month: string): void {
+    this.forecastMonth.set(forecastChoice(month, new Date()));
+  }
+
   /** name of the Sparen position whose detail view is open */
   protected readonly detailName = signal<string | null>(null);
   protected readonly detailTarget = computed(() => {
@@ -94,6 +112,19 @@ export class BudgetPage {
   protected readonly shown = computed(() => this.calc() ?? this.partial());
   /** The Sparen group of this scenario; hidden = also no Sparen card. */
   protected readonly savingsGroup = computed(() => this.detail()?.groups.find((g) => g.group.kind === 'SAVINGS') ?? null);
+  /** The share as shown: below 1 % it reads "<1" (the value itself is already rounded down). */
+  protected percentText(p: number): string {
+    return p >= 0 && p < 1 ? this.translate.instant('calc.lessThanOne') : String(p);
+  }
+
+  /** The text of the red pill: the share and that the target is missed, one thing instead of two. */
+  protected lowText(p: number | null): string {
+    const threshold = new PctPipe().transform(this.scenario()!.savingsThreshold, 0);
+    return p === null
+      ? this.translate.instant('calc.belowTargetNoPercent', { threshold })
+      : this.translate.instant('calc.belowTarget', { percent: this.percentText(p), threshold });
+  }
+
   protected readonly savingsHidden = computed(() => this.savingsGroup()?.group.hidden ?? false);
   /** Sum of the members of the Sparen group: primary amounts, the split and its own positions. */
   protected readonly savingsTotal = computed(() => this.result()?.savingsTotal ?? 0);
@@ -370,6 +401,15 @@ export class BudgetPage {
   protected openDetail(name: string): void {
     if (!this.calc()) { return; } // the detail view needs the full calculation
     this.detailName.set(name);
+  }
+
+  /** Switches to the Monatsbudget and opens the same position there, where balances can be changed. */
+  protected async openInBase(name: string): Promise<void> {
+    const base = this.scenarios().find((s) => s.isBase);
+    if (!base) { return; }
+    this.detailName.set(null);
+    await this.onSelect(String(base.id));
+    this.openDetail(name);
   }
 
   /** Runs a change and shows a readable message if the server refuses it. */

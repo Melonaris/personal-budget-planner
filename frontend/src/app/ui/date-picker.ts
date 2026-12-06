@@ -70,18 +70,20 @@ let nextId = 0;
             @case ('months') {
               @for (m of months; track m) {
                 <button type="button" class="cell" [class.now]="monthKey(m) === today.slice(0, 7)" [class.chosen]="value().startsWith(monthKey(m))"
-                        [attr.aria-pressed]="value().startsWith(monthKey(m))" (click)="chooseMonth(m)">{{ 'employer.month.' + m | translate }}</button>
+                        [disabled]="monthOutOfRange(m)" [attr.aria-pressed]="value().startsWith(monthKey(m))" (click)="chooseMonth(m)">{{ 'employer.month.' + m | translate }}</button>
               }
             }
             @default {
               @for (y of years(); track y) {
                 <button type="button" class="cell" [class.now]="y === year()" [class.chosen]="value().startsWith(y + '-')"
-                        [attr.aria-pressed]="value().startsWith(y + '-')" (click)="chooseYear(y)">{{ y }}</button>
+                        [disabled]="yearOutOfRange(y)" [attr.aria-pressed]="value().startsWith(y + '-')" (click)="chooseYear(y)">{{ y }}</button>
               }
             }
           }
         </div>
-        <button type="button" class="clear" (click)="choose('')">{{ 'month.clear' | translate }}</button>
+        @if (clearable()) {
+          <button type="button" class="clear" (click)="choose('')">{{ 'month.clear' | translate }}</button>
+        }
       </div>
     }
   `,
@@ -120,6 +122,7 @@ let nextId = 0;
     .weekday.weekend, .pop .cell.weekend { color: var(--primary); }
     .pop .cell.weekend.other { opacity: .55; }
     .pop .cell.now { border-color: var(--primary); font-weight: 700; }
+    .pop .cell:disabled { opacity: .35; cursor: default; }
     .pop .cell.chosen, .pop .cell.chosen:hover:not(:disabled) { background: var(--primary); color: #fff; }
     .pop .clear { padding: 0 .5rem; color: var(--primary); }
     @media (pointer: coarse) { .pop .arrow { width: 44px; } .pop button, .pop .days .cell { min-height: 44px; } }
@@ -129,8 +132,12 @@ export class DatePicker implements ControlValueAccessor, Validator, OnDestroy {
   readonly label = input.required<string>();
   readonly hideLabel = input(false);
   readonly mode = input<'date' | 'month'>('date');
-  /** The latest day that can be entered, "" for no limit. */
+  /** The latest day (or month) that can be entered, "" for no limit. */
   readonly max = input('');
+  /** The earliest day (or month) whose month and year can be picked, "" for no limit. Days are not limited by it. */
+  readonly min = input('');
+  /** false: no button to empty the field (a field that always has a value). */
+  readonly clearable = input(true);
   readonly value = model('');
   /** Something was typed that cannot be taken: not a date, or after max. The value is unchanged. */
   readonly rejected = output<void>();
@@ -202,6 +209,16 @@ export class DatePicker implements ControlValueAccessor, Validator, OnDestroy {
 
   protected monthKey(month: number): string {
     return isoDate(this.year(), month, 1).slice(0, 7);
+  }
+
+  /** A month of the shown year before min or after max cannot be picked. */
+  protected monthOutOfRange(month: number): boolean {
+    const key = this.monthKey(month);
+    return (this.min() !== '' && key < this.min().slice(0, 7)) || (this.max() !== '' && key > this.max().slice(0, 7));
+  }
+
+  protected yearOutOfRange(year: number): boolean {
+    return (this.min() !== '' && year < +this.min().slice(0, 4)) || (this.max() !== '' && year > +this.max().slice(0, 4));
   }
 
   protected toggle(): void {

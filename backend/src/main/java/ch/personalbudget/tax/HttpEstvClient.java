@@ -74,7 +74,13 @@ public class HttpEstvClient implements EstvClient {
         BigDecimal net = response.get("TotalNetTax").decimalValue();
         BigDecimal gross = response.path("TotalTax").isNumber() ? response.get("TotalTax").decimalValue() : net;
         // all zero = the year is not published yet (a real income of this size is never tax free)
-        return new TaxResult(net, net.signum() != 0 || gross.signum() != 0);
+        BigDecimal wealthTax = BigDecimal.ZERO;
+        for (String part : new String[]{"FortuneTaxCanton", "FortuneTaxCity", "FortuneTaxChurch"}) {
+            if (response.path(part).isNumber()) {
+                wealthTax = wealthTax.add(response.get(part).decimalValue());
+            }
+        }
+        return new TaxResult(net, net.signum() != 0 || gross.signum() != 0, wealthTax);
     }
 
     private JsonNode post(String operation, ObjectNode body) throws EstvException {

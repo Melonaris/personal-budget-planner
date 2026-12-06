@@ -24,10 +24,10 @@ public class ScenarioRepo {
 
     private static final String INSERT_SCENARIO = """
             insert into scenario (name, is_base, employer_id, year, year_follows_current, municipality_id, tax_civil_status,
-              tax_denomination, tax_children, tax_partner_income, tax_wealth, safety_margin, homeoffice_days,
+              tax_denomination, tax_children, tax_wealth, safety_margin, homeoffice_days,
               holiday_weeks, savings_threshold, pillar3a_yearly, emergency_months, emergency_balance)
             values (:name, :isBase, :employerId, :year, :yearFollowsCurrent, :municipalityId, :taxCivilStatus,
-              :taxDenomination, :taxChildren, :taxPartnerIncome, :taxWealth, :safetyMargin, :homeofficeDays,
+              :taxDenomination, :taxChildren, :taxWealth, :safetyMargin, :homeofficeDays,
               :holidayWeeks, :savingsThreshold, :pillar3aYearly, :emergencyMonths, :emergencyBalance)
             returning id""";
 
@@ -59,13 +59,13 @@ public class ScenarioRepo {
 
     public long insert(boolean base, ScenarioSettings s) {
         record Params(boolean isBase, String name, Long employerId, int year, boolean yearFollowsCurrent, Long municipalityId,
-                      String taxCivilStatus, String taxDenomination, int taxChildren, BigDecimal taxPartnerIncome,
+                      String taxCivilStatus, String taxDenomination, int taxChildren,
                       BigDecimal taxWealth, BigDecimal safetyMargin, BigDecimal homeofficeDays,
                       BigDecimal holidayWeeks, BigDecimal savingsThreshold, BigDecimal pillar3aYearly,
                       int emergencyMonths, BigDecimal emergencyBalance) {
         }
         var p = new Params(base, s.name(), s.employerId(), s.year(), s.yearFollowsCurrent(), s.municipalityId(),
-                s.taxCivilStatus(), s.taxDenomination(), s.taxChildren(), s.taxPartnerIncome(), s.taxWealth(),
+                s.taxCivilStatus(), s.taxDenomination(), s.taxChildren(), s.taxWealth(),
                 s.safetyMargin(), s.homeofficeDays(), s.holidayWeeks(), s.savingsThreshold(), s.pillar3aYearly(),
                 s.emergencyMonths(), s.emergencyBalance());
         return jdbc.sql(INSERT_SCENARIO).paramSource(p).query(Long.class).single();
@@ -73,19 +73,19 @@ public class ScenarioRepo {
 
     public boolean update(long id, ScenarioSettings s) {
         record Params(long id, String name, Long employerId, int year, boolean yearFollowsCurrent, Long municipalityId,
-                      String taxCivilStatus, String taxDenomination, int taxChildren, BigDecimal taxPartnerIncome,
+                      String taxCivilStatus, String taxDenomination, int taxChildren,
                       BigDecimal taxWealth, BigDecimal safetyMargin, BigDecimal homeofficeDays,
                       BigDecimal holidayWeeks, BigDecimal savingsThreshold, BigDecimal pillar3aYearly,
                       int emergencyMonths, BigDecimal emergencyBalance) {
         }
         var p = new Params(id, s.name(), s.employerId(), s.year(), s.yearFollowsCurrent(), s.municipalityId(),
-                s.taxCivilStatus(), s.taxDenomination(), s.taxChildren(), s.taxPartnerIncome(), s.taxWealth(),
+                s.taxCivilStatus(), s.taxDenomination(), s.taxChildren(), s.taxWealth(),
                 s.safetyMargin(), s.homeofficeDays(), s.holidayWeeks(), s.savingsThreshold(), s.pillar3aYearly(),
                 s.emergencyMonths(), s.emergencyBalance());
         return jdbc.sql("""
                 update scenario set name=:name, employer_id=:employerId, year=:year, year_follows_current=:yearFollowsCurrent, municipality_id=:municipalityId,
                   tax_civil_status=:taxCivilStatus, tax_denomination=:taxDenomination, tax_children=:taxChildren,
-                  tax_partner_income=:taxPartnerIncome, tax_wealth=:taxWealth, safety_margin=:safetyMargin,
+                  tax_wealth=:taxWealth, safety_margin=:safetyMargin,
                   homeoffice_days=:homeofficeDays, holiday_weeks=:holidayWeeks, savings_threshold=:savingsThreshold,
                   pillar3a_yearly=:pillar3aYearly, emergency_months=:emergencyMonths,
                   emergency_balance=:emergencyBalance
@@ -118,7 +118,7 @@ public class ScenarioRepo {
     public long copy(ScenarioRow source, String newName) {
         long newId = insert(false, new ScenarioSettings(newName, source.employerId(), source.year(),
                 source.yearFollowsCurrent(), source.municipalityId(), source.taxCivilStatus(), source.taxDenomination(), source.taxChildren(),
-                source.taxPartnerIncome(), source.taxWealth(), source.safetyMargin(), source.homeofficeDays(),
+                source.taxWealth(), source.safetyMargin(), source.homeofficeDays(),
                 source.holidayWeeks(), source.savingsThreshold(), source.pillar3aYearly(),
                 source.emergencyMonths(), source.emergencyBalance()));
         for (TargetRow t : targets(source.id())) {

@@ -23,9 +23,13 @@ public interface EstvClient {
 
     /**
      * total is the net tax (TotalNetTax: federal + canton + municipality + church + personal tax - credits).
+     * wealthTax is the wealth tax alone (canton + municipality + church), without the federal share, which has none.
      * available is false when the ESTV has no rates for that year yet: it answers 200 with all zeros then.
      */
-    record TaxResult(BigDecimal total, boolean available) {
+    record TaxResult(BigDecimal total, boolean available, BigDecimal wealthTax) {
+        public TaxResult(BigDecimal total, boolean available) {
+            this(total, available, BigDecimal.ZERO);
+        }
     }
 
     List<Location> searchLocation(String search, int taxYear) throws EstvException;

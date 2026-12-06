@@ -17,13 +17,14 @@ public final class Rows {
     public record EmployerRow(long id, String name, boolean active, LocalDate startDate,
                               LocalDate endDate, BigDecimal baseGrossMonthly, boolean hasThirteenthSalary,
                               int paymentsPerYear, java.util.List<Integer> thirteenthMonths,
-                              boolean hasMonthlyBonus) {
+                              boolean hasMonthlyBonus, BigDecimal employmentPercent) {
     }
 
-    /** The editable part of an employer. */
+    /** The editable part of an employer. employmentPercent is the Pensum at the entry date (100 = full time). */
     public record EmployerData(String name, LocalDate startDate, LocalDate endDate, BigDecimal baseGrossMonthly,
                                boolean hasThirteenthSalary, int paymentsPerYear,
-                               java.util.List<Integer> thirteenthMonths, boolean hasMonthlyBonus) {
+                               java.util.List<Integer> thirteenthMonths, boolean hasMonthlyBonus,
+                               BigDecimal employmentPercent) {
     }
 
     /** Monthly bonus of an employer from validFrom until the next version. */
@@ -40,13 +41,13 @@ public final class Rows {
 
     public record ScenarioRow(long id, boolean isBase, String name, Long employerId, int year,
                               boolean yearFollowsCurrent, Long municipalityId, String taxCivilStatus, String taxDenomination, int taxChildren,
-                              BigDecimal taxPartnerIncome, BigDecimal taxWealth, BigDecimal safetyMargin,
+                              BigDecimal taxWealth, BigDecimal safetyMargin,
                               BigDecimal homeofficeDays, BigDecimal holidayWeeks, BigDecimal savingsThreshold,
                               BigDecimal pillar3aYearly, int emergencyMonths, BigDecimal emergencyBalance) {
 
         public ScenarioRow withYear(int newYear) {
             return new ScenarioRow(id, isBase, name, employerId, newYear, yearFollowsCurrent, municipalityId,
-                    taxCivilStatus, taxDenomination, taxChildren, taxPartnerIncome, taxWealth, safetyMargin,
+                    taxCivilStatus, taxDenomination, taxChildren, taxWealth, safetyMargin,
                     homeofficeDays, holidayWeeks, savingsThreshold, pillar3aYearly, emergencyMonths, emergencyBalance);
         }
     }
@@ -58,13 +59,13 @@ public final class Rows {
     public record ScenarioSettings(String name, Long employerId, int year, boolean yearFollowsCurrent,
                                    Long municipalityId,
                                    String taxCivilStatus, String taxDenomination, int taxChildren,
-                                   BigDecimal taxPartnerIncome, BigDecimal taxWealth, BigDecimal safetyMargin,
+                                   BigDecimal taxWealth, BigDecimal safetyMargin,
                                    BigDecimal homeofficeDays, BigDecimal holidayWeeks, BigDecimal savingsThreshold,
                                    BigDecimal pillar3aYearly, int emergencyMonths, BigDecimal emergencyBalance) {
 
         public ScenarioSettings withName(String newName) {
             return new ScenarioSettings(newName, employerId, year, yearFollowsCurrent, municipalityId, taxCivilStatus, taxDenomination,
-                    taxChildren, taxPartnerIncome, taxWealth, safetyMargin, homeofficeDays, holidayWeeks,
+                    taxChildren, taxWealth, safetyMargin, homeofficeDays, holidayWeeks,
                     savingsThreshold, pillar3aYearly, emergencyMonths, emergencyBalance);
         }
     }
@@ -87,8 +88,10 @@ public final class Rows {
                             boolean roundingSink) {
     }
 
+    /** employmentPercent is only set on a Pensum change: the Pensum from effectiveOn on. Null = unchanged. */
     public record SalaryChangeRow(long id, Long employerId, LocalDate effectiveOn,
-                                  BigDecimal grossMonthly, String position, String changeType) {
+                                  BigDecimal grossMonthly, String position, String changeType,
+                                  BigDecimal employmentPercent) {
     }
 
     public record LedgerEntryRow(long id, String fund, String kind, LocalDate entryDate,
@@ -118,5 +121,15 @@ public final class Rows {
     }
 
     public record TaxRowEntry(BigDecimal income, BigDecimal tax) {
+    }
+
+    /** Wealth tax table of a municipality, year and household; status like {@link TaxTableRow}. */
+    public record WealthTableRow(long id, long municipalityId, int year, String householdHash, String status,
+                                 java.time.Instant fetchedAt, java.time.Instant lastAttemptAt, int failures,
+                                 String lastError) {
+    }
+
+    /** One step of a wealth table: the yearly wealth tax at that wealth. */
+    public record WealthRowEntry(BigDecimal wealth, BigDecimal tax) {
     }
 }

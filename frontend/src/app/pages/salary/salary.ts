@@ -115,6 +115,7 @@ function localToday(): string {
                   <th scope="col">{{ 'salary.date' | translate }}</th>
                   <th scope="col">{{ 'salary.kind' | translate }}</th>
                   <th scope="col">{{ 'salary.change' | translate }}</th>
+                  <th scope="col">{{ 'salary.pensum' | translate }}</th>
                   <th scope="col">{{ 'salary.grossShort' | translate }}</th>
                 </tr>
               </thead>
@@ -131,6 +132,7 @@ function localToday(): string {
                         {{ signed(v.changeChf) || '0.00' }} ({{ signed(v.changePercent) || '0.00' }} %)
                       } @else { – }
                     </td>
+                    <td>{{ v.employmentPercent }} %</td>
                     <td>{{ v.change.grossMonthly | chf }}</td>
                   </tr>
                 }
@@ -184,7 +186,7 @@ function localToday(): string {
     }
 
     @if (dialog(); as d) {
-      <app-change-dialog [change]="d.change" [employers]="employerList()" [employerId]="employerId()" (saved)="afterChange()" (closed)="dialog.set(null)" />
+      <app-change-dialog [change]="d.change" [employers]="employerList()" [employerId]="employerId()" [history]="views()" (saved)="afterChange()" (closed)="dialog.set(null)" />
     }
     @if (employerDialog(); as d) {
       <app-employer-dialog [employer]="d.employer" (saved)="afterEmployer($event)" (closed)="employerDialog.set(null)" />

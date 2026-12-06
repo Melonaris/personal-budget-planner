@@ -35,10 +35,19 @@ const round6 = (n: number) => Math.round(n * 1_000_000) / 1_000_000;
           <app-date-picker [label]="'employer.startDate' | translate" formControlName="startDate" />
           <app-date-picker [label]="'employer.endDate' | translate" formControlName="endDate" />
         </div>
-        <label>
-          {{ 'employer.baseGross' | translate }}
-          <input type="number" inputmode="decimal" min="0" step="50" formControlName="baseGrossMonthly" />
-        </label>
+        <div class="pensum-gross">
+          <label>
+            {{ 'employer.pensum' | translate }}
+            <input type="number" inputmode="decimal" min="1" max="100" step="5" formControlName="employmentPercent" />
+          </label>
+          <label>
+            {{ 'employer.baseGross' | translate }}
+            <input type="number" inputmode="decimal" min="0" step="50" formControlName="baseGrossMonthly" />
+          </label>
+        </div>
+        @if (fullTimeGross(); as full) {
+          <p class="muted small">{{ 'employer.pensumHint' | translate: { percent: form.controls.employmentPercent.value, amount: (full | chf) } }}</p>
+        }
 
         <h3>{{ 'employer.payModel' | translate }}</h3>
         <label class="switch"><input type="checkbox" formControlName="hasThirteenthSalary" />{{ 'employer.thirteenth' | translate }}</label>
@@ -113,6 +122,7 @@ const round6 = (n: number) => Math.round(n * 1_000_000) / 1_000_000;
     }
   `,
   styles: `
+    .pensum-gross { display: grid; grid-template-columns: 1fr 2fr; gap: .75rem; }
     .bonus { border: 1px solid var(--line); border-radius: 10px; padding: .75rem; }
     .months { border: 1px solid var(--line); border-radius: 10px; padding: .75rem; margin: 0; }
     .chips { display: flex; flex-wrap: wrap; gap: .4rem; }
@@ -145,6 +155,7 @@ export class EmployerDialog implements OnInit {
     name: ['', [Validators.required, Validators.maxLength(200)]],
     startDate: ['', [Validators.required]],
     endDate: [''],
+    employmentPercent: [100, [Validators.required, Validators.min(1), Validators.max(100)]],
     baseGrossMonthly: [null as number | null, [Validators.required, Validators.min(0.01)]],
     hasThirteenthSalary: [false],
     hasMonthlyBonus: [false],
@@ -159,7 +170,7 @@ export class EmployerDialog implements OnInit {
     const e = this.employer()?.employer;
     if (e) {
       this.form.patchValue({
-        name: e.name, startDate: e.startDate, endDate: e.endDate ?? '', baseGrossMonthly: e.baseGrossMonthly,
+        name: e.name, startDate: e.startDate, endDate: e.endDate ?? '', baseGrossMonthly: e.baseGrossMonthly, employmentPercent: e.employmentPercent,
         hasThirteenthSalary: e.hasThirteenthSalary,
         distribution: e.thirteenthMonths.length > 0 ? 'MONTHS' : 'ALL',
         hasMonthlyBonus: e.hasMonthlyBonus,
@@ -167,6 +178,14 @@ export class EmployerDialog implements OnInit {
       this.chosen.set([...e.thirteenthMonths]);
       this.form.controls.pkMonthly.disable(); // no deduction fields when editing
     }
+  }
+
+  /** The salary at 100 %, shown only for a part-time job. */
+  protected fullTimeGross(): number | null {
+    const v = this.form.controls;
+    const percent = v.employmentPercent.value;
+    const gross = v.baseGrossMonthly.value;
+    return percent > 0 && percent < 100 && gross ? (gross / percent) * 100 : null;
   }
 
   protected toggle(month: number): void {
@@ -222,7 +241,8 @@ export class EmployerDialog implements OnInit {
     const existing = this.employer();
     const body: EmployerBody = {
       name: v.name.trim(), startDate: v.startDate, endDate: v.endDate === '' ? null : v.endDate,
-      baseGrossMonthly: v.baseGrossMonthly ?? 0, hasThirteenthSalary: v.hasThirteenthSalary,
+      baseGrossMonthly: v.baseGrossMonthly ?? 0, employmentPercent: v.employmentPercent,
+      hasThirteenthSalary: v.hasThirteenthSalary,
       paymentsPerYear: PAYMENTS_PER_YEAR, thirteenthMonths: byMonths ? this.chosen() : [],
       // with the switch off the popup's changes are hidden, so they are not saved either
       hasMonthlyBonus: v.hasMonthlyBonus,

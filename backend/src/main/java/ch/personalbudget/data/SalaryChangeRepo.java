@@ -35,22 +35,23 @@ public class SalaryChangeRepo {
     }
 
     public long insert(Long employerId, LocalDate date, BigDecimal gross, String position,
-                       String changeType) {
+                       String changeType, BigDecimal employmentPercent) {
         return jdbc.sql("""
-                insert into salary_change (employer_id, effective_on, gross_monthly, position, change_type)
-                values (:e,:d,:g,:p,:t) returning id""").param("e", employerId).param("d", date).param("g", gross)
-                .param("p", position).param("t", changeType)
+                insert into salary_change (employer_id, effective_on, gross_monthly, position, change_type,
+                    employment_percent)
+                values (:e,:d,:g,:p,:t,:pc) returning id""").param("e", employerId).param("d", date).param("g", gross)
+                .param("p", position).param("t", changeType).param("pc", employmentPercent)
                 .query(Long.class).single();
     }
 
     public boolean update(long id, Long employerId, LocalDate date, BigDecimal gross, String position,
-                          String changeType) {
+                          String changeType, BigDecimal employmentPercent) {
         return jdbc.sql("""
                 update salary_change set employer_id=:e, effective_on=:d, gross_monthly=:g, position=:p,
-                    change_type=:t
+                    change_type=:t, employment_percent=:pc
                 where id=:id""")
                 .param("e", employerId).param("d", date).param("g", gross).param("id", id)
-                .param("p", position).param("t", changeType)
+                .param("p", position).param("t", changeType).param("pc", employmentPercent)
                 .update() > 0;
     }
 

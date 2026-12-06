@@ -50,7 +50,7 @@ public class LedgerService {
 
     public record Chart(boolean started, LocalDate startedOn, List<String> funds, List<HistoryPoint> history,
                         List<ProjectionPoint> projection, BigDecimal emergencyTarget, String emergencyFund,
-                        String projectionError) {
+                        String projectionError, List<String> projectionWarnings) {
     }
 
     public enum Horizon { THIS_YEAR, NEXT_YEAR, FIVE_YEARS }
@@ -277,13 +277,27 @@ public class LedgerService {
 
     /** History (month-end balances so far) and a projection with the monthly split of the given scenario. */
     public Chart chart(long scenarioId, Horizon horizon) {
+        return chart(scenarioId, horizon, null);
+    }
+
+    /** The farthest month a projection may reach, counted from the current month. */
+    public static final int MAX_YEARS_AHEAD = 50;
+
+    /**
+     * Like {@link #chart(long, Horizon)}, but with {@code until} the projection runs to the end of that month
+     * (at most {@link #MAX_YEARS_AHEAD} years from now) and the horizon is ignored.
+     */
+    public Chart chart(long scenarioId, Horizon horizon, YearMonth until) {
         Optional<LocalDate> started = repo.startedOn();
         List<HistoryPoint> history = started.map(s -> history(s)).orElse(List.of());
 
         LocalDate today = today();
         YearMonth now = YearMonth.from(today);
+        if (until != null && until.isAfter(now.plusYears(MAX_YEARS_AHEAD))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_MONTH");
+        }
         YearMonth first = now.atEndOfMonth().isAfter(today) ? now : now.plusMonths(1);
-        YearMonth last = switch (horizon) {
+        YearMonth last = until != null ? until : switch (horizon) {
             case THIS_YEAR -> YearMonth.of(today.getYear(), 12);
             case NEXT_YEAR -> YearMonth.of(today.getYear() + 1, 12);
             case FIVE_YEARS -> now.plusYears(5);
@@ -292,6 +306,7 @@ public class LedgerService {
 
         List<ProjectionPoint> projection = new ArrayList<>();
         String error = null;
+        List<String> warnings = List.of();
         BigDecimal emergencyTarget = null;
         String emergencyFund = null;
         Set<String> funds = new LinkedHashSet<>();
@@ -300,6 +315,7 @@ public class LedgerService {
             funds.addAll(p.start().keySet());
             emergencyTarget = p.emergencyTarget();
             emergencyFund = p.emergencyFund();
+            warnings = p.warnings();
             for (int k = 0; k < p.steps().size(); k++) {
                 projection.add(new ProjectionPoint(first.plusMonths(k).toString(), p.steps().get(k)));
             }
@@ -310,7 +326,7 @@ public class LedgerService {
         }
         history.forEach(h -> funds.addAll(h.balances().keySet()));
         return new Chart(started.isPresent(), started.orElse(null), new ArrayList<>(funds), history, projection,
-                emergencyTarget, emergencyFund, error);
+                emergencyTarget, emergencyFund, error, warnings);
     }
 
     /** Month-end balance of every fund from the starting month to the current month (which is partial). */

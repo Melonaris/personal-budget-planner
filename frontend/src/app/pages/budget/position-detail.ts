@@ -1,11 +1,15 @@
-import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService, errorCode } from '../../core/api.service';
 import { Calculation, HistoryPoint, ProjectionPoint, Scenario, Target } from '../../core/models';
+import { currentMonth } from '../../core/forecast';
+import { monthText } from '../../core/month';
 import { changeLabel } from '../../core/savings';
 import { ChfPipe } from '../../core/chf.pipe';
 import { Modal } from '../../ui/modal';
+import { historyX, monthIndex } from '../charts/chart-geometry';
+import { LinePart, LineChart, LineSeries, RefLine, VMark } from '../charts/line-chart';
 
 type Action = 'ADD' | 'SUBTRACT' | 'ABSOLUTE';
 
@@ -15,7 +19,7 @@ type Action = 'ADD' | 'SUBTRACT' | 'ABSOLUTE';
  */
 @Component({
   selector: 'app-position-detail',
-  imports: [Modal, TranslatePipe, ChfPipe],
+  imports: [Modal, TranslatePipe, ChfPipe, LineChart],
   template: `
     <app-modal [title]="target().name" (closed)="closed.emit()">
       <div class="stack">
@@ -25,28 +29,30 @@ type Action = 'ADD' | 'SUBTRACT' | 'ABSOLUTE';
           <span class="chip">+{{ monthly() | chf }} {{ 'position.perMonthShort' | translate }}</span>
         </div>
 
-        <div class="two">
-          <dl class="figures">
-            <div><dt>{{ 'detail.balance' | translate }}</dt><dd class="big">{{ balance() | chf }}</dd></div>
-            <div><dt>{{ 'detail.perMonth' | translate }}</dt><dd>+{{ monthly() | chf }}</dd></div>
-            @if (limit() !== null) { <div><dt>{{ 'detail.limit' | translate }}</dt><dd>{{ limit()! | chf }}</dd></div> }
-          </dl>
-          <figure class="chart">
-            @if (series().length > 1) {
-              <svg viewBox="0 0 180 110" role="img" [attr.aria-label]="'detail.chart' | translate">
-                @if (area(); as a) { <path [attr.d]="a" fill="var(--bg-accent, #e3eefc)" /> }
-                <path [attr.d]="historyPath()" fill="none" stroke="var(--primary, #1f4e79)" stroke-width="2" />
-                @if (forecastPath()) { <path [attr.d]="forecastPath()" fill="none" stroke="var(--primary, #1f4e79)" stroke-width="1.5" stroke-dasharray="4 3" /> }
-                @if (limitY() !== null) { <line x1="8" x2="176" [attr.y1]="limitY()" [attr.y2]="limitY()" stroke="var(--muted, #888)" stroke-width="0.7" stroke-dasharray="3 3" /> }
-                <line x1="8" x2="176" y1="96" y2="96" stroke="var(--line, #ddd)" stroke-width="0.5" />
-                <text x="8" y="108" class="tk">{{ firstLabel() }}</text>
-                <text x="176" y="108" class="tk" text-anchor="end">{{ lastLabel() }}</text>
-              </svg>
-            } @else {
-              <p class="muted small">{{ 'detail.noHistory' | translate }}</p>
+        <dl class="figures">
+          @if (forecastMonth(); as fm) {
+            <div>
+              <dt>{{ 'detail.expected' | translate: { month: monthLabel(fm) } }}</dt>
+              <dd class="big">{{ expected() === null ? '–' : (expected()! | chf) }}</dd>
+            </div>
+            @if (expected() !== null) {
+              <div><dt>{{ 'detail.today' | translate }}</dt><dd>{{ balance() | chf }}</dd></div>
+              <div><dt>{{ 'detail.growth' | translate }}</dt><dd>{{ growth()! >= 0 ? '+' : '−' }}{{ absGrowth() | chf }}</dd></div>
             }
-          </figure>
-        </div>
+          } @else {
+            <div><dt>{{ 'detail.balance' | translate }}</dt><dd class="big">{{ balance() | chf }}</dd></div>
+          }
+          <div><dt>{{ 'detail.perMonth' | translate }}</dt><dd>+{{ monthly() | chf }}</dd></div>
+          @if (limit() !== null) { <div><dt>{{ 'detail.limit' | translate }}</dt><dd>{{ limit()! | chf }}</dd></div> }
+        </dl>
+        <figure class="chart">
+          @if (hasChart()) {
+            <app-line-chart [series]="chartSeries()" [refLines]="chartRefs()" [vMarks]="chartMarks()" [yearsOnly]="yearsOnly()"
+                            [label]="'detail.chart' | translate" [labelOf]="pointLabel" />
+          } @else {
+            <p class="muted small">{{ 'detail.noHistory' | translate }}</p>
+          }
+        </figure>
 
         @if (limit() !== null) {
           <div>
@@ -61,7 +67,23 @@ type Action = 'ADD' | 'SUBTRACT' | 'ABSOLUTE';
           </div>
         }
 
-        @if (!started()) {
+        @for (note of taxNotes(); track note) {
+          <p class="banner warn small" role="note">{{ note }}</p>
+        }
+        @if (forecastMonth() && expected() === null && !loading()) {
+          <p class="muted small" role="status">{{ 'detail.noForecast' | translate }}</p>
+        }
+        @if (!scenario().isBase) {
+          <div class="banner" role="note">
+            <p>{{ 'detail.readOnly' | translate }}</p>
+            <button type="button" class="secondary" (click)="openBase.emit()">{{ 'detail.toBase' | translate }}</button>
+          </div>
+        } @else if (forecastMonth()) {
+          <div class="banner" role="note">
+            <p>{{ 'detail.forecastReadOnly' | translate }}</p>
+            <button type="button" class="secondary" (click)="backToToday.emit()">{{ 'forecast.backToToday' | translate }}</button>
+          </div>
+        } @else if (!started()) {
           <div class="banner warn">
             <p>{{ 'detail.notStarted' | translate }}</p>
             <button type="button" class="secondary" (click)="startLedger()" [disabled]="busy()">{{ 'detail.start' | translate }}</button>
@@ -89,28 +111,31 @@ type Action = 'ADD' | 'SUBTRACT' | 'ABSOLUTE';
   styles: `
     .head { align-items: center; }
     .pill { font-size: .72rem; padding: .1rem .5rem; border-radius: 999px; background: var(--warn-bg, #fdf0d5); color: var(--warn-text, #7a5200); }
-    .two { display: grid; grid-template-columns: 9rem 1fr; gap: 1rem; align-items: center; }
-    .figures { margin: 0; display: flex; flex-direction: column; gap: .5rem; }
+    .figures { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); gap: .5rem 1rem; }
     .figures dt { font-size: .8rem; color: var(--muted); }
     .figures dd { margin: 0; font-variant-numeric: tabular-nums; }
     .figures .big { font-size: 1.35rem; font-weight: 600; }
     .chart { margin: 0; }
-    .tk { font-size: 9px; fill: var(--muted, #888); }
     .seg { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
     .seg button { flex: 1; border: 0; border-radius: 0; background: transparent; color: inherit; min-height: 2.25rem; }
     .seg button.on { background: var(--primary); color: #fff; font-weight: 600; }
     .chip.up { background: var(--ok-bg, #e1f3e4); color: var(--ok-text, #1b5e20); }
     .chip.down { background: var(--bad-bg, #fbe3e1); color: var(--bad-text, #8a1c13); }
-    @media (max-width: 480px) { .two { grid-template-columns: 1fr; } }
   `,
 })
-export class PositionDetail implements OnInit {
+export class PositionDetail {
   readonly target = input.required<Target>();
   readonly scenario = input.required<Scenario>();
   readonly calc = input.required<Calculation>();
+  /** A future month ("2031-03"): the window shows the expected balance at its end and nothing can be booked. null = today. */
+  readonly forecastMonth = input<string | null>(null);
   /** something was booked: the budget page reloads */
   readonly changed = output<void>();
   readonly closed = output<void>();
+  /** the user wants to book this position in the Monatsbudget */
+  readonly openBase = output<void>();
+  /** the user wants to leave the forecast to change balances */
+  readonly backToToday = output<void>();
 
   private readonly api = inject(ApiService);
   private readonly translate = inject(TranslateService);
@@ -121,7 +146,29 @@ export class PositionDetail implements OnInit {
   protected readonly history = signal<HistoryPoint[]>([]);
   protected readonly projection = signal<ProjectionPoint[]>([]);
   protected readonly busy = signal(false);
+  protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
+  /** only the answer to the latest chart request counts */
+  private chartRequest = 0;
+
+  protected readonly monthLabel = monthLabel;
+  /** the expected balance at the end of the forecast month; null without a forecast or if none could be calculated */
+  protected readonly expected = computed(() => {
+    const month = this.forecastMonth();
+    if (!month) { return null; }
+    const point = this.projection().find((p) => p.month === month);
+    return point ? point.balances[this.target().name] ?? 0 : null;
+  });
+  protected readonly growth = computed(() => (this.expected() === null ? null : this.expected()! - this.balance()));
+  protected readonly absGrowth = computed(() => Math.abs(this.growth() ?? 0));
+
+  constructor() {
+    // loads when the window opens and again when the forecast month changes
+    effect(() => {
+      const until = this.forecastMonth();
+      untracked(() => void this.load(until));
+    });
+  }
 
   protected readonly monthly = computed(() => {
     const r = this.calc().result;
@@ -136,33 +183,47 @@ export class PositionDetail implements OnInit {
   protected readonly reached = computed(() => this.status()?.reached ?? false);
   protected readonly months = computed(() => this.status()?.months ?? null);
 
-  /** [label, balance] of history then forecast */
-  protected readonly series = computed(() => {
+  private readonly now = new Date();
+  /** Where "today" sits on the month axis: between the last and the coming month-end, by the day of the month. */
+  private readonly todayX = historyX(currentMonth(this.now), true, this.now);
+
+  /** The booked history (solid), then the forecast (dashed). Without history the forecast starts at today's balance. */
+  protected readonly chartSeries = computed<LineSeries[]>(() => {
     const name = this.target().name;
-    const h = this.history().map((p) => ({ label: p.month, value: p.balances[name] ?? 0, forecast: false }));
-    const f = this.projection().map((p) => ({ label: p.month, value: p.balances[name] ?? 0, forecast: true }));
-    return [...h, ...f];
+    const hist = this.history().map((p) => ({ x: historyX(p.month, p.partial, this.now), y: p.balances[name] ?? 0 }));
+    const proj = this.projection().map((p) => ({ x: monthIndex(p.month), y: p.balances[name] ?? 0 }));
+    const parts: LinePart[] = [];
+    if (hist.length > 0) { parts.push({ points: hist, dashed: false }); }
+    if (proj.length > 0) {
+      const start = hist.length > 0 ? hist[hist.length - 1] : { x: this.todayX, y: this.balance() };
+      parts.push({ points: [start, ...proj], dashed: true });
+    }
+    return [{ name: this.translate.instant('detail.balance'), color: '#1f4e79', parts }];
   });
-  private readonly maxValue = computed(() => Math.max(1, this.limit() ?? 0, ...this.series().map((s) => s.value)));
-  private x(i: number): number { return 8 + (i * 168) / Math.max(1, this.series().length - 1); }
-  private y(v: number): number { return 96 - (v / this.maxValue()) * 74; }
-  protected readonly limitY = computed(() => (this.limit() === null ? null : this.y(this.limit()!)));
-  private path(from: number, to: number): string {
-    return this.series().slice(from, to + 1)
-      .map((s, k) => `${k === 0 ? 'M' : 'L'}${this.x(from + k).toFixed(1)} ${this.y(s.value).toFixed(1)}`).join(' ');
-  }
-  private readonly lastHistory = computed(() => this.series().map((s) => s.forecast).lastIndexOf(false));
-  protected readonly historyPath = computed(() => this.lastHistory() < 0 ? '' : this.path(0, this.lastHistory()));
-  protected readonly forecastPath = computed(() => {
-    const n = this.series().length;
-    return this.lastHistory() < 0 || this.lastHistory() >= n - 1 ? '' : this.path(this.lastHistory(), n - 1);
+  protected readonly hasChart = computed(() => this.chartSeries()[0].parts.reduce((n, p) => n + p.points.length, 0) > 1);
+  /** More than three years: the axis names only the years. */
+  protected readonly yearsOnly = computed(() => this.projection().length > 36);
+  protected readonly chartRefs = computed<RefLine[]>(() => {
+    const limit = this.limit();
+    return limit === null ? [] : [{ y: limit, label: `${this.translate.instant('detail.limit')} ${new ChfPipe().transform(limit, 0)}` }];
   });
-  protected readonly area = computed(() => {
-    const e = this.lastHistory();
-    return e < 1 ? '' : `${this.path(0, e)} L${this.x(e).toFixed(1)} 96 L${this.x(0).toFixed(1)} 96 Z`;
+  /** "Heute" (once there is history) and the month in which the limit is reached. */
+  protected readonly chartMarks = computed<VMark[]>(() => {
+    const marks: VMark[] = [];
+    if (this.history().length > 0) { marks.push({ x: this.todayX, label: this.translate.instant('detail.today') }); }
+    const limit = this.limit();
+    if (limit !== null && this.balance() < limit) {
+      const name = this.target().name;
+      const hit = this.projection().find((p) => (p.balances[name] ?? 0) >= limit - 0.005);
+      if (hit) { marks.push({ x: monthIndex(hit.month), label: this.translate.instant('detail.limitReachedMark') }); }
+    }
+    return marks;
   });
-  protected readonly firstLabel = computed(() => monthLabel(this.series()[0]?.label));
-  protected readonly lastLabel = computed(() => monthLabel(this.series()[this.series().length - 1]?.label));
+  /** "Juli 2027" for a point on the axis (the tooltip title). */
+  protected readonly pointLabel = (x: number): string => {
+    const m = Math.round(x);
+    return new Date(Math.floor(m / 12), m % 12, 1).toLocaleDateString('de-CH', { month: 'long', year: 'numeric' });
+  };
 
   protected readonly hintKind = computed<'up' | 'down' | null>(() => {
     const v = this.amount();
@@ -180,21 +241,38 @@ export class PositionDetail implements OnInit {
     return changeLabel(delta, (k) => this.translate.instant(k));
   });
 
-  async ngOnInit(): Promise<void> {
-    await this.load();
-  }
+  /** What the forecast says about its wealth tax: calculated beyond the table, or no wealth table at all. */
+  private readonly warnings = signal<string[]>([]);
+  protected readonly taxNotes = computed(() => {
+    if (!this.forecastMonth()) { return []; }
+    return this.warnings().flatMap((w) => {
+      const [code, highest, month] = w.split(':');
+      if (code === 'WEALTH_TAX_CALCULATED') {
+        return [this.translate.instant('detail.wealthTaxCalculated', {
+          month: monthText(month ?? ''), wealth: Number(highest).toLocaleString('de-CH') })];
+      }
+      return code === 'WEALTH_TAX_MISSING' ? [this.translate.instant('detail.wealthTaxMissing')] : [];
+    });
+  });
 
-  private async load(): Promise<void> {
+  private async load(until: string | null = this.forecastMonth()): Promise<void> {
+    const request = ++this.chartRequest;
+    this.loading.set(true);
     const ledger = await firstValueFrom(this.api.ledger());
     this.started.set(ledger.state.started);
     try {
-      const chart = await firstValueFrom(this.api.savingsChart(this.scenario().id, 'THIS_YEAR'));
+      const chart = await firstValueFrom(this.api.savingsChart(this.scenario().id, 'THIS_YEAR', until ?? undefined));
+      if (request !== this.chartRequest) { return; }
       this.history.set(chart.history);
       this.projection.set(chart.projection);
+      this.warnings.set(chart.projectionWarnings ?? []);
     } catch {
+      if (request !== this.chartRequest) { return; }
       this.history.set([]);
       this.projection.set([]);
+      this.warnings.set([]);
     }
+    this.loading.set(false);
   }
 
   protected async startLedger(): Promise<void> {

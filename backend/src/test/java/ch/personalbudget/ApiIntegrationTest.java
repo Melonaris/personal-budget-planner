@@ -43,6 +43,10 @@ class ApiIntegrationTest {
     @Autowired
     PeopleRepo people;
     @Autowired
+    ch.personalbudget.data.ScenarioRepo scenarios;
+    @Autowired
+    ch.personalbudget.tax.TaxProfileService profiles;
+    @Autowired
     AuthService auth;
 
     // ---- helpers ----
@@ -336,11 +340,13 @@ class ApiIntegrationTest {
         mvc.perform(get("/api/scenarios/" + copy + "/calculation").cookie(s))
                 .andExpect(status().isUnprocessableEntity());
 
-        mvc.perform(put("/api/scenarios/" + copy + "/tax-table").cookie(s).with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"rows\":[{\"income\":40000,\"tax\":1000},{\"income\":72500,\"tax\":5000},"
-                                + "{\"income\":100000,\"tax\":9000}]}"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.imported").value(3));
+        // its own table (the app fetches it from the ESTV; here it is saved directly)
+        var scenario = scenarios.find(copy).orElseThrow();
+        var profile = profiles.profile(scenario);
+        people.replaceTaxTable(scenario.municipalityId(), scenario.year(), profile.hash(), profile.householdHash(),
+                "TEST", java.util.List.of(new ch.personalbudget.data.Rows.TaxRowEntry(java.math.BigDecimal.valueOf(40000), java.math.BigDecimal.valueOf(1000)),
+                        new ch.personalbudget.data.Rows.TaxRowEntry(java.math.BigDecimal.valueOf(72500), java.math.BigDecimal.valueOf(5000)),
+                        new ch.personalbudget.data.Rows.TaxRowEntry(java.math.BigDecimal.valueOf(100000), java.math.BigDecimal.valueOf(9000))));
         mvc.perform(get("/api/scenarios/" + copy + "/calculation").cookie(s)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.result.taxYearly").value(5000));
     }
