@@ -5,6 +5,9 @@ New entries go under "Unreleased"; the release script gives them the version and
 
 ## [Unreleased]
 
+### Fixed
+- Savings chart and savings detail: the dashed forecast line now rises in a straight line when the monthly saving is the same each month; the first segment no longer looks steeper than the rest.
+
 ## [3.3.3] - 2026-12-06
 
 ### Fixed

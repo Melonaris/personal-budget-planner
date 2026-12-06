@@ -115,6 +115,15 @@ describe('PositionDetail', () => {
     expect(series.parts[0].points[0].x).toBeLessThan(series.parts[0].points[1].x);
   });
 
+  it('spaces the forecast evenly: the start sits one month before the first month-end', async () => {
+    savingsChart.mockReturnValue(of({ ...chart({ '2026-12': 1200, '2027-01': 1400, '2027-02': 1600 }), history: [] }));
+    const f = await open(true, '2027-02');
+    const [series] = (f.componentInstance as unknown as { chartSeries(): LineSeries[] }).chartSeries();
+    const xs = series.parts[0].points.map((p) => p.x);
+    const steps = xs.slice(1).map((x, i) => x - xs[i]);
+    expect(steps.every((s) => s === 1)).toBe(true);
+  });
+
   it('shows the limit as a line and marks the month it is reached, then stays flat', async () => {
     const limited = {
       result: { ...calc.result, positions: { Sparkonto: { balance: 1000, limit: 1500, percent: 67, reached: false, months: 2 } } },
