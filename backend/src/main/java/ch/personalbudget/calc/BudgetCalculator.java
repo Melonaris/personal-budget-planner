@@ -206,6 +206,12 @@ public final class BudgetCalculator {
                 pillar3a = pillar3a.add(Money.ceilTo(t.monthly(), RAPPEN));
             }
         }
+        // fixed positions marked notwendig count as essential costs, like items do
+        for (SavingsTarget t : plan.targets()) {
+            if (t.essential() && t.rule() == Rule.FIXED) {
+                essential = essential.add(Money.floorTo(t.monthly(), RAPPEN));
+            }
+        }
         Map<String, BigDecimal> primaryAmounts = new LinkedHashMap<>();
         for (SavingsTarget t : plan.targets()) {
             if (t.rule() == Rule.PRIMARY) {

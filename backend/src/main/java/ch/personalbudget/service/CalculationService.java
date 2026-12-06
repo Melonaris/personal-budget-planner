@@ -180,7 +180,7 @@ public class CalculationService {
     private static SavingsTarget toTarget(TargetRow t, BigDecimal balance) {
         return new SavingsTarget(t.name(), t.share(), t.emergencyFund(), Rule.valueOf(t.kind()),
                 orZero(t.amount()), t.timesPerYear(), t.limitAmount(), t.limitMonths(), balance,
-                t.roundingSink());
+                t.roundingSink(), t.essential());
     }
 
     /** The ledger is the source of the emergency balance as soon as it holds entries for that fund. */
