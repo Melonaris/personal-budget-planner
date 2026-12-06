@@ -601,6 +601,149 @@ class TaxFetchServiceTest {
         assertThat(service().queue()).isEmpty();
     }
 
+    // ---- more of the queue, the pauses and the failures of the wealth table ----
+
+    private long otherScenario(String name, int year, int children) {
+        return scenarios.insert(false, new ScenarioSettings(name, base.employerId(), year, false, base.municipalityId(),
+                base.taxCivilStatus(), base.taxDenomination(), children, base.taxWealth(), base.safetyMargin(),
+                base.homeofficeDays(), base.holidayWeeks(), base.savingsThreshold(), base.pillar3aYearly(),
+                base.emergencyMonths(), base.emergencyBalance()));
+    }
+
+    @Test
+    void theBudgetInUseComesFirstThenTheCurrentYearThenLaterOnes() {
+        settings.setBirthday(LocalDate.of(1999, 5, 5));
+        long later = otherScenario("Spaeter (Test)", 2027, 0);
+        long kids = otherScenario("Kinder (Test)", 2026, 1);
+        try {
+            var jobs = service().jobs();
+            // Monatsbudget 2026: income, wealth; Kinder 2026: income, wealth (new household); Später 2027: income, wealth
+            assertThat(jobs).extracting(j -> j.kind() + " " + j.need().scenario().name())
+                    .containsExactly("INCOME Monatsbudget", "WEALTH Monatsbudget", "INCOME Kinder (Test)",
+                            "WEALTH Kinder (Test)", "INCOME Spaeter (Test)", "WEALTH Spaeter (Test)");
+            var queue = service().queue();
+            assertThat(queue.values()).extracting(TaxFetchService.QueueInfo::position).startsWith(1, 2);
+            // the demo's wealth table of the Monatsbudget is complete, so it is not waiting
+            assertThat(queue).hasSize(5);
+        } finally {
+            scenarios.delete(later);
+            scenarios.delete(kids);
+        }
+    }
+
+    @Test
+    void twoScenariosOfOneHouseholdAndYearShareOneWealthTable() {
+        settings.setBirthday(LocalDate.of(1999, 5, 5));
+        long same = otherScenario("Gleich (Test)", 2026, 0);
+        try {
+            assertThat(service().jobs().stream().filter(j -> j.kind() == TaxFetchService.Kind.WEALTH)).hasSize(1);
+        } finally {
+            scenarios.delete(same);
+        }
+    }
+
+    @Test
+    void withoutBirthdayTheWealthTableWaitsAndCostsNoRequest() {
+        withoutWealthTable();
+        service().checkUser(false);
+        assertThat(estv.requests).isEmpty();
+        assertThat(estv.searches).isEmpty();
+        assertThat(wealthTable().lastError()).isEqualTo(TaxFetchService.NO_BIRTHDAY);
+        assertThat(service().queue()).isEmpty(); // not in the queue until the birthday is there
+        settings.setBirthday(LocalDate.of(1999, 5, 5));
+        service().checkUser(false);
+        assertThat(wealthTable().status()).isEqualTo("OK");
+    }
+
+    @Test
+    void anUnknownLocationStopsTheWealthTableToo() {
+        withoutWealthTable();
+        settings.setBirthday(LocalDate.of(1999, 5, 5));
+        estv.locations = List.of();
+        service().checkUser(false);
+        assertThat(wealthTable().status()).isEqualTo("FETCHING");
+        assertThat(wealthTable().lastError()).isEqualTo(TaxFetchService.LOCATION_NOT_FOUND);
+        assertThat(estv.requests).isEmpty();
+    }
+
+    @Test
+    void threeFailuresInARowStopTheWealthTableAndAForcedRetryContinues() {
+        withoutWealthTable();
+        settings.setBirthday(LocalDate.of(1999, 5, 5));
+        FakeEstv failing = new FakeEstv() {
+            @Override
+            public TaxResult calculate(TaxRequest request) throws EstvException {
+                // the income table is fine; the wealth requests fail until the flag is lifted
+                if (request.netIncome1().signum() == 0 && broken) {
+                    throw new EstvException("boom");
+                }
+                return super.calculate(request);
+            }
+        };
+        broken = true;
+        service(failing).checkUser(false);
+        assertThat(wealthTable().status()).isEqualTo("FETCHING");
+        assertThat(wealthTable().lastError()).isEqualTo(TaxFetchService.ESTV_ERROR);
+        assertThat(people.wealthRowsOf(wealthTable().id())).isEmpty();
+        broken = false;
+        service(failing).checkUser(false);                 // too early for an automatic retry
+        assertThat(wealthTable().status()).isEqualTo("FETCHING");
+        service(failing).checkUser(true);
+        assertThat(wealthTable().status()).isEqualTo("OK");
+    }
+
+    private boolean broken;
+
+    @Test
+    void afterTooManyRequestsEverythingIsPausedUntilTheRetryTime() {
+        settings.setBirthday(LocalDate.of(1999, 5, 5));
+        for (int i = 0; i < 5; i++) {
+            estv.failures.add(new TooManyRequests("429", 0));
+        }
+        var svc = service();
+        svc.checkUser(false);
+        var pause = svc.pause().orElseThrow();
+        assertThat(pause.reason()).isEqualTo(TaxFetchService.TOO_MANY_REQUESTS);
+        assertThat(pause.until()).isEqualTo(clock.instant().plus(Duration.ofHours(6)));
+        clock.now = clock.now.plus(Duration.ofHours(7));
+        assertThat(svc.pause()).isEmpty();
+        clock.now = Instant.parse("2026-12-03T10:00:00Z");
+    }
+
+    @Test
+    void whileWaitingForTheLimitPerHourThePauseIsReportedAndThenGone() {
+        settings.setBirthday(LocalDate.of(1999, 5, 5));
+        TaxFetchService[] holder = new TaxFetchService[1];
+        List<Object> seen = new ArrayList<>();
+        holder[0] = new TaxFetchService(estv, people, scenarios, profiles, clock, new RequestBudget(people, clock, 2),
+                true, THREE_STEPS, WEALTH_STEPS, new FetchThrottle(Duration.ofSeconds(5), Duration.ofMinutes(5), 10),
+                d -> {
+                    if (d.equals(Duration.ofHours(1))) {
+                        seen.add(holder[0].pause().orElse(null));
+                    }
+                }, Duration.ofHours(6), Duration.ofDays(14));
+        holder[0].checkUser(false);
+        assertThat(seen).isNotEmpty().doesNotContainNull();
+        var pause = (TaxFetchService.Pause) seen.get(0);
+        assertThat(pause.reason()).isEqualTo("BUDGET");
+        assertThat(pause.until()).isAfter(clock.instant());
+        assertThat(holder[0].pause()).isEmpty();
+    }
+
+    @Test
+    void theJanuaryTaxOfTheNextYearComesFromTheWealthAtTheEndOfDecember() {
+        // nothing at the end of 2025, so 2026 pays no wealth tax; about 105'000 are saved by December 2026, which
+        // is the next higher step 120'000 of the demo table: 176 more tax a year, 14.70 more a month
+        new ch.personalbudget.data.LedgerRepo(jdbc).insert("Sparkonto", "OPENING", LocalDate.of(2026, 1, 1),
+                BigDecimal.valueOf(100000), null, false);
+        var p = calculation.project(base.id(), java.time.YearMonth.of(2026, 11), 4); // Nov, Dec, Jan, Feb
+        BigDecimal december = total(p.steps().get(1)).subtract(total(p.steps().get(0)));
+        BigDecimal january = total(p.steps().get(2)).subtract(total(p.steps().get(1)));
+        BigDecimal february = total(p.steps().get(3)).subtract(total(p.steps().get(2)));
+        assertThat(december.subtract(january)).isBetween(BigDecimal.valueOf(14), BigDecimal.valueOf(15.5));
+        assertThat(february).isCloseTo(january, org.assertj.core.data.Offset.offset(BigDecimal.valueOf(0.5)));
+    }
+
     // ---- the request ----
 
     @Test

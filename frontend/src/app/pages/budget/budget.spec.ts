@@ -161,3 +161,47 @@ describe('BudgetPage forecast picker', () => {
     expect(savingsChart).toHaveBeenLastCalledWith(1, 'THIS_YEAR', undefined);
   });
 });
+
+describe('BudgetPage while the tax data loads', () => {
+  const loading = {
+    state: 'ESTIMATE', estimatedFrom: 2025, loading: false, planned: true, fetched: 0, needed: 31, age: 36, wealth: 0,
+    wealthSource: 'MANUAL', error: null, lastAttemptAt: null, queuePosition: 2, queueLength: 4, startsInSeconds: 2280,
+    doneInSeconds: 2500, pausedUntil: null, pauseReason: null, wealthTable: null,
+  };
+
+  async function page(status: object): Promise<HTMLElement> {
+    HTMLDialogElement.prototype.showModal ??= function () { /* jsdom has no modal dialogs */ };
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        provideTranslateService({ lang: 'de', fallbackLang: 'de' }),
+        {
+          provide: ApiService,
+          useValue: {
+            scenarios: () => of([scenario]), scenario: () => of(detail), calculation: () => of(calculation),
+            calculationWithoutTax: () => of(calculation), taxStatus: () => of(status),
+            ledger: () => of({ state: { started: true }, entries: [] }), savingsChart: () => of(chart),
+          },
+        },
+      ],
+    });
+    const f = TestBed.createComponent(BudgetPage);
+    for (let i = 0; i < 4; i++) { f.detectChanges(); await f.whenStable(); await new Promise((r) => setTimeout(r, 0)); }
+    f.detectChanges();
+    return f.nativeElement as HTMLElement;
+  }
+
+  afterEach(() => localStorage.clear());
+
+  it('names the place in the queue under the loading note', async () => {
+    const el = await page(loading);
+    expect(el.textContent).toContain('tax.loadingData');
+    expect(el.textContent).toContain('tax.queue.waiting');
+  });
+
+  it('shows no loading note once the data is there', async () => {
+    const el = await page({ ...loading, state: 'OK', queuePosition: null, queueLength: null });
+    expect(el.textContent).not.toContain('tax.loadingData');
+    expect(el.textContent).not.toContain('tax.queue.waiting');
+  });
+});

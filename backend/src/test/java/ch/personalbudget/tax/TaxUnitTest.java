@@ -190,6 +190,38 @@ class TaxUnitTest {
     }
 
     @Test
+    void theWealthTaxIsTheSumOfCantonCityAndChurchNotTheTotal() throws Exception {
+        Fake f = fake(i -> new String[]{"200", "{\"response\":{\"TotalTax\":2053,\"TotalNetTax\":2053,"
+                + "\"FortuneTaxCanton\":937,\"FortuneTaxCity\":1000,\"FortuneTaxChurch\":116,"
+                + "\"IncomeTaxCanton\":0}}"});
+        try {
+            var result = new HttpEstvClient(f.url()).calculate(new TaxRequest(2026, "888700000", 1, 4, List.of(), 40,
+                    BigDecimal.ZERO, bd(600000), 0, 0, BigDecimal.ZERO));
+            assertThat(result.wealthTax()).isEqualByComparingTo("2053");
+            assertThat(result.total()).isEqualByComparingTo("2053");
+            assertThat(result.available()).isTrue();
+            // income 0 and the wealth go out as they are
+            assertThat(f.bodies().get(0)).contains("\"Revenue1\":0").contains("\"Fortune\":600000");
+        } finally {
+            f.server().stop(0);
+        }
+    }
+
+    @Test
+    void aMissingWealthTaxPartCountsAsZeroAndNoWealthTaxIsZero() throws Exception {
+        Fake f = fake(i -> i == 0
+                ? new String[]{"200", "{\"response\":{\"TotalTax\":5,\"TotalNetTax\":5,\"FortuneTaxCanton\":3}}"}
+                : new String[]{"200", "{\"response\":{\"TotalTax\":9,\"TotalNetTax\":9}}"});
+        try {
+            var client = new HttpEstvClient(f.url());
+            assertThat(client.calculate(request()).wealthTax()).isEqualByComparingTo("3");
+            assertThat(client.calculate(request()).wealthTax()).isEqualByComparingTo("0");
+        } finally {
+            f.server().stop(0);
+        }
+    }
+
+    @Test
     void allZeroMeansTheYearIsNotPublishedYet() throws Exception {
         Fake f = fake(i -> new String[]{"200", "{\"response\":{\"TotalTax\":0,\"TotalNetTax\":0}}"});
         try {
