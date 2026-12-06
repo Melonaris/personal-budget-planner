@@ -288,6 +288,20 @@ class BudgetCalculatorTest {
     }
 
     @Test
+    void aNotwendigFixedEntryCountsAsEssentialCostForMonthLimitsAndTheEmergencyTarget() {
+        var fixed = new SavingsTarget("Reise", bd(0), false, Rule.FIXED, bd("300"), null, null, bd(0));
+        var limited = new SavingsTarget("A", bd("0.5"), false, Rule.PERCENT, bd(0), null, 2, bd("4577"));
+        var other = new SavingsTarget("B", bd("0.5"), false);
+        var plain = withTargets(fixed, limited, other);
+        var essential = withTargets(fixed.withEssential(true), limited, other);
+        assertThat(essential.essentialMonthly().subtract(plain.essentialMonthly())).isEqualByComparingTo("300");
+        assertThat(essential.emergencyTarget().subtract(plain.emergencyTarget())).isEqualByComparingTo("1800");
+        // 4577 reached the limit of 2 months (4576.67) before; with the 300 more it is open again
+        assertThat(plain.allocations().get("A")).isEqualByComparingTo("0");
+        assertThat(essential.allocations().get("A")).isGreaterThan(bd(0));
+    }
+
+    @Test
     void aLimitInMonthsOfEssentialCostsIsMeasuredWithPillar3aIncluded() {
         // essential 2183.33 + 3a 105 = 2288.33 per month; 2 months = 4576.67
         var below = new SavingsTarget("A", bd("0.5"), false, Rule.PERCENT, bd(0), null, 2, bd("4576"));

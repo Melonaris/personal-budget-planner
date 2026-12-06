@@ -68,4 +68,12 @@ describe('PositionDialog note', () => {
     fixture.detectChanges();
     expect(saved[0].essential).toBe(false);
   });
+
+  it('offers the notwendig switch only for a fixed amount and does not save it otherwise', async () => {
+    const { fixture, saved, el } = await open({ ...state, rule: 'PERCENT', essential: true });
+    expect(el.querySelectorAll('label.switch input[type="checkbox"]').length).toBe(1); // only "begrenzen"
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
+    fixture.detectChanges();
+    expect(saved[0].essential).toBe(false);
+  });
 });

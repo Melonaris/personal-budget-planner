@@ -608,7 +608,7 @@
     "explainPERCENT": "Prozentanteil: Was nach Fixbeträgen und Betragszielen übrig bleibt, wird nach Prozent auf mehrere Positionen verteilt."
   },
   "position": {
-    "essentialHelp": "Eine notwendige Position wird in der Ansicht «Notwendige» hervorgehoben.",
+    "essentialHelp": "Eine notwendige Fixbetrag-Position zählt wie notwendige Kosten (Notgroschen, Limite in Monaten Kosten) und wird in der Ansicht «Notwendige» hervorgehoben.",
     "addTitle": "Position hinzufügen",
     "editTitle": "Position bearbeiten",
     "add": "+ Position hinzufügen",

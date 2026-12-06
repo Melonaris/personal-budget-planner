@@ -146,7 +146,14 @@ public final class Model {
      */
     public record SavingsTarget(String name, BigDecimal share, boolean emergencyFund, Rule rule,
                                 BigDecimal amount, int timesPerYear, BigDecimal limitAmount, Integer limitMonths,
-                                BigDecimal balance, boolean roundingSink) {
+                                BigDecimal balance, boolean roundingSink, boolean essential) {
+        public SavingsTarget(String name, BigDecimal share, boolean emergencyFund, Rule rule, BigDecimal amount,
+                             int timesPerYear, BigDecimal limitAmount, Integer limitMonths, BigDecimal balance,
+                             boolean roundingSink) {
+            this(name, share, emergencyFund, rule, amount, timesPerYear, limitAmount, limitMonths, balance,
+                    roundingSink, false);
+        }
+
         public SavingsTarget(String name, BigDecimal share, boolean emergencyFund, Rule rule, BigDecimal amount,
                              int timesPerYear, BigDecimal limitAmount, Integer limitMonths, BigDecimal balance) {
             this(name, share, emergencyFund, rule, amount, timesPerYear, limitAmount, limitMonths, balance, false);
@@ -154,7 +161,13 @@ public final class Model {
 
         public SavingsTarget withRoundingSink() {
             return new SavingsTarget(name, share, emergencyFund, rule, amount, timesPerYear, limitAmount,
-                    limitMonths, balance, true);
+                    limitMonths, balance, true, essential);
+        }
+
+        /** A notwendig position counts like an essential cost: "months of costs" limits and the emergency target include it. */
+        public SavingsTarget withEssential(boolean value) {
+            return new SavingsTarget(name, share, emergencyFund, rule, amount, timesPerYear, limitAmount,
+                    limitMonths, balance, roundingSink, value);
         }
 
         /** The emergency fund is limited by its target. */
