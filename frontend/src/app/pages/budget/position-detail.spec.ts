@@ -70,6 +70,15 @@ describe('PositionDetail', () => {
     expect((f.nativeElement as HTMLElement).querySelector('form')).not.toBeNull(); // booking is possible
   });
 
+  it('shows the note of the position', async () => {
+    const f = await open(true, null);
+    expect((f.nativeElement as HTMLElement).querySelector('.note')).toBeNull();
+    f.componentRef.setInput('target', { name: 'Sparkonto', note: 'Für die Ferien' } as Target);
+    await settle(f);
+    expect((f.nativeElement as HTMLElement).querySelector('.note .hint')?.getAttribute('title')).toBe('Für die Ferien');
+    expect(text(f)).toContain('Für die Ferien');
+  });
+
   it('shows the expected balance and the growth for a future month', async () => {
     const f = await open(true, '2031-03');
     expect(savingsChart).toHaveBeenCalledWith(7, 'THIS_YEAR', '2031-03');

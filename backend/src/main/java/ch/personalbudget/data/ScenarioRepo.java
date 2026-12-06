@@ -148,19 +148,19 @@ public class ScenarioRepo {
     public void insertTarget(long scenarioId, String name, BigDecimal share, boolean emergency, int order,
                              Long accountId) {
         insertTarget(scenarioId, new TargetRow(0, scenarioId, name, share, emergency, order, accountId, "PERCENT",
-                BigDecimal.ZERO, 12, null, null, null, false), order);
+                BigDecimal.ZERO, 12, null, null, null, false, null), order);
     }
 
     public void insertTarget(long scenarioId, TargetRow t, int order) {
         jdbc.sql("""
                 insert into savings_target (scenario_id, name, share, emergency_fund, sort_order, account_id,
                                             kind, amount, times_per_year, limit_amount, limit_months, start_balance,
-                                            rounding_sink)
-                values (:s,:n,:sh,:e,:o,:a,:k,:ma,:ty,:la,:lm,:sb,:rs)""")
+                                            rounding_sink, note)
+                values (:s,:n,:sh,:e,:o,:a,:k,:ma,:ty,:la,:lm,:sb,:rs,:nt)""")
                 .param("s", scenarioId).param("n", t.name()).param("sh", t.share()).param("e", t.emergencyFund())
                 .param("o", order).param("a", t.accountId()).param("k", t.kind()).param("ma", t.amount()).param("ty", t.timesPerYear())
                 .param("la", t.limitAmount()).param("lm", t.limitMonths()).param("sb", t.startBalance())
-                .param("rs", t.roundingSink()).update();
+                .param("rs", t.roundingSink()).param("nt", t.note()).update();
     }
 
     @Transactional

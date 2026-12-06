@@ -107,6 +107,7 @@
     "handle": "«{{name}}» verschieben: ziehen oder Pfeiltasten",
     "handleFixed": "«{{name}}» verschieben: ziehen oder Pfeiltasten. Fixbeträge werden von oben nach unten bezahlt."
   },
+  "note": { "label": "Notiz" },
   "item": {
     "new": "Neue Position",
     "edit": "Position bearbeiten",

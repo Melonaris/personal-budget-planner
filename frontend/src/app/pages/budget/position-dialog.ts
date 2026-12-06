@@ -80,6 +80,11 @@ import { Modal } from '../../ui/modal';
           </label>
         </div>
 
+        <label>
+          {{ 'item.note' | translate }}
+          <input [value]="note()" (input)="note.set($any($event.target).value)" maxlength="500" />
+        </label>
+
         @if (problem()) { <div class="banner error" role="alert">{{ problem()! | translate }}</div> }
         <div class="row">
           <span class="grow"></span>
@@ -116,6 +121,7 @@ export class PositionDialog {
   protected readonly limitValue = signal(0);
   protected readonly startBalance = signal<number | null>(null);
   protected readonly accountId = signal<number | null>(null);
+  protected readonly note = signal('');
   protected readonly tried = signal(false);
 
   protected readonly problem = computed(() => {
@@ -143,6 +149,7 @@ export class PositionDialog {
     this.limitValue.set(p.limitValue);
     this.startBalance.set(p.startBalance);
     this.accountId.set(p.accountId);
+    this.note.set(p.note ?? '');
   }
 
   protected submit(): void {
@@ -161,6 +168,7 @@ export class PositionDialog {
       emergencyFund: old?.emergencyFund ?? false,
       accountId: this.accountId(),
       roundingSink: old?.roundingSink ?? false,
+      note: this.note().trim() === '' ? null : this.note().trim(),
     });
   }
 }

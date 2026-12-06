@@ -5,6 +5,9 @@ New entries go under "Unreleased"; the release script gives them the version and
 
 ## [Unreleased]
 
+### Added
+- Savings positions in the Sparen group can carry a note (edit it in the position window of the Sparen settings); a small note icon appears on hover and shows it, and the note is also shown in the position's detail window. Each budget keeps its own note, like its start balance.
+
 ## [3.3.3] - 2026-12-06
 
 ### Fixed

@@ -618,6 +618,41 @@ class ApiIntegrationTest {
     }
 
     @Test
+    void savingsEntriesKeepTheirNotePerScenario() throws Exception {
+        Cookie s = demo();
+        long copy = copyScenario(s, "Mit Notiz");
+        try {
+            mvc.perform(put("/api/scenarios/" + copy + "/savings-targets").cookie(s).with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("[{\"name\":\"A\",\"share\":0.5,\"emergencyFund\":false,\"note\":\"  Für die Ferien \"},"
+                                    + "{\"name\":\"B\",\"share\":0.5,\"emergencyFund\":false,\"note\":\"   \"}]"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$[0].note").value("Für die Ferien"))
+                    .andExpect(jsonPath("$[1].note").doesNotExist());
+            mvc.perform(get("/api/scenarios/" + copy).cookie(s)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.savingsTargets[0].note").value("Für die Ferien"));
+            // a copy of the budget takes the notes along; without a note in the body the note is cleared
+            long second = copyScenarioFrom(s, copy, "Kopie mit Notiz");
+            try {
+                mvc.perform(get("/api/scenarios/" + second).cookie(s)).andExpect(status().isOk())
+                        .andExpect(jsonPath("$.savingsTargets[0].note").value("Für die Ferien"));
+            } finally {
+                mvc.perform(delete("/api/scenarios/" + second).cookie(s).with(csrf()));
+            }
+            mvc.perform(put("/api/scenarios/" + copy + "/savings-targets").cookie(s).with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("[{\"name\":\"A\",\"share\":1,\"emergencyFund\":false,\"note\":\"" + "x".repeat(501) + "\"}]"))
+                    .andExpect(status().isBadRequest());
+            mvc.perform(put("/api/scenarios/" + copy + "/savings-targets").cookie(s).with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("[{\"name\":\"A\",\"share\":1,\"emergencyFund\":false}]"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$[0].note").doesNotExist());
+        } finally {
+            mvc.perform(delete("/api/scenarios/" + copy).cookie(s).with(csrf()));
+        }
+    }
+
+    @Test
     void newGroupsAppearAboveTheSparenGroupWhichStaysLast() throws Exception {
         Cookie s = demo();
         long copy = copyScenario(s, "Gruppen");

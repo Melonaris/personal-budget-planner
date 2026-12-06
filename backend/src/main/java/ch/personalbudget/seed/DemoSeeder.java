@@ -132,7 +132,7 @@ public class DemoSeeder implements ApplicationRunner {
         }
 
         scenarios.insertTarget(scenario, new ch.personalbudget.data.Rows.TargetRow(0, scenario, "Säule 3a", BigDecimal.ZERO, false, -1, null,
-                "PRIMARY", bd(105), 12, null, null, null, false), -1);
+                "PRIMARY", bd(105), 12, null, null, null, false, null), -1);
         scenarios.insertTarget(scenario, "Notfallkonto", bd("0.5"), true, 0, null);
         scenarios.insertTarget(scenario, "Anlage Fonds", bd("0.25"), false, 1, null);
         scenarios.insertTarget(scenario, "Sparkonto", bd("0.25"), false, 2, null);

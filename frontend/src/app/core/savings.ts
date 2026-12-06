@@ -29,6 +29,7 @@ export interface PositionState {
   accountId: number | null;
   /** percent position that takes the rounding rest of the split */
   roundingSink: boolean;
+  note: string | null;
 }
 
 type SinkFields = Pick<PositionState, 'rule' | 'limitKind' | 'sharePercent' | 'roundingSink'>;

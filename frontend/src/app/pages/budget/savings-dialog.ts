@@ -232,6 +232,7 @@ export class SavingsDialog implements OnInit {
       accountId: p.accountId,
       // the emergency fund has a limit (its target), so it never is the sink
       roundingSink: i === sink && i !== emergency,
+      note: p.note?.trim() ? p.note.trim() : null,
     }));
     this.busy.set(true);
     this.error.set(null);
@@ -260,6 +261,7 @@ function toState(t: Target): PositionState {
     emergencyFund: t.emergencyFund,
     accountId: t.accountId,
     roundingSink: t.roundingSink,
+    note: t.note,
   };
 }
 
