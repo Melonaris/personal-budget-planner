@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, input, output, signal } from '@angular/core';
 import { TranslatePipe } from '@ngx-translate/core';
 import { Account } from '../../core/models';
@@ -10,7 +11,7 @@ import { Modal } from '../../ui/modal';
  */
 @Component({
   selector: 'app-position-dialog',
-  imports: [Modal, TranslatePipe],
+  imports: [Modal, TranslatePipe, NgTemplateOutlet],
   template: `
     <app-modal [title]="(initial() ? 'position.editTitle' : 'position.addTitle') | translate" (closed)="cancelled.emit()">
       <form class="stack" (submit)="$event.preventDefault(); submit()">
@@ -58,20 +59,31 @@ import { Modal } from '../../ui/modal';
               <button type="button" [class.on]="limitKind() === 'CHF'" (click)="limitKind.set('CHF')">{{ 'savingsDialog.limitCHF' | translate }}</button>
               <button type="button" [class.on]="limitKind() === 'MONTHS'" (click)="limitKind.set('MONTHS')">{{ 'savingsDialog.limitMONTHS' | translate }}</button>
             </div>
-            <label>
-              {{ (limitKind() === 'CHF' ? 'savingsDialog.limitValueChf' : 'savingsDialog.limitValueMonths') | translate }}
-              <input type="number" min="0" step="any" [value]="limitValue()" (input)="limitValue.set(+$any($event.target).value)" />
-            </label>
+            <div class="form-grid">
+              <label>
+                {{ (limitKind() === 'CHF' ? 'savingsDialog.limitValueChf' : 'savingsDialog.limitValueMonths') | translate }}
+                <input type="number" min="0" step="any" [value]="limitValue()" (input)="limitValue.set(+$any($event.target).value)" />
+              </label>
+              <!-- no start balance field any more: the account moves up next to the limit -->
+              @if (startBalanceLocked()) { <ng-container *ngTemplateOutlet="accountField" /> }
+            </div>
           </div>
         }
 
-        <div class="form-grid">
-          <label>
-            {{ 'savingsDialog.startBalance' | translate }}
-            <input type="number" min="0" step="any" [value]="startBalance() ?? ''" [disabled]="startBalanceLocked()"
-                   [attr.title]="startBalanceLocked() ? ('savingsDialog.startBalanceLocked' | translate) : null"
-                   (input)="startBalance.set($any($event.target).value === '' ? null : +$any($event.target).value)" />
-          </label>
+        @if (!startBalanceLocked()) {
+          <div class="form-grid">
+            <label>
+              {{ 'savingsDialog.startBalance' | translate }}
+              <input type="number" min="0" step="any" [value]="startBalance() ?? ''"
+                     (input)="startBalance.set($any($event.target).value === '' ? null : +$any($event.target).value)" />
+            </label>
+            <ng-container *ngTemplateOutlet="accountField" />
+          </div>
+        } @else if (!limited()) {
+          <div class="form-grid"><ng-container *ngTemplateOutlet="accountField" /></div>
+        }
+
+        <ng-template #accountField>
           <label>
             {{ 'item.account' | translate }}
             <select (change)="accountId.set($any($event.target).value === '' ? null : +$any($event.target).value)">
@@ -79,7 +91,7 @@ import { Modal } from '../../ui/modal';
               @for (a of accounts(); track a.id) { <option [value]="a.id" [selected]="accountId() === a.id">{{ a.name }}</option> }
             </select>
           </label>
-        </div>
+        </ng-template>
 
         <label>
           {{ 'item.note' | translate }}
@@ -108,7 +120,7 @@ export class PositionDialog {
   readonly accounts = input<Account[]>([]);
   /** Names of the other positions: a name must be unique. */
   readonly takenNames = input<string[]>([]);
-  /** true if the start balance was saved before: it cannot be changed any more */
+  /** true if an amount was booked for the position: the start balance is hidden and cannot be changed any more */
   readonly startBalanceLocked = input(false);
   readonly done = output<PositionState>();
   readonly cancelled = output<void>();

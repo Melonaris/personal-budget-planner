@@ -263,16 +263,20 @@ public class BudgetController {
     }
 
     /**
-     * A start balance that was saved (above 0) cannot be changed any more: it is the opening entry of the position.
-     * The emergency fund is left out, its start balance follows the scenario's emergency balance.
+     * A start balance cannot be changed any more once it was saved (above 0) or the position has ledger entries:
+     * from then on the amount only changes through bookings. The emergency fund is left out, its start balance
+     * follows the scenario's emergency balance.
      */
     private void checkStartBalancesLocked(long id, List<TargetBody> body) {
         for (TargetRow old : scenarios.targets(id)) {
-            if (old.emergencyFund() || old.startBalance() == null || old.startBalance().signum() <= 0) {
+            boolean saved = old.startBalance() != null && old.startBalance().signum() > 0;
+            if (old.emergencyFund() || !(saved || ledger.hasEntries(old.name()))) {
                 continue;
             }
+            BigDecimal oldStart = old.startBalance() == null ? BigDecimal.ZERO : old.startBalance();
             body.stream().filter(t -> t.name().trim().equals(old.name()) && !t.emergencyFund()).findFirst().ifPresent(t -> {
-                if (t.startBalance() == null || t.startBalance().compareTo(old.startBalance()) != 0) {
+                BigDecimal newStart = t.startBalance() == null ? BigDecimal.ZERO : t.startBalance();
+                if (newStart.compareTo(oldStart) != 0) {
                     throw new ResponseStatusException(HttpStatus.CONFLICT, "START_BALANCE_LOCKED");
                 }
             });

@@ -5,6 +5,11 @@ New entries go under "Unreleased"; the release script gives them the version and
 
 ## [Unreleased]
 
+## [3.7.0] - 2026-12-06
+
+### Changed
+- Sparen positions: as soon as an amount has been booked for a position, the start amount field disappears and can no longer be changed; the account then sits next to the limit field.
+
 ## [3.6.0] - 2026-12-06
 
 ### Added
