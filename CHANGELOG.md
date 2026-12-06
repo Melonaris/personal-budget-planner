@@ -9,6 +9,8 @@ New entries go under "Unreleased"; the release script gives them the version and
 - Savings chart and savings detail: the dashed forecast line now rises in a straight line when the monthly saving is the same each month; the first segment no longer looks steeper than the rest.
 ### Added
 - A position with a note now shows a small note icon before its amount; hover it, focus it with the keyboard or tap it to read the note.
+### Added
+- Savings positions in the Sparen group can carry a note (edit it in the position window of the Sparen settings); a small note icon appears on hover and shows it, and the note is also shown in the position's detail window. Each budget keeps its own note, like its start balance.
 
 ## [3.3.3] - 2026-12-06
 

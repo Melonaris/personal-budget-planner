@@ -87,6 +87,7 @@ export interface Target {
   limitMonths: number | null;
   startBalance: number | null;
   roundingSink: boolean;
+  note: string | null;
 }
 
 export interface TargetBody {
@@ -101,6 +102,7 @@ export interface TargetBody {
   limitMonths: number | null;
   startBalance: number | null;
   roundingSink: boolean;
+  note?: string | null;
 }
 
 export interface GroupView {
