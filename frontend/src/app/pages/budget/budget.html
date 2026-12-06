@@ -96,6 +96,7 @@
                         @if (st.estimatedFrom !== null) { {{ 'tax.loadingEstimate' | translate: { year: st.estimatedFrom } }} }
                         {{ 'tax.loadingData' | translate }}
                       </span>
+                      <app-tax-queue [status]="st" />
                     </div>
                   </td>
                 </tr>
@@ -415,7 +416,7 @@
 }
 @if (scenarioDialog(); as d) {
   <app-scenario-dialog [scenario]="scenario()!" [savingsGroup]="savingsGroup()" [create]="d.create"
-                       (created)="onScenarioCreated($event)" (changed)="loadSelected()" (saved)="refreshAfterChange()"
+                       (created)="onScenarioCreated($event)" (saved)="refreshAfterChange()"
                        (closed)="scenarioDialog.set(null)" />
 }
 @if (detailTarget(); as dt) {

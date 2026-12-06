@@ -13,7 +13,6 @@ export interface Scenario {
   taxCivilStatus: string;
   taxDenomination: string;
   taxChildren: number;
-  taxPartnerIncome: number | null;
   taxWealth: number | null;
   safetyMargin: number;
   homeofficeDays: number;
@@ -256,10 +255,30 @@ export interface TaxStatus {
   wealthSource: 'LEDGER' | 'MANUAL' | null;
   /** rows are being fetched right now */
   loading: boolean;
-  /** waiting for the background fetch */
-  queued: boolean;
   /** a saved scenario uses these inputs, so they get fetched */
   planned: boolean;
+  /** place among the tables that wait for the fetch (null if this one does not wait) and how many wait */
+  queuePosition: number | null;
+  queueLength: number | null;
+  /** estimates, in seconds from now */
+  startsInSeconds: number | null;
+  doneInSeconds: number | null;
+  /** nothing goes out until then: BUDGET (limit per hour) or TOO_MANY_REQUESTS (the Bund asked to slow down) */
+  pausedUntil: string | null;
+  pauseReason: 'BUDGET' | 'TOO_MANY_REQUESTS' | null;
+  /** the wealth tax table of the household */
+  wealthTable: WealthTableStatus | null;
+}
+
+export interface WealthTableStatus {
+  state: 'OK' | 'MISSING';
+  fetched: number;
+  needed: number;
+  error: string | null;
+  loading: boolean;
+  queuePosition: number | null;
+  startsInSeconds: number | null;
+  doneInSeconds: number | null;
 }
 
 /** A place found by the search at the Federal Tax Administration. */
@@ -302,7 +321,6 @@ export interface TaxPreviewBody {
   taxCivilStatus: string;
   taxDenomination: string;
   taxChildren: number;
-  taxPartnerIncome: number | null;
   taxWealth: number | null;
 }
 
@@ -473,6 +491,8 @@ export interface SavingsChart {
   emergencyTarget: number | null;
   emergencyFund: string | null;
   projectionError: string | null;
+  /** about the wealth tax of the projected months, e.g. "WEALTH_TAX_CALCULATED:600000:2026-12" */
+  projectionWarnings: string[];
 }
 
 export interface CreditCurve {

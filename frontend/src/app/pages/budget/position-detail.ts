@@ -4,6 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import { ApiService, errorCode } from '../../core/api.service';
 import { Calculation, HistoryPoint, ProjectionPoint, Scenario, Target } from '../../core/models';
 import { currentMonth } from '../../core/forecast';
+import { monthText } from '../../core/month';
 import { changeLabel } from '../../core/savings';
 import { ChfPipe } from '../../core/chf.pipe';
 import { Modal } from '../../ui/modal';
@@ -66,6 +67,9 @@ type Action = 'ADD' | 'SUBTRACT' | 'ABSOLUTE';
           </div>
         }
 
+        @for (note of taxNotes(); track note) {
+          <p class="banner warn small" role="note">{{ note }}</p>
+        }
         @if (forecastMonth() && expected() === null && !loading()) {
           <p class="muted small" role="status">{{ 'detail.noForecast' | translate }}</p>
         }
@@ -237,6 +241,20 @@ export class PositionDetail {
     return changeLabel(delta, (k) => this.translate.instant(k));
   });
 
+  /** What the forecast says about its wealth tax: calculated beyond the table, or no wealth table at all. */
+  private readonly warnings = signal<string[]>([]);
+  protected readonly taxNotes = computed(() => {
+    if (!this.forecastMonth()) { return []; }
+    return this.warnings().flatMap((w) => {
+      const [code, highest, month] = w.split(':');
+      if (code === 'WEALTH_TAX_CALCULATED') {
+        return [this.translate.instant('detail.wealthTaxCalculated', {
+          month: monthText(month ?? ''), wealth: Number(highest).toLocaleString('de-CH') })];
+      }
+      return code === 'WEALTH_TAX_MISSING' ? [this.translate.instant('detail.wealthTaxMissing')] : [];
+    });
+  });
+
   private async load(until: string | null = this.forecastMonth()): Promise<void> {
     const request = ++this.chartRequest;
     this.loading.set(true);
@@ -247,10 +265,12 @@ export class PositionDetail {
       if (request !== this.chartRequest) { return; }
       this.history.set(chart.history);
       this.projection.set(chart.projection);
+      this.warnings.set(chart.projectionWarnings ?? []);
     } catch {
       if (request !== this.chartRequest) { return; }
       this.history.set([]);
       this.projection.set([]);
+      this.warnings.set([]);
     }
     this.loading.set(false);
   }

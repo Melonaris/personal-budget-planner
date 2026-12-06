@@ -21,6 +21,7 @@ import { SavingsDialog } from './savings-dialog';
 import { ScenarioDialog } from './scenario-dialog';
 import { toBody } from './tax-dialog';
 import { warningParts } from '../../core/warnings';
+import { TaxQueue } from './tax-queue';
 
 type NameAction = { kind: 'newGroup' } | { kind: 'renameGroup'; group: Group };
 
@@ -32,7 +33,7 @@ const CREDITS_ID = 0;
 /** Main page: pick a scenario, edit groups and items, see the monthly result. */
 @Component({
   selector: 'app-budget',
-  imports: [RouterLink, NgTemplateOutlet, TranslatePipe, ChfPipe, PctPipe, ItemDialog, ScenarioDialog, SavingsDialog, PositionDetail, NameDialog, DatePicker, CreditPicker, CreditInfo, CdkDropList, CdkDrag, CdkDragHandle, ElementInjector],
+  imports: [RouterLink, NgTemplateOutlet, TranslatePipe, ChfPipe, PctPipe, ItemDialog, ScenarioDialog, SavingsDialog, PositionDetail, TaxQueue, NameDialog, DatePicker, CreditPicker, CreditInfo, CdkDropList, CdkDrag, CdkDragHandle, ElementInjector],
   templateUrl: './budget.html',
   styleUrl: './budget.scss',
 })
@@ -59,7 +60,7 @@ export class BudgetPage {
   /** The tax status while the table of the selected scenario is loading or waiting for it, else null. */
   protected readonly taxLoading = computed(() => {
     const t = this.taxStatus();
-    return t && t.scenarioId === this.selectedId() && (t.status.loading || t.status.queued) ? t.status : null;
+    return t && t.scenarioId === this.selectedId() && (t.status.loading || t.status.queuePosition !== null) ? t.status : null;
   });
   private taxTimer: ReturnType<typeof setTimeout> | undefined;
   /** only the answer to the latest status request counts */

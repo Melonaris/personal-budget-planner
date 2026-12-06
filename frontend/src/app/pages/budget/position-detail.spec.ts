@@ -22,7 +22,7 @@ const chart = (balances: Record<string, number>): SavingsChart => ({
   started: true, startedOn: '2026-01-01', funds: ['Sparkonto'],
   history: [{ month: '2026-11', partial: false, balances: { Sparkonto: 1000 } }],
   projection: Object.entries(balances).map(([month, v]) => ({ month, balances: { Sparkonto: v } })),
-  emergencyTarget: null, emergencyFund: null, projectionError: null,
+  emergencyTarget: null, emergencyFund: null, projectionError: null, projectionWarnings: [],
 });
 
 describe('PositionDetail', () => {
@@ -141,6 +141,24 @@ describe('PositionDetail', () => {
     const labels = Array.from((f.nativeElement as HTMLElement).querySelectorAll('svg text.tick')).map((t) => t.textContent);
     expect(labels).toContain('2028');
     expect(labels.some((l) => /[a-z]{3}\.? \d\d/.test(l ?? ''))).toBe(false);   // no "Dez. 28" style labels
+  });
+
+  it('says that a wealth tax is calculated, not a table value, with the first month and the highest wealth', async () => {
+    savingsChart.mockReturnValue(of({ ...chart({ '2026-12': 1200, '2031-03': 5000 }), projectionWarnings: ['WEALTH_TAX_CALCULATED:600000:2029-04'] }));
+    const f = await open(true, '2031-03');
+    expect(text(f)).toContain('detail.wealthTaxCalculated');
+  });
+
+  it('says that the forecast has only the income tax without a wealth table', async () => {
+    savingsChart.mockReturnValue(of({ ...chart({ '2026-12': 1200, '2031-03': 5000 }), projectionWarnings: ['WEALTH_TAX_MISSING'] }));
+    const f = await open(true, '2031-03');
+    expect(text(f)).toContain('detail.wealthTaxMissing');
+  });
+
+  it('shows no tax note for today, only for a forecast', async () => {
+    savingsChart.mockReturnValue(of({ ...chart({ '2026-12': 1200 }), projectionWarnings: ['WEALTH_TAX_MISSING'] }));
+    const f = await open(true, null);
+    expect(text(f)).not.toContain('detail.wealthTaxMissing');
   });
 
   it('says so when no forecast could be calculated', async () => {

@@ -36,7 +36,7 @@ Never committed (see `.gitignore`): `.env`, the original spreadsheet, logs, back
 | Calculation engine (`backend/src/main/java/ch/personalbudget/calc`) | Done, 26 unit tests |
 | Database schema (Flyway `V1__init.sql`) and data access | Done |
 | Login (password only, bcrypt hash from the settings, sessions in the database, CSRF, rate limit), demo data | Done |
-| REST API: scenarios (copy/save), groups, items, savings targets, employers + yearly settings, municipalities, tax table import, calculation | Done, 14 integration tests against a real PostgreSQL |
+| REST API: scenarios (copy/save), groups, items, savings targets, employers + yearly settings, municipalities, calculation | Done, 14 integration tests against a real PostgreSQL |
 | Credits (of the user, added to scenarios; draws, yearly interest, deferred repayment, paid off) and bank accounts (assign items, credits, savings targets; monthly transfer summary): database, API, UI | Done, 14 more backend tests |
 | Salary-change view (log with change in CHF and %, step chart): database, API, UI | Done, 14 more backend tests, 4 more frontend tests |
 | Charts page "Diagramme" (cost breakdown, savings over time with booked history + projection, credit balance curve) and the savings ledger: database, API, UI | Done, 20 more backend tests, 6 more frontend tests |
@@ -257,12 +257,12 @@ header: read the `XSRF-TOKEN` cookie and send its value as `X-XSRF-TOKEN`.
 | `GET /api/scenarios/{id}/transfers` | What flows to each account per month |
 | `GET/POST /api/salary-changes`, `PUT/DELETE /api/salary-changes/{id}` | Salary-change log (date, employer, new monthly gross). Never feeds the budget. |
 | `GET /api/ledger`, `POST /api/ledger/opening`, `POST /api/ledger/entries`, `DELETE /api/ledger/entries/{id}`, `PUT /api/ledger/emergency-balance` | Savings ledger (real balances). Opening balances are entered once. The app books the base budget's monthly amounts at each month-end (missed months are caught up and flagged). You add withdrawals, extra deposits and corrections; only those can be deleted. |
-| `GET /api/scenarios/{id}/savings-chart?horizon=THIS_YEAR\|NEXT_YEAR\|FIVE_YEARS` | Booked history plus projection per fund |
+| `GET /api/scenarios/{id}/savings-chart?horizon=THIS_YEAR\|NEXT_YEAR\|FIVE_YEARS` | Booked history plus projection per fund. With `until=YYYY-MM` (up to 50 years ahead) the projection runs to that month; `projectionWarnings` says if the wealth tax was calculated beyond its table or is missing |
 | `GET /api/credits/{id}/curve` | Balance per month: grows at each year end until the repayment starts, then falls to 0 |
 | `GET/POST /api/municipalities` | Tax municipalities. `POST` takes an optional `estvId` (ESTV location id) |
 | `GET /api/municipalities/search?q=8887 Mels&year=2026` | Looks a place up at the ESTV (one request, at most one per second); returns `locationId`, `city`, `canton`, `zip` |
-| `GET/PUT /api/scenarios/{id}/tax-table` | Tax table of the scenario's municipality, year and tax profile (manual import) |
-| `GET /api/scenarios/{id}/tax-status`, `POST /api/scenarios/{id}/tax-status/retry` | State of the table (OK / ESTIMATE / MISSING), fetch progress, last error; "retry now" |
+| `GET /api/scenarios/{id}/tax-table` | Income tax table of the scenario's municipality, year and tax profile (read only: the app fetches it) |
+| `GET /api/scenarios/{id}/tax-status`, `POST /api/scenarios/{id}/tax-status/retry` | State of the income table (OK / ESTIMATE / MISSING) and of the wealth table, fetch progress, place in the queue and time estimates, pause (`pausedUntil`, `pauseReason`), last error; "retry now" |
 | `GET/PUT /api/settings` | Birthday (age for the tax request) |
 | `GET /api/tasks`, `POST /api/tasks/{id}/done`, `POST /api/tasks/{id}/reopen` | Task list ("Aufgaben"): open and done tasks. Due tasks are created when the list is opened, at startup and every night |
 | `GET /api/wealth/{taxYear}` | Wealth on 31 Dec of the year before (from the savings ledger) |
@@ -276,23 +276,32 @@ profile needs its own tax table.
 
 The app fetches the tax tables from the ESTV calculator itself (rules: `REQUIREMENTS.md` section 5.8). It sends
 only tax inputs (municipality, year, civil status, denomination, children, age, net income, wealth), one request
-every 5 seconds, in the background. While a table is incomplete the latest complete table of the same municipality
-and household is used and marked as an estimate. Settings (`application.yml` / environment):
+every 5 seconds, in the background. The tax of a year is the **income tax** (income table, fetched at wealth 0) plus
+the **wealth tax** (wealth table per municipality, year and household, fetched at income 0: wealth 20'000 to 600'000
+in steps of 20'000). The budget page shows the total. While a table is incomplete the latest complete income table of
+the same municipality and household is used and marked as an estimate; without a wealth table the income tax alone is
+used, with a warning. At most 61 requests go out in any hour (all of them are kept in the database), and the missing
+tables form a queue whose place and expected times are shown in the tax dialogs. Settings (`application.yml` /
+environment, e.g. `APP_TAX_MAX_REQUESTS_PER_HOUR`):
 
 | Setting | Default | Meaning |
 |---|---|---|
 | `app.tax.fetch-enabled` | `true` | `false` switches the fetch off (tests do this) |
-| `app.tax.from` / `to` / `step` | 65000 / 140000 / 2500 | net income steps of a table |
+| `app.tax.from` / `to` / `step` | 65000 / 140000 / 2500 | net income steps of an income table |
+| `app.tax.wealth-step` / `wealth-to` | 20000 / 600000 | wealth steps of a wealth table (from one step up to `wealth-to`) |
+| `app.tax.max-requests-per-hour` | 61 | requests to the ESTV in any rolling hour |
 | `app.tax.delay` | `PT5S` | pause between requests |
 | `app.tax.max-delay` | `PT5M` | longest pause after "too many requests" |
 | `app.tax.retry-after-failure` | `PT6H` | when a failed table is tried again |
 | `app.tax.retry-year-missing` | `P14D` | re-check while the ESTV has no rates for the year |
 | `app.estv.base-url` | the ESTV URL | for tests with a fake server |
 
-The ESTV service is internal and undocumented: if it changes, the fetch fails with an error shown in the tax dialog
-and the manual import still works. A change of the birthday, wealth, household data or municipality creates a new table profile, so a new table is fetched
-(the old one serves as estimate meanwhile). Tables are keyed by **net** income; tables saved before that change
-(gross steps) are kept in the database but not used.
+The ESTV service is internal and undocumented: if it changes, the fetch fails with an error shown in the tax dialog.
+A change of the birthday, household data or municipality creates a new table, so a new one is fetched (the old one
+serves as estimate meanwhile). Income tables are keyed by **net** income and fetched at wealth 0; tables saved
+before the wealth table existed are used as estimates until the new ones are there (31 requests per budget and year).
+Tables saved with gross steps (before the net keying) are kept in the database but not used. The demo seeds one
+invented income table and one invented wealth table for every municipality.
 
 ## Data and privacy
 

@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
   Account, AccountBody, AccountTransfer, Calculation, CreditBody, CreditCurve, CreditView, Horizon, LedgerEntry, LedgerEntryBody, LedgerView, SavingsChart, SalaryChange, SalaryChangeBody, SalaryChangeView, Employer, EmployerView, Group, Item, ItemBody, Municipality, Scenario,
-  ScenarioBody, ScenarioDetail, Target, TargetBody, TaxRow, TaxStatus, TaxPreview, TaxPreviewBody, PersonalSettings, Task, TaskOverview, EstvLocation, WealthView, DeductionBody, EmployerBody,
+  ScenarioBody, ScenarioDetail, Target, TargetBody, TaxStatus, TaxPreview, TaxPreviewBody, PersonalSettings, Task, TaskOverview, EstvLocation, WealthView, DeductionBody, EmployerBody,
 } from './models';
 
 /** One place for every backend call. */
@@ -145,12 +145,6 @@ export class ApiService {
     let params = new HttpParams().set('q', q);
     if (year !== null) { params = params.set('year', year); }
     return this.http.get<EstvLocation[]>('/api/municipalities/search', { params });
-  }
-  taxTable(scenarioId: number): Observable<{ year: number; municipalityId: number; rows: TaxRow[] }> {
-    return this.http.get<{ year: number; municipalityId: number; rows: TaxRow[] }>(`/api/scenarios/${scenarioId}/tax-table`);
-  }
-  importTaxTable(scenarioId: number, rows: TaxRow[]): Observable<{ imported: number }> {
-    return this.http.put<{ imported: number }>(`/api/scenarios/${scenarioId}/tax-table`, { rows });
   }
   taxStatus(scenarioId: number): Observable<TaxStatus> {
     return this.http.get<TaxStatus>(`/api/scenarios/${scenarioId}/tax-status`);

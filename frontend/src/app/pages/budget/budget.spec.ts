@@ -24,7 +24,7 @@ const calculation = {
 } as Calculation;
 const chart: SavingsChart = {
   started: true, startedOn: '2026-01-01', funds: ['Sparkonto'], history: [], projection: [],
-  emergencyTarget: null, emergencyFund: null, projectionError: null,
+  emergencyTarget: null, emergencyFund: null, projectionError: null, projectionWarnings: [],
 };
 
 describe('BudgetPage forecast picker', () => {
@@ -48,7 +48,7 @@ describe('BudgetPage forecast picker', () => {
             scenario: () => of(detail),
             calculation: () => of(calculation),
             calculationWithoutTax: () => of(calculation),
-            taxStatus: () => of({ state: 'OK', loading: false, queued: false, planned: true, fetched: 31, needed: 31 }),
+            taxStatus: () => of({ state: 'OK', loading: false, queuePosition: null, planned: true, fetched: 31, needed: 31 }),
             ledger: () => of({ state: { started: true }, entries: [] }),
             savingsChart,
           },

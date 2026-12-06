@@ -1,12 +1,13 @@
-import { Component, DestroyRef, OnChanges, OnInit, inject, input, output, signal } from '@angular/core';
+import { Component, DestroyRef, OnChanges, OnInit, inject, input, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService } from '../../core/api.service';
 import { ChfPipe } from '../../core/chf.pipe';
-import { Municipality, Scenario, ScenarioBody, TaxPreviewBody, TaxRow, TaxStatus, WealthView } from '../../core/models';
+import { Municipality, Scenario, ScenarioBody, TaxPreviewBody, TaxStatus, WealthView } from '../../core/models';
 import { MunicipalitySearch } from '../../ui/municipality-search';
+import { TaxQueue } from './tax-queue';
 import { TaxTableDialog } from './tax-table-dialog';
 
 export const CIVIL_STATUSES = ['LEDIG', 'VERHEIRATET', 'GESCHIEDEN', 'VERWITWET', 'EINGETRAGENE_PARTNERSCHAFT'];
@@ -17,22 +18,6 @@ export function toBody(s: Scenario): ScenarioBody {
   return body;
 }
 
-/** Parses pasted lines like "40000;2621", "40000 2621" or "40'000, 2'621" into tax rows. */
-export function parseTaxRows(text: string): TaxRow[] {
-  const rows: TaxRow[] = [];
-  for (const line of text.split(/\r?\n/)) {
-    const clean = line.replace(/['’]/g, '').trim();
-    if (clean === '') { continue; }
-    const parts = clean.split(/[;\t ,]+/).filter((p) => p !== '');
-    const income = Number(parts[0]);
-    const tax = Number(parts[1]);
-    if (parts.length >= 2 && Number.isFinite(income) && Number.isFinite(tax)) {
-      rows.push({ income, tax });
-    }
-  }
-  return rows;
-}
-
 /**
  * The tax inputs of ONE scenario (municipality, civil status, children, ...). A scenario with different values needs
  * its own tax table, shown by the "Steuertabelle" button. The inputs are saved together with the rest of the scenario
@@ -40,7 +25,7 @@ export function parseTaxRows(text: string): TaxRow[] {
  */
 @Component({
   selector: 'app-tax-section',
-  imports: [ReactiveFormsModule, TranslatePipe, MunicipalitySearch, TaxTableDialog, ChfPipe],
+  imports: [ReactiveFormsModule, TranslatePipe, MunicipalitySearch, TaxTableDialog, TaxQueue, ChfPipe],
   template: `
       <div class="stack" [formGroup]="form">
         <div class="municipality">
@@ -48,7 +33,7 @@ export function parseTaxRows(text: string): TaxRow[] {
             <span class="title">
               {{ 'tax.municipality' | translate }}
               <!-- only a visual cue: the status line below says the same in words -->
-              @if (status()?.loading || status()?.queued) {
+              @if (status()?.loading || status()?.queuePosition) {
                 <span class="spinner" aria-hidden="true" [title]="'tax.progress' | translate"></span>
               }
             </span>
@@ -67,9 +52,8 @@ export function parseTaxRows(text: string): TaxRow[] {
           <div class="fetch small" role="status">
             @if (st.state === 'OK') {
               <span class="muted">{{ 'tax.dataReady' | translate }}</span>
-            } @else if (st.loading || st.queued) {
-              <span>{{ (st.loading ? 'tax.statusFetching' : 'tax.statusQueued') | translate: { name: municipalityName(), fetched: st.fetched, needed: st.needed } }}</span>
-              <progress [value]="st.fetched" [max]="st.needed" [attr.aria-label]="'tax.progress' | translate"></progress>
+            } @else if (st.loading || st.queuePosition !== null) {
+              <app-tax-queue [status]="st" />
             } @else if (!st.planned) {
               <span class="muted">{{ 'tax.dataAfterSave' | translate }}</span>
             } @else if (st.error) {
@@ -77,6 +61,10 @@ export function parseTaxRows(text: string): TaxRow[] {
             } @else {
               <span class="muted">{{ 'tax.dataIncomplete' | translate: { fetched: st.fetched, needed: st.needed } }}</span>
             }
+            @if (st.state === 'OK' && st.wealthTable && st.wealthTable.state !== 'OK') {
+              <app-tax-queue [status]="st" />
+            }
+            @if (st.pausedUntil && st.state === 'OK') { <app-tax-queue [status]="st" /> }
           </div>
         }
 
@@ -101,10 +89,6 @@ export function parseTaxRows(text: string): TaxRow[] {
           </label>
         </div>
         <div class="form-grid money">
-          <label>
-            {{ 'tax.partnerIncome' | translate }}
-            <input type="number" min="0" step="100" placeholder="0" formControlName="taxPartnerIncome" />
-          </label>
           <!-- the savings ledger wins; the field only counts while it has no values -->
           @if (wealth(); as w) {
             @if (w.source === 'LEDGER') {
@@ -124,16 +108,13 @@ export function parseTaxRows(text: string): TaxRow[] {
       </div>
 
       @if (table(); as t) {
-        <app-tax-table-dialog [scenarioId]="scenario().id" [municipalityName]="t.name" [query]="t.query" [saved]="t.saved" [manual]="t.manual"
-                              (changed)="changed.emit()" (closed)="table.set(null)" />
+        <app-tax-table-dialog [scenarioId]="scenario().id" [municipalityName]="t.name" [query]="t.query" [saved]="t.saved"
+                              (closed)="table.set(null)" />
       }
   `,
   styles: `
-    /* the ledger text below the wealth must not push the partner income down */
-    .money { align-items: start; }
     .wealth { margin: .35rem 0 0; font-weight: 600; }
     .fetch { display: flex; flex-direction: column; gap: .25rem; }
-    progress { width: 100%; height: .6rem; accent-color: var(--primary); }
     .municipality { display: flex; align-items: flex-end; gap: .5rem; }
     .title { display: flex; align-items: center; gap: .4rem; }
     /* quiet until hovered, so it does not compete with the form fields */
@@ -149,7 +130,6 @@ export class TaxSection implements OnInit, OnChanges {
   readonly year = input.required<number>();
   /** A new scenario is being set up: `scenario` is the one it is copied from. */
   readonly create = input(false);
-  readonly changed = output<void>();
 
   private readonly api = inject(ApiService);
   private readonly destroyRef = inject(DestroyRef);
@@ -162,14 +142,13 @@ export class TaxSection implements OnInit, OnChanges {
   protected readonly wealth = signal<WealthView | null>(null);
   /** the tax year the wealth was last asked for */
   private wealthYear: number | null = null;
-  protected readonly table = signal<{ name: string; query: TaxPreviewBody; saved: boolean; manual: boolean } | null>(null);
+  protected readonly table = signal<{ name: string; query: TaxPreviewBody; saved: boolean } | null>(null);
 
   readonly form = inject(FormBuilder).group({
     municipalityId: [null as number | null],
     taxCivilStatus: ['LEDIG', Validators.required],
     taxDenomination: ['KONFESSIONSLOS', Validators.required],
     taxChildren: [0, [Validators.required, Validators.min(0), Validators.max(30)]],
-    taxPartnerIncome: [null as number | null, Validators.min(0)],
     taxWealth: [null as number | null, Validators.min(0)],
   });
 
@@ -177,7 +156,7 @@ export class TaxSection implements OnInit, OnChanges {
     const s = this.scenario();
     this.form.patchValue({
       municipalityId: s.municipalityId, taxCivilStatus: s.taxCivilStatus, taxDenomination: s.taxDenomination,
-      taxChildren: s.taxChildren, taxPartnerIncome: s.taxPartnerIncome, taxWealth: s.taxWealth,
+      taxChildren: s.taxChildren, taxWealth: s.taxWealth,
     });
     this.form.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => void this.loadStatus());
     // the fetch runs in the background: keep asking until the data is complete
@@ -217,7 +196,7 @@ export class TaxSection implements OnInit, OnChanges {
     return {
       municipalityId: v.municipalityId, year, taxCivilStatus: v.taxCivilStatus ?? 'LEDIG',
       taxDenomination: v.taxDenomination ?? 'KONFESSIONSLOS', taxChildren: v.taxChildren ?? 0,
-      taxPartnerIncome: v.taxPartnerIncome ?? null, taxWealth: v.taxWealth ?? null,
+      taxWealth: v.taxWealth ?? null,
     };
   }
 
@@ -249,8 +228,7 @@ export class TaxSection implements OnInit, OnChanges {
     if (!query || !m) { return; }
     const s = this.scenario();
     const saved = !this.create() && (Object.keys(query) as (keyof TaxPreviewBody)[]).every((k) => query[k] === s[k]);
-    // a place without an id of the Federal Tax Administration was entered by hand and not found there yet
-    this.table.set({ name: m.name, query, saved, manual: !m.estvId });
+    this.table.set({ name: m.name, query, saved });
   }
 
   protected municipalityAdded(m: Municipality): void {
@@ -266,7 +244,6 @@ export class TaxSection implements OnInit, OnChanges {
       taxCivilStatus: v.taxCivilStatus ?? 'LEDIG',
       taxDenomination: v.taxDenomination ?? 'KONFESSIONSLOS',
       taxChildren: v.taxChildren ?? 0,
-      taxPartnerIncome: v.taxPartnerIncome ?? null,
       taxWealth: v.taxWealth ?? null,
     };
   }

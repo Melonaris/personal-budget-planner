@@ -172,6 +172,8 @@
   "warning": {
     "TAX_ABOVE_TABLE": "Das Einkommen liegt über der obersten Stufe der Steuertabelle. Es wird die letzte Stufe verwendet, die Steuern sind vermutlich zu tief.",
     "SHORTFALL": "Der Überschuss reicht nicht für die Säule 3a. Es wird nichts auf die Konten verteilt.",
+    "WEALTH_TAX_CALCULATED": "Vermögenssteuer berechnet, kein Tabellenwert: Das Vermögen liegt über CHF {{value}}, der höchsten Stufe der Steuertabelle. Die Steuer wird mit dem Anstieg der letzten Stufen weitergerechnet.",
+    "WEALTH_TAX_MISSING": "Es gibt noch keine Vermögenssteuertabelle für diese Angaben: Die Steuer enthält nur die Einkommenssteuer.",
     "TAX_ESTIMATED": "Die Steuern sind eine Schätzung auf Basis der Steuertarife von {{value}}. Die genaue Steuertabelle fehlt noch."
   },
   "savings": {
@@ -206,7 +208,6 @@
     "civilStatus": "Zivilstand",
     "denomination": "Konfession",
     "children": "Kinder",
-    "partnerIncome": "Einkommen Partner/in (CHF pro Jahr)",
     "wealth": "Vermögen (CHF)",
     "wealthFromLedger": "Aus dem Sparverlauf, Stand {{date}} (ohne Säule 3a und andere Fixbeträge).",
     "tableTitle": "Steuertabelle",
@@ -215,21 +216,24 @@
     "tableFor": "Steuertabelle {{name}}",
     "income": "Netto-Einkommen pro Jahr",
     "amount": "Steuer pro Jahr",
-    "savedOnly": "Abruf und Import sind erst möglich, wenn diese Angaben gespeichert sind.",
+    "savedOnly": "Der Abruf ist erst möglich, wenn diese Angaben gespeichert sind.",
     "noTable": "Für diese Angaben gibt es noch keine Steuertabelle und keine Schätzung.",
     "tableOk": "Steuertabelle vorhanden: {{count}} Stufen von {{from}} bis {{to}}.",
-    "import": "Steuertabelle manuell hinzufügen",
-    "importHelp": "Pro Zeile eine Stufe: Netto-Jahreseinkommen (nach Abzügen) und Steuer pro Jahr, getrennt durch Semikolon, Komma, Tab oder Leerzeichen.",
-    "importButton": "Importieren",
-    "importNothing": "Keine gültigen Zeilen gefunden.",
-    "importDone": "{{count}} Stufen importiert.",
     "statusEstimate": "Es wird eine Schätzung auf Basis der Steuertarife von {{year}} verwendet.",
-    "statusFetching": "Steuertabelle für {{name}} wird im Hintergrund geladen: {{fetched}} von {{needed}} Stufen.",
-    "statusQueued": "Steuertabelle für {{name}} wartet auf den Abruf: {{fetched}} von {{needed}} Stufen.",
     "progress": "Fortschritt beim Laden der Steuerdaten",
     "dataReady": "Steuerdaten sind vorhanden.",
     "dataAfterSave": "Die Steuerdaten werden nach dem Speichern geladen.",
     "dataIncomplete": "Steuerdaten unvollständig: {{fetched}} von {{needed}} Stufen.",
+    "queue": {
+      "waiting": "In der Warteschlange: Position {{position}} von {{length}}, startet in {{start}}.",
+      "loading": "Wird geladen: {{fetched}} von {{needed}} Zeilen, fertig in {{done}}.",
+      "wealthWaiting": "Vermögenssteuertabelle in der Warteschlange: Position {{position}} von {{length}}, startet in {{start}}.",
+      "wealthLoading": "Vermögenssteuertabelle wird geladen: {{fetched}} von {{needed}} Zeilen, fertig in {{done}}.",
+      "paused": {
+        "BUDGET": "Pausiert bis {{time}}, damit der Steuerrechner des Bundes nicht zu oft angefragt wird.",
+        "TOO_MANY_REQUESTS": "Pausiert bis {{time}}: Der Bund hat gebeten, langsamer anzufragen."
+      }
+    },
     "retry": "Jetzt erneut versuchen",
     "retryAsked": "Der Abruf wurde angestossen.",
     "statusInputs": "Verwendet: Alter {{age}}, Vermögen CHF {{wealth}} ({{source}}).",
@@ -245,6 +249,13 @@
       "TOO_MANY_REQUESTS": "Der Bund hat zu viele Anfragen gemeldet. Der Abruf pausiert und wird später wiederholt.",
       "ESTV_ERROR": "Der Abruf beim Bund ist fehlgeschlagen. Er wird später wiederholt."
     }
+  },
+  "duration": {
+    "underMinute": "weniger als eine Minute",
+    "oneMinute": "ca. 1 Minute",
+    "minutes": "ca. {{n}} Minuten",
+    "hours": "ca. {{h}} Std.",
+    "hoursMinutes": "ca. {{h}} Std. {{m}} Min."
   },
   "civil": {
     "LEDIG": "ledig",
@@ -625,6 +636,8 @@
     "today": "Heute",
     "growth": "Wachstum",
     "limitReachedMark": "Limite erreicht",
+    "wealthTaxCalculated": "Vermögenssteuer berechnet, kein Tabellenwert: Ab {{month}} liegt das Vermögen über CHF {{wealth}}, der höchsten Stufe der Steuertabelle. Die Steuer wird mit dem Anstieg der letzten Stufen weitergerechnet.",
+    "wealthTaxMissing": "Es gibt noch keine Vermögenssteuertabelle: Die Prognose rechnet nur mit der Einkommenssteuer.",
     "noForecast": "Für diesen Monat kann keine Prognose berechnet werden.",
     "forecastReadOnly": "Im Ausblick kann der Saldo nicht geändert werden. Wechsle zurück zu heute, um zu buchen.",
     "notStarted": "Der Sparverlauf läuft noch nicht. Starte ihn mit den Startbeträgen deiner Positionen, dann kannst du hier Beträge buchen.",
