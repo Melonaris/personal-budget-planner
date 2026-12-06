@@ -108,11 +108,10 @@
             <p class="row">
               @if (!full) {
                 <span class="chip"><ng-container *ngTemplateOutlet="pending" /> % {{ 'calc.ofDisposable' | translate }}</span>
+              } @else if (r.lowSavings) {
+                <span class="chip bad">{{ lowText(r.surplusPercent) }}</span>
               } @else if (r.surplusPercent !== null) {
-                <span class="chip" [class.ok]="!r.lowSavings" [class.bad]="r.lowSavings">{{ r.surplusPercent }} % {{ 'calc.ofDisposable' | translate }}</span>
-              }
-              @if (r.lowSavings) {
-                <span class="small bad-text">{{ 'calc.lowSavings' | translate: { threshold: (scenario()!.savingsThreshold | pct: 0) } }}</span>
+                <span class="chip ok">{{ percentText(r.surplusPercent) }} % {{ 'calc.ofDisposable' | translate }}</span>
               }
             </p>
           }
@@ -132,17 +131,15 @@
             <span>{{ 'savings.title' | translate }}</span>
             @if (!full) {
               <span class="chip" [title]="'% ' + ('calc.ofDisposable' | translate)"><ng-container *ngTemplateOutlet="pending" /> %</span>
+            } @else if (r.lowSavings) {
+              <span class="chip bad">{{ lowText(r.surplusPercent) }}</span>
             } @else if (r.surplusPercent !== null) {
-              <span class="chip" [class.ok]="!r.lowSavings" [class.bad]="r.lowSavings"
-                    [title]="r.surplusPercent + ' % ' + ('calc.ofDisposable' | translate)">{{ r.surplusPercent }} %</span>
+              <span class="chip ok" [title]="percentText(r.surplusPercent) + ' % ' + ('calc.ofDisposable' | translate)">{{ percentText(r.surplusPercent) }} %</span>
             }
             <span class="grow num">@if (full) { {{ r.surplus | chf }} } @else { <ng-container *ngTemplateOutlet="pending" /> }</span>
           </h2>
           <!-- touch screens have no tooltip: say what the percentage is of -->
-          @if (r.surplusPercent !== null) { <p class="of-note muted small">{{ r.surplusPercent }} % {{ 'calc.ofDisposable' | translate }}</p> }
-          @if (r.lowSavings) {
-            <p class="small bad-text">{{ 'calc.lowSavings' | translate: { threshold: (scenario()!.savingsThreshold | pct: 0) } }}</p>
-          }
+          @if (r.surplusPercent !== null) { <p class="of-note muted small">{{ percentText(r.surplusPercent) }} % {{ 'calc.ofDisposable' | translate }}</p> }
           <table class="kv">
             <tbody>
               @for (t of primaryRows(); track t.id) {

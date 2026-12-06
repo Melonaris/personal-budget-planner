@@ -193,6 +193,8 @@ class BudgetCalculatorTest {
                 DemoData.params(), DemoData.plan("0"));
         // surplus 866.45 = 18.2 % -> low
         assertThat(r2.lowSavings()).isTrue();
+        // shown rounded down: 18.2 % reads 18, never 19 or 20 while the target is missed
+        assertThat(r2.surplusPercent()).isEqualByComparingTo("18");
     }
 
     // ---- savings split ----

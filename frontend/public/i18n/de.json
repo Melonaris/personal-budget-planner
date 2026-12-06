@@ -165,7 +165,9 @@
     "costs": "Kosten",
     "surplus": "Überschuss",
     "ofDisposable": "vom Netto nach Steuern",
-    "lowSavings": "Unter dem Ziel von {{threshold}}."
+    "belowTarget": "{{percent}} %: Sparziel von {{threshold}} nicht erreicht.",
+    "belowTargetNoPercent": "Sparziel von {{threshold}} nicht erreicht.",
+    "lessThanOne": "<1"
   },
   "warning": {
     "TAX_ABOVE_TABLE": "Das Einkommen liegt über der obersten Stufe der Steuertabelle. Es wird die letzte Stufe verwendet, die Steuern sind vermutlich zu tief.",

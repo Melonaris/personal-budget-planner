@@ -94,6 +94,19 @@ export class BudgetPage {
   protected readonly shown = computed(() => this.calc() ?? this.partial());
   /** The Sparen group of this scenario; hidden = also no Sparen card. */
   protected readonly savingsGroup = computed(() => this.detail()?.groups.find((g) => g.group.kind === 'SAVINGS') ?? null);
+  /** The share as shown: below 1 % it reads "<1" (the value itself is already rounded down). */
+  protected percentText(p: number): string {
+    return p >= 0 && p < 1 ? this.translate.instant('calc.lessThanOne') : String(p);
+  }
+
+  /** The text of the red pill: the share and that the target is missed, one thing instead of two. */
+  protected lowText(p: number | null): string {
+    const threshold = new PctPipe().transform(this.scenario()!.savingsThreshold, 0);
+    return p === null
+      ? this.translate.instant('calc.belowTargetNoPercent', { threshold })
+      : this.translate.instant('calc.belowTarget', { percent: this.percentText(p), threshold });
+  }
+
   protected readonly savingsHidden = computed(() => this.savingsGroup()?.group.hidden ?? false);
   /** Sum of the members of the Sparen group: primary amounts, the split and its own positions. */
   protected readonly savingsTotal = computed(() => this.result()?.savingsTotal ?? 0);
