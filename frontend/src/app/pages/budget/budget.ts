@@ -70,6 +70,8 @@ export class BudgetPage {
   protected readonly itemDialog = signal<{ item: Item | null; groupId: number; savings: boolean } | null>(null);
   /** Groups that are folded to their title and sum (all groups start expanded). */
   protected readonly collapsedGroups = signal<ReadonlySet<number>>(new Set());
+  /** lights up the positions marked "notwendig" and greys out the others; only changes how the page looks */
+  protected readonly highlightEssential = signal(false);
   /** The scenario dialog: settings of the selected scenario, or a new copy of it. */
   protected readonly scenarioDialog = signal<{ create: boolean } | null>(null);
   protected readonly savingsOpen = signal(false);
