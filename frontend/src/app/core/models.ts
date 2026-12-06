@@ -166,6 +166,8 @@ export interface Calculation {
   emergencyFromLedger: boolean;
   /** sum of the credit payments that count today */
   creditsTotal: number;
+  /** the part of the yearly tax that is wealth tax; the rest is income tax. Null while there is no tax. */
+  wealthTaxYearly: number | null;
 }
 
 /** thirteenthMonths is empty when the 13th salary is spread over all payments, else the months (1 to 12) it is paid in. */

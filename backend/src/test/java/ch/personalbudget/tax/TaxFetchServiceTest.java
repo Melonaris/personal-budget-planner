@@ -480,6 +480,7 @@ class TaxFetchServiceTest {
         var calc = calculation.calculate(base.id());
         // the demo wealth table has 98 at 100'000
         assertThat(calc.result().taxYearly()).isEqualByComparingTo(before.add(BigDecimal.valueOf(98)));
+        assertThat(calc.wealthTaxYearly()).isEqualByComparingTo(BigDecimal.valueOf(98)); // the part of the tax for the hover card
         assertThat(calc.warnings()).noneMatch(w -> w.startsWith("WEALTH_TAX"));
     }
 

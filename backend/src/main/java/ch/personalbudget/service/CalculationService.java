@@ -64,10 +64,11 @@ public class CalculationService {
      * emergencyBalance is the balance the calculation used: the ledger balance of the emergency fund if the
      * savings ledger has one, else the value saved on the scenario. emergencyFromLedger tells which.
      * creditsTotal is the sum of the credit payments that count today.
+     * wealthTaxYearly is the part of the yearly tax that is wealth tax (the rest is income tax); null without tax.
      */
     public record Calculation(BudgetCalculator.Result result, List<String> warnings,
                               Map<Long, BigDecimal> itemMonthly, BigDecimal emergencyBalance,
-                              boolean emergencyFromLedger, BigDecimal creditsTotal) {
+                              boolean emergencyFromLedger, BigDecimal creditsTotal, BigDecimal wealthTaxYearly) {
     }
 
     /**
@@ -127,7 +128,7 @@ public class CalculationService {
     public Calculation calculateWithoutTax(long scenarioId) {
         Calculation c = calculate(load(scenarioId, false));
         return new Calculation(c.result().withoutTax(), List.of(), c.itemMonthly(), c.emergencyBalance(),
-                c.emergencyFromLedger(), c.creditsTotal());
+                c.emergencyFromLedger(), c.creditsTotal(), null);
     }
 
     private Calculation calculate(Input in) {
@@ -168,7 +169,8 @@ public class CalculationService {
         }
         return new Calculation(r.rounded(API_SCALE), warnings, itemMonthly, Money.round(emergency.amount(), API_SCALE),
                 emergency.fromLedger(), in.credits().stream().filter(BudgetCredit::countsNow)
-                .map(c -> c.summary().monthlyPayment()).reduce(BigDecimal.ZERO, BigDecimal::add));
+                .map(c -> c.summary().monthlyPayment()).reduce(BigDecimal.ZERO, BigDecimal::add),
+                Money.round(wealthTax.tax(), API_SCALE));
     }
 
     private static BigDecimal orZero(BigDecimal v) {
