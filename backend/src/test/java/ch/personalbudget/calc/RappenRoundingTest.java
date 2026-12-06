@@ -426,7 +426,7 @@ class RappenRoundingTest {
 
     @Test
     void aLimitInMonthsCountsThePrimaryAmountInWholeRappen() {
-        var primary = new SavingsTarget("P", bd(0), false, Rule.PRIMARY, bd("100"), 4, null, null, bd(0));
+        var primary = new SavingsTarget("P", bd(0), false, Rule.PRIMARY, bd("100"), 4, null, null, bd(0)).withEssential(true); // only a notwendig Fixbetrag counts
         var months = new SavingsTarget("A", bd("1"), false, Rule.PERCENT, bd(0), null, 3, bd(0));
         var r = budget("100", List.of(Item.fixed("Miete", "10", Interval.MONTHLY, true)), primary, months);
         is(r.positions().get("A").limit(), "130.02"); // 3 x (10 + 33.34)
