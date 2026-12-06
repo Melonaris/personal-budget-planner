@@ -98,6 +98,11 @@ import { Modal } from '../../ui/modal';
           <input [value]="note()" (input)="note.set($any($event.target).value)" maxlength="500" />
         </label>
 
+        <label class="switch">
+          <input type="checkbox" [checked]="essential()" (change)="essential.set($any($event.target).checked)" />{{ 'item.essential' | translate }}
+        </label>
+        <p class="muted small">{{ 'position.essentialHelp' | translate }}</p>
+
         @if (problem()) { <div class="banner error" role="alert">{{ problem()! | translate }}</div> }
         <div class="row">
           <span class="grow"></span>
@@ -137,6 +142,7 @@ export class PositionDialog {
   protected readonly startBalance = signal<number | null>(null);
   protected readonly accountId = signal<number | null>(null);
   protected readonly note = signal('');
+  protected readonly essential = signal(false);
   protected readonly tried = signal(false);
 
   protected readonly problem = computed(() => {
@@ -165,6 +171,7 @@ export class PositionDialog {
     this.startBalance.set(p.startBalance);
     this.accountId.set(p.accountId);
     this.note.set(p.note ?? '');
+    this.essential.set(p.essential);
   }
 
   protected submit(): void {
@@ -184,6 +191,7 @@ export class PositionDialog {
       accountId: this.accountId(),
       roundingSink: old?.roundingSink ?? false,
       note: this.note().trim() === '' ? null : this.note().trim(),
+      essential: this.essential(),
     });
   }
 }

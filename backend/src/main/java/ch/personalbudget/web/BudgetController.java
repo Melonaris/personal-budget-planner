@@ -117,7 +117,9 @@ public class BudgetController {
                              @DecimalMin("0") BigDecimal startBalance,
                              /** Percentage position that takes the rounding rest; at most one, without a limit. */
                              Boolean roundingSink,
-                             @Size(max = 500) String note) {
+                             @Size(max = 500) String note,
+                             /** Marks the position as notwendig (highlighted in the "Notwendige" view). */
+                             Boolean essential) {
     }
 
     public record GroupView(GroupRow group, List<ItemRow> items) {
@@ -211,6 +213,11 @@ public class BudgetController {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "NAME_EXISTS");
         }
         checkReferences(settings);
+        // the ledger holds the emergency fund's amount as soon as it has entries: the saved balance is not editable
+        if (settings.emergencyBalance().compareTo(current.emergencyBalance()) != 0 && scenarios.targets(id).stream()
+                .anyMatch(t -> t.emergencyFund() && ledger.hasEntries(t.name()))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "START_BALANCE_LOCKED");
+        }
         scenarios.update(id, settings);
         fetch.requestCheck(false);
         return scenario(id);
@@ -255,7 +262,8 @@ public class BudgetController {
                         t.timesPerYear() == null ? 12 : t.timesPerYear(), t.limitAmount(),
                         t.limitMonths(), t.startBalance(),
                         Boolean.TRUE.equals(t.roundingSink()),
-                        t.note() == null || t.note().isBlank() ? null : t.note().trim())).toList());
+                        t.note() == null || t.note().isBlank() ? null : t.note().trim(),
+                        Boolean.TRUE.equals(t.essential()))).toList());
         if (scenarios.find(id).map(ScenarioRow::isBase).orElse(false)) {
             ledger.syncStartBalances(); // a new position with a start balance gets its opening entry
         }
@@ -264,17 +272,17 @@ public class BudgetController {
 
     /**
      * A start balance cannot be changed any more once it was saved (above 0) or the position has ledger entries:
-     * from then on the amount only changes through bookings. The emergency fund is left out, its start balance
-     * follows the scenario's emergency balance.
+     * from then on the amount only changes through bookings. The emergency fund's start balance follows the
+     * scenario's emergency balance until the ledger has entries for it (a saved value alone does not lock it).
      */
     private void checkStartBalancesLocked(long id, List<TargetBody> body) {
         for (TargetRow old : scenarios.targets(id)) {
             boolean saved = old.startBalance() != null && old.startBalance().signum() > 0;
-            if (old.emergencyFund() || !(saved || ledger.hasEntries(old.name()))) {
+            if (!(saved && !old.emergencyFund() || ledger.hasEntries(old.name()))) {
                 continue;
             }
             BigDecimal oldStart = old.startBalance() == null ? BigDecimal.ZERO : old.startBalance();
-            body.stream().filter(t -> t.name().trim().equals(old.name()) && !t.emergencyFund()).findFirst().ifPresent(t -> {
+            body.stream().filter(t -> t.name().trim().equals(old.name())).findFirst().ifPresent(t -> {
                 BigDecimal newStart = t.startBalance() == null ? BigDecimal.ZERO : t.startBalance();
                 if (newStart.compareTo(oldStart) != 0) {
                     throw new ResponseStatusException(HttpStatus.CONFLICT, "START_BALANCE_LOCKED");

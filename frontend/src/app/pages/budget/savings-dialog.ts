@@ -187,11 +187,12 @@ export class SavingsDialog implements OnInit {
 
   /**
    * A start balance that is already saved (above 0) or a position with at least one ledger entry: the start balance
-   * is hidden and cannot be changed, only bookings change the amount. The emergency fund follows the scenario.
+   * is hidden and cannot be changed, only bookings change the amount. The emergency fund's start balance follows
+   * the scenario until the ledger has entries for it.
    */
   protected isLocked(p: PositionState): boolean {
     const saved = this.savedTargets().find((t) => t.name === p.name);
-    return !!saved && !saved.emergencyFund && ((saved.startBalance ?? 0) > 0 || this.booked().has(p.name));
+    return !!saved && (this.booked().has(p.name) || (!saved.emergencyFund && (saved.startBalance ?? 0) > 0));
   }
 
   protected added(p: PositionState): void {
@@ -250,6 +251,7 @@ export class SavingsDialog implements OnInit {
       // the emergency fund has a limit (its target), so it never is the sink
       roundingSink: i === sink && i !== emergency,
       note: p.note?.trim() ? p.note.trim() : null,
+      essential: p.essential,
     }));
     this.busy.set(true);
     this.error.set(null);
@@ -279,6 +281,7 @@ function toState(t: Target): PositionState {
     accountId: t.accountId,
     roundingSink: t.roundingSink,
     note: t.note,
+    essential: t.essential,
   };
 }
 

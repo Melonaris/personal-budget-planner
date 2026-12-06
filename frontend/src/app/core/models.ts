@@ -88,6 +88,7 @@ export interface Target {
   startBalance: number | null;
   roundingSink: boolean;
   note: string | null;
+  essential: boolean;
 }
 
 export interface TargetBody {
@@ -103,6 +104,7 @@ export interface TargetBody {
   startBalance: number | null;
   roundingSink: boolean;
   note?: string | null;
+  essential?: boolean;
 }
 
 export interface GroupView {
