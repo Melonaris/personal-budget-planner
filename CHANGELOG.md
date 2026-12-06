@@ -5,6 +5,9 @@ New entries go under "Unreleased"; the release script gives them the version and
 
 ## [Unreleased]
 
+### Fixed
+- Sparen positions: the emergency fund's start amount is now hidden and locked too once the savings ledger tracks it.
+
 ## [3.7.0] - 2026-12-06
 
 ### Changed
