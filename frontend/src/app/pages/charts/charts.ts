@@ -7,7 +7,7 @@ import {
   Calculation, CreditCurve, CreditView, Horizon, LedgerEntry, LedgerView, PILLAR_3A, SavingsChart, Scenario,
 } from '../../core/models';
 import { pickScenario, rememberScenario } from '../../core/selected-scenario';
-import { historyX, monthIndex, monthKey } from './chart-geometry';
+import { forecastStartX, historyX, monthIndex, monthKey } from './chart-geometry';
 import { EntryDialog } from './entry-dialog';
 import { LineChart, LineSeries, RefLine, VMark } from './line-chart';
 import { OpeningDialog } from './opening-dialog';
@@ -299,8 +299,9 @@ export class ChartsPage {
       const parts = [];
       if (hist.length > 0) { parts.push({ points: hist, dashed: false }); }
       if (proj.length > 0) {
-        // start the dashed part at the last recorded point so the line is continuous
-        parts.push({ points: hist.length > 0 ? [hist[hist.length - 1], ...proj] : proj, dashed: true });
+        // start the dashed part at today's balance, placed on the previous month-end so every month step is equally wide
+        const start = hist.length > 0 ? [{ x: forecastStartX(this.today), y: hist[hist.length - 1].y }] : [];
+        parts.push({ points: [...start, ...proj], dashed: true });
       }
       return { name: this.fundName(f), color: COLORS[i % COLORS.length], parts };
     });

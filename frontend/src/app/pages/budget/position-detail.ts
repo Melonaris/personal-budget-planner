@@ -8,7 +8,7 @@ import { monthText } from '../../core/month';
 import { changeLabel } from '../../core/savings';
 import { ChfPipe } from '../../core/chf.pipe';
 import { Modal } from '../../ui/modal';
-import { historyX, monthIndex } from '../charts/chart-geometry';
+import { forecastStartX, historyX, monthIndex } from '../charts/chart-geometry';
 import { LinePart, LineChart, LineSeries, RefLine, VMark } from '../charts/line-chart';
 
 type Action = 'ADD' | 'SUBTRACT' | 'ABSOLUTE';
@@ -195,8 +195,9 @@ export class PositionDetail {
     const parts: LinePart[] = [];
     if (hist.length > 0) { parts.push({ points: hist, dashed: false }); }
     if (proj.length > 0) {
-      const start = hist.length > 0 ? hist[hist.length - 1] : { x: this.todayX, y: this.balance() };
-      parts.push({ points: [start, ...proj], dashed: true });
+      // today's balance sits on the previous month-end, so every month step of the forecast is equally wide
+      const y = hist.length > 0 ? hist[hist.length - 1].y : this.balance();
+      parts.push({ points: [{ x: forecastStartX(this.now), y }, ...proj], dashed: true });
     }
     return [{ name: this.translate.instant('detail.balance'), color: '#1f4e79', parts }];
   });

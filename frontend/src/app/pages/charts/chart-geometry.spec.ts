@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { historyX, linePath, linearScale, monthIndex, monthKey, nearestIndex, niceMax } from './chart-geometry';
+import { forecastStartX, historyX, linePath, linearScale, monthIndex, monthKey, nearestIndex, niceMax } from './chart-geometry';
 
 describe('chart geometry', () => {
   it('turns months into running numbers and back', () => {
@@ -44,5 +44,12 @@ describe('chart geometry', () => {
     expect(x).toBeGreaterThan(monthIndex('2026-02'));
     expect(x).toBeLessThan(monthIndex('2026-03'));
     expect(historyX('2026-02', false, today)).toBe(monthIndex('2026-02'));
+  });
+
+  it('starts the forecast on the previous month-end, one month before the coming one', () => {
+    const today = new Date(2026, 11, 6); // 6 December
+    expect(forecastStartX(today)).toBe(monthIndex('2026-11'));
+    expect(monthIndex('2026-12') - forecastStartX(today)).toBe(1);
+    expect(forecastStartX(new Date(2026, 0, 20))).toBe(monthIndex('2025-12'));
   });
 });

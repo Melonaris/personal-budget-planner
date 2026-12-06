@@ -70,4 +70,12 @@ export function historyX(month: string, partial: boolean, today: Date): number {
   return idx - 1 + today.getDate() / days;
 }
 
+/**
+ * Where the dashed forecast starts on the month axis: the previous month-end. The forecast adds a full month's
+ * saving to reach the coming month-end, so starting there (not part-way through the month) keeps the steps even.
+ */
+export function forecastStartX(today: Date): number {
+  return today.getFullYear() * 12 + today.getMonth() - 1;
+}
+
 function round1(n: number): number { return Math.round(n * 10) / 10; }

@@ -119,7 +119,11 @@ export class LineChart {
   }
 
   protected readonly areaPath = computed(() => {
-    const pts = this.series()[0]?.parts.flatMap((p) => p.points) ?? [];
+    // only points that move right: the dashed forecast may start left of today's point
+    const pts: { x: number; y: number }[] = [];
+    for (const p of this.series()[0]?.parts.flatMap((part) => part.points) ?? []) {
+      if (pts.length === 0 || p.x > pts[pts.length - 1].x) { pts.push(p); }
+    }
     if (pts.length === 0) { return ''; }
     const base = H - FRAME.bottom;
     return `${linePath(pts.map((p) => ({ x: this.px(p.x), y: this.py(p.y) })))} L ${this.px(pts[pts.length - 1].x)} ${base} L ${this.px(pts[0].x)} ${base} Z`;
