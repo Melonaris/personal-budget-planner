@@ -5,6 +5,8 @@ New entries go under "Unreleased"; the release script gives them the version and
 
 ## [Unreleased]
 
+## [3.5.1] - 2026-12-06
+
 ### Changed
 - Line charts: the "Heute" label sits lower, the chart runs a little past the last point so its month label is centred and fully visible, and the time axis shows fewer labels the further ahead you look (months, then years, then every 2nd, 5th or 10th year).
 
