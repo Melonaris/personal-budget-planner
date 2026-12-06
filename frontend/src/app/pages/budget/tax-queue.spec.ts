@@ -62,4 +62,26 @@ describe('TaxQueue', () => {
     expect(show({ pausedUntil: '2026-12-06T13:35:00Z', pauseReason: 'BUDGET' })).toContain('tax.queue.paused.BUDGET');
     expect(show({ pausedUntil: '2026-12-06T13:35:00Z', pauseReason: 'TOO_MANY_REQUESTS' })).toContain('tax.queue.paused.TOO_MANY_REQUESTS');
   });
+
+  describe('compact', () => {
+    function showCompact(status: Partial<TaxStatus>): string {
+      fixture.componentRef.setInput('compact', true);
+      return show(status);
+    }
+
+    it('shows only the table that is being fetched, not the queue position', () => {
+      const text = showCompact({
+        loading: true, fetched: 16, needed: 31, queuePosition: 1, queueLength: 2, doneInSeconds: 120,
+        wealthTable: { state: 'MISSING', fetched: 0, needed: 5, loading: false, queuePosition: 2, startsInSeconds: 120, doneInSeconds: 240 },
+      } as Partial<TaxStatus>);
+      expect(text).toContain('tax.queue.compactIncome');
+      expect(text).not.toContain('Wealth');
+      expect(text).not.toContain('tax.queue.waiting');
+      expect(text).not.toContain('tax.queue.wealthWaiting');
+    });
+
+    it('shows nothing while a table only waits in the queue', () => {
+      expect(showCompact({ queuePosition: 2, queueLength: 2, startsInSeconds: 120 }).trim()).toBe('');
+    });
+  });
 });

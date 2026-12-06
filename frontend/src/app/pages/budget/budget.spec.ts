@@ -20,7 +20,7 @@ const calculation = {
     allocations: { Sparkonto: 200 }, primaryAmounts: {}, groupTotals: {}, savingsTotal: 200,
     positions: { Sparkonto: { balance: 1000, limit: null, percent: 0, reached: false, months: null } },
   } as unknown as CalcResult,
-  warnings: [], itemMonthly: {}, emergencyBalance: 0, emergencyFromLedger: false, creditsTotal: 0,
+  warnings: [], itemMonthly: {}, emergencyBalance: 0, emergencyFromLedger: false, creditsTotal: 0, wealthTaxYearly: 0,
 } as Calculation;
 const chart: SavingsChart = {
   started: true, startedOn: '2026-01-01', funds: ['Sparkonto'], history: [], projection: [],
@@ -193,15 +193,43 @@ describe('BudgetPage while the tax data loads', () => {
 
   afterEach(() => localStorage.clear());
 
-  it('names the place in the queue under the loading note', async () => {
+  it('names what is being fetched under the loading note, not the place in the queue', async () => {
+    const el = await page({ ...loading, loading: true, fetched: 16, needed: 31, doneInSeconds: 120 });
+    expect(el.textContent).toContain('tax.loadingData');
+    expect(el.textContent).toContain('tax.queue.compactIncome');
+    expect(el.textContent).not.toContain('tax.queue.waiting');
+  });
+
+  it('shows only the loading note while the table waits in the queue', async () => {
     const el = await page(loading);
     expect(el.textContent).toContain('tax.loadingData');
-    expect(el.textContent).toContain('tax.queue.waiting');
+    expect(el.textContent).not.toContain('tax.queue.waiting');
   });
 
   it('shows no loading note once the data is there', async () => {
     const el = await page({ ...loading, state: 'OK', queuePosition: null, queueLength: null });
     expect(el.textContent).not.toContain('tax.loadingData');
     expect(el.textContent).not.toContain('tax.queue.waiting');
+  });
+
+  it('lists income tax, wealth tax and the total in the card of the yearly tax', async () => {
+    const result = calculation.result as unknown as { taxYearly: number; taxMonthly: number };
+    Object.assign(result, { taxYearly: 9862, taxMonthly: 821.85 });
+    calculation.wealthTaxYearly = 862;
+    try {
+      const el = await page({ ...loading, state: 'OK', queuePosition: null, queueLength: null });
+      const card = el.querySelector('.tax-card');
+      expect(card).not.toBeNull();
+      const lines = Array.from(card!.querySelectorAll('.line')).map((l) => l.textContent ?? '');
+      expect(lines).toHaveLength(3);
+      expect(lines[0]).toContain('calc.taxIncome');
+      expect(lines[0]).toMatch(/9.?000/);
+      expect(lines[1]).toContain('calc.taxWealth');
+      expect(lines[1]).toContain('862');
+      expect(lines[2]).toContain('calc.taxTotal');
+      expect(lines[2]).toMatch(/9.?862/);
+    } finally {
+      calculation.wealthTaxYearly = 0;
+    }
   });
 });

@@ -13,13 +13,22 @@ import { TaxStatus } from '../../core/models';
   imports: [TranslatePipe],
   template: `
     @let st = status();
-    @if (st.loading) {
+    @if (compact()) {
+      <!-- the banner only says what is being fetched right now; the queue position stays in the tax dialog -->
+      @if (st.loading) {
+        <span class="line income" role="status">{{ 'tax.queue.compactIncome' | translate: { fetched: st.fetched, needed: st.needed, done: when(st.doneInSeconds) } }}</span>
+        <progress [value]="st.fetched" [max]="st.needed" [attr.aria-label]="'tax.progress' | translate"></progress>
+      } @else if (st.wealthTable?.loading) {
+        <span class="line wealth" role="status">{{ 'tax.queue.compactWealth' | translate: { fetched: st.wealthTable!.fetched, needed: st.wealthTable!.needed, done: when(st.wealthTable!.doneInSeconds) } }}</span>
+        <progress [value]="st.wealthTable!.fetched" [max]="st.wealthTable!.needed" [attr.aria-label]="'tax.progress' | translate"></progress>
+      }
+    } @else if (st.loading) {
       <span class="line income" role="status">{{ 'tax.queue.loading' | translate: { fetched: st.fetched, needed: st.needed, done: when(st.doneInSeconds) } }}</span>
       <progress [value]="st.fetched" [max]="st.needed" [attr.aria-label]="'tax.progress' | translate"></progress>
     } @else if (st.queuePosition !== null) {
       <span class="line income" role="status">{{ 'tax.queue.waiting' | translate: { position: st.queuePosition, length: st.queueLength, start: when(st.startsInSeconds) } }}</span>
     }
-    @if (st.wealthTable; as wt) {
+    @if (!compact() && st.wealthTable; as wt) {
       @if (wt.state !== 'OK') {
         @if (wt.loading) {
           <span class="line wealth" role="status">{{ 'tax.queue.wealthLoading' | translate: { fetched: wt.fetched, needed: wt.needed, done: when(wt.doneInSeconds) } }}</span>
@@ -40,6 +49,8 @@ import { TaxStatus } from '../../core/models';
 })
 export class TaxQueue {
   readonly status = input.required<TaxStatus>();
+  /** Only what is being fetched right now, not the position in the queue (for the small banner). */
+  readonly compact = input(false);
   private readonly translate = inject(TranslateService);
 
   /** "ca. 38 Minuten" for a number of seconds. */

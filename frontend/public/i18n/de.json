@@ -160,6 +160,9 @@
     "pk": "Pensionskasse",
     "net": "Netto",
     "tax": "Steuern",
+    "taxIncome": "Einkommenssteuer",
+    "taxWealth": "Vermögenssteuer",
+    "taxTotal": "Total",
     "year": "Jahr",
     "disposable": "Netto nach Steuern",
     "costs": "Kosten",
@@ -228,6 +231,8 @@
       "waiting": "In der Warteschlange: Position {{position}} von {{length}}, startet in {{start}}.",
       "loading": "Wird geladen: {{fetched}} von {{needed}} Zeilen, fertig in {{done}}.",
       "wealthWaiting": "Vermögenssteuertabelle in der Warteschlange: Position {{position}} von {{length}}, startet in {{start}}.",
+      "compactIncome": "Einkommen: {{fetched}} von {{needed}} Zeilen, fertig in {{done}}.",
+      "compactWealth": "Vermögen: {{fetched}} von {{needed}} Zeilen, fertig in {{done}}.",
       "wealthLoading": "Vermögenssteuertabelle wird geladen: {{fetched}} von {{needed}} Zeilen, fertig in {{done}}.",
       "paused": {
         "BUDGET": "Pausiert bis {{time}}, damit der Steuerrechner des Bundes nicht zu oft angefragt wird.",
