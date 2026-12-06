@@ -85,6 +85,70 @@ To do:
 - Decide what each page has to show and finish it.
 - Put both back into the "⋯" menu (`pages/shell.ts`, desktop and phone menu, and the highlight of the "⋯" button).
 
+## Change savings balances only in the Monatsbudget
+
+Goal: adding, subtracting and setting a balance is only possible in the default budget (★ Monatsbudget).
+
+- In the Monatsbudget the window of a savings position stays as it is.
+- In every other budget the same window is read-only: balance and chart stay, the controls are gone, and so is the
+  button that starts the savings ledger.
+- Instead it shows a short note, always and without a button: balances are changed in the Monatsbudget.
+
+Today: the window books from any budget (`pages/budget/position-detail.ts`) into the one shared ledger. Only the
+Monatsbudget books by itself at month-end.
+
+Open points before building it:
+
+- The ledger on "Diagramme" belongs to no budget view. Proposed: entries can still be added and deleted there.
+- The ledger API does not know which budget is being viewed. Proposed: block in the frontend only.
+
+## Look into the future: expected savings balances
+
+Goal: see how much will be in each savings position at a later time, and how it grows until then.
+
+- A calendar-like field on the budget page, by default today. With today selected everything behaves as usual.
+- With a future month selected, clicking a savings position shows the expected balance at that time and the growth
+  until then.
+- It starts from the current real balances (those the Monatsbudget maintains), in every budget, and adds the monthly
+  payments of the **budget being viewed**.
+- It is a simulation only: nothing is booked or saved.
+- While a future month is selected, no balance can be added, subtracted or set, in any budget.
+- In the Monatsbudget only: the projection view then shows a banner saying that you have to go back to today to change
+  balances, with a button that jumps back to today. Other budgets show no such banner, only the note from the section
+  above.
+
+Proposed, not confirmed:
+
+- Pick a month rather than a day (money is only booked at month-end) and show the balance at its end.
+- At most 5 years ahead, like the longest range of the savings chart.
+
+What exists: the savings chart already projects month by month (`CalculationService.project`), with savings limits
+and the start of credit repayments. A position without a balance in the ledger starts at 0, except the emergency
+fund, which takes the balance entered in that budget.
+
+Open points before building it:
+
+- Check whether the projection follows future salary and tax changes.
+
+## Changelog page from the version number
+
+Goal: clicking the version of the app opens a page that shows the changelog, so you can see what changed.
+
+Proposed, not confirmed:
+
+- An in-app page, not a link to GitHub: it matches the running version, works offline and does not depend on the
+  repository being visible.
+- Newest version first, with date and the Added / Changed / Fixed groups; the running version is marked.
+- Generated from `CHANGELOG.md` at build time, so there is one source. "Unreleased" is hidden in released builds.
+- The version looks clickable (underline on hover or a small icon).
+- Left out for now: a "What's new" popup after an update, search and filtering. A small dot next to the version until
+  the page was opened is possible later.
+
+Open points before building it:
+
+- The frontend image only sees `frontend/`, but `CHANGELOG.md` is in the repository root: the build setup has to
+  make the file available.
+
 ## Other ideas
 
 - Login throttling (slow down repeated wrong passwords).

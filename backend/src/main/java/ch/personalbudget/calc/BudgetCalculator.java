@@ -189,8 +189,9 @@ public final class BudgetCalculator {
 
         // 4. surplus and the "is it at least 20 %?" check (on disposable income)
         BigDecimal surplus = disposable.subtract(costs);
+        // shown rounded down, so 19.9 % never reads as the target of 20 % while the check below says it is missed
         BigDecimal percent = disposable.signum() > 0
-                ? Money.round(div(surplus, disposable).multiply(HUNDRED), 0) : null;
+                ? div(surplus, disposable).multiply(HUNDRED).setScale(0, java.math.RoundingMode.FLOOR) : null;
         boolean low = surplus.compareTo(params.savingsThreshold().multiply(disposable)) < 0;
 
         // 5. savings: pillar 3a first, then the user-defined split
