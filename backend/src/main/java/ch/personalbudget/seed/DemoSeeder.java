@@ -3,6 +3,7 @@ package ch.personalbudget.seed;
 import ch.personalbudget.data.PeopleRepo;
 import ch.personalbudget.data.Rows.ScenarioSettings;
 import ch.personalbudget.data.Rows.TaxRowEntry;
+import ch.personalbudget.data.Rows.WealthRowEntry;
 import ch.personalbudget.data.ScenarioRepo;
 import ch.personalbudget.data.SettingsRepo;
 import ch.personalbudget.tax.TaxProfileService;
@@ -104,7 +105,7 @@ public class DemoSeeder implements ApplicationRunner {
         // sessions stay: they belong to the browser, not to the data
         jdbc.sql("""
                 truncate scenario, employer, municipality, account, credit, salary_change, ledger_entry, task,
-                  tax_table, app_settings cascade""").update();
+                  tax_table, wealth_table, estv_request, app_settings cascade""").update();
     }
 
     private void createData() {
@@ -117,13 +118,18 @@ public class DemoSeeder implements ApplicationRunner {
         people.insertMunicipality("Hasle b. B.", "BE");
 
         ScenarioSettings scenarioSettings = new ScenarioSettings("Monatsbudget", employer, 2026, false, mels, "LEDIG",
-                "KONFESSIONSLOS", 0, null, null, bd("0.03"), bd(2), bd(5), bd("0.2"), bd(0), 6, bd(5000));
+                "KONFESSIONSLOS", 0, null, bd("0.03"), bd(2), bd(5), bd("0.2"), bd(0), 6, bd(5000));
         long scenario = scenarios.insert(true, scenarioSettings);
         scenarios.insertGroup(scenario, "Sparen", true, 1000, "SAVINGS");
         var row = scenarios.find(scenario).orElseThrow();
 
+        // one invented income table and one invented wealth table for every municipality: the demo needs no ESTV
         var profile = profiles.profile(row);
-        people.replaceTaxTable(mels, 2026, profile.hash(), profile.householdHash(), "MANUAL", demoTaxTable());
+        for (var municipality : people.municipalities()) {
+            people.replaceTaxTable(municipality.id(), 2026, profile.hash(), profile.householdHash(), "DEMO",
+                    demoTaxTable());
+            people.replaceWealthTable(municipality.id(), 2026, profile.householdHash(), demoWealthTable());
+        }
 
         scenarios.insertTarget(scenario, new ch.personalbudget.data.Rows.TargetRow(0, scenario, "Säule 3a", BigDecimal.ZERO, false, -1, null,
                 "PRIMARY", bd(105), 12, null, null, null, false), -1);
@@ -148,7 +154,7 @@ public class DemoSeeder implements ApplicationRunner {
         start(EMPTY);
         long base = scenarios.insert(true, new ScenarioSettings("Monatsbudget", null, Year.now(clock).getValue(), true,
                 null, "LEDIG",
-                "KONFESSIONSLOS", 0, null, null, bd("0.03"), bd(0), bd(5), bd("0.2"), bd(0), 6, bd(0)));
+                "KONFESSIONSLOS", 0, null, bd("0.03"), bd(0), bd(5), bd("0.2"), bd(0), 6, bd(0)));
         scenarios.insertGroup(base, "Sparen", true, 1000, "SAVINGS");
     }
 
@@ -161,6 +167,28 @@ public class DemoSeeder implements ApplicationRunner {
     private void item(long group, String name, String amount, int times, String kind, int sharedBy,
                       boolean essential, int order) {
         scenarios.insertItem(group, name, bd(amount), times, kind, sharedBy, true, essential, null, order, null);
+    }
+
+    /**
+     * Invented wealth tax for the demo, in steps of CHF 20'000 up to 600'000: straight lines between a few
+     * points that look like a real municipality (no tax up to the allowance, then a rising tax).
+     */
+    static List<WealthRowEntry> demoWealthTable() {
+        long[][] points = {{0, 0}, {75000, 0}, {100000, 98}, {150000, 293}, {225000, 587}, {500000, 1662},
+                {600000, 2053}};
+        List<WealthRowEntry> rows = new ArrayList<>();
+        for (long wealth = 20000; wealth <= 600000; wealth += 20000) {
+            double tax = 0;
+            for (int i = 1; i < points.length; i++) {
+                if (wealth <= points[i][0]) {
+                    double part = (double) (wealth - points[i - 1][0]) / (points[i][0] - points[i - 1][0]);
+                    tax = points[i - 1][1] + part * (points[i][1] - points[i - 1][1]);
+                    break;
+                }
+            }
+            rows.add(new WealthRowEntry(BigDecimal.valueOf(wealth), BigDecimal.valueOf(Math.round(tax))));
+        }
+        return rows;
     }
 
     /** Invented tax steps for the demo (income -> yearly tax), 40000 to 100000 in steps of 2500. */

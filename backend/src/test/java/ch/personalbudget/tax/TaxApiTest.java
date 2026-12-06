@@ -91,7 +91,7 @@ class TaxApiTest {
                         .contentType(MediaType.APPLICATION_JSON).content(body.formatted(m.group(1), 2031)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.fetched").value(0))
                 .andExpect(jsonPath("$.needed").value(31)).andExpect(jsonPath("$.planned").value(false))
-                .andExpect(jsonPath("$.loading").value(false)).andExpect(jsonPath("$.queued").value(false));
+                .andExpect(jsonPath("$.loading").value(false)).andExpect(jsonPath("$.queuePosition").doesNotExist());
         mvc.perform(post("/api/scenarios/" + id + "/tax-status/preview").cookie(s).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content(body.formatted("999999", 2031)))
                 .andExpect(status().isBadRequest());

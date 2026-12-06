@@ -100,16 +100,9 @@ public class SetupController {
                                    @Size(max = 50) String estvId) {
     }
 
-    public record TaxRowBody(@NotNull @DecimalMin("0") BigDecimal income, @NotNull @DecimalMin("0") BigDecimal tax) {
-    }
-
-    public record TaxTableBody(@NotEmpty List<@Valid TaxRowBody> rows) {
-    }
-
     public record TaxPreviewBody(@NotNull Long municipalityId, @Min(2000) @Max(2200) int year,
                                  @NotBlank String taxCivilStatus, @NotBlank String taxDenomination,
-                                 @Min(0) @Max(30) int taxChildren, @DecimalMin("0") BigDecimal taxPartnerIncome,
-                                 @DecimalMin("0") BigDecimal taxWealth) {
+                                 @Min(0) @Max(30) int taxChildren, @DecimalMin("0") BigDecimal taxWealth) {
     }
 
     /** estimatedFrom: year of the table standing in for a missing one, else null. */
@@ -293,7 +286,7 @@ public class SetupController {
         }
     }
 
-    // ---- tax table of a scenario (manual import; the automatic fetch will use the same storage) ----
+    // ---- tax table of a scenario (fetched automatically from the ESTV) ----
 
     @GetMapping("/scenarios/{id}/tax-table")
     public Map<String, Object> taxTable(@PathVariable long id) {
@@ -319,7 +312,7 @@ public class SetupController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "UNKNOWN_MUNICIPALITY");
         }
         TaxProfile profile = profiles.profile(body.year(), body.taxCivilStatus(), body.taxDenomination(),
-                body.taxChildren(), body.taxPartnerIncome(), body.taxWealth());
+                body.taxChildren());
         List<TaxRowEntry> rows = people.taxRows(body.municipalityId(), body.year(), profile.hash());
         if (!rows.isEmpty()) {
             return new TaxPreview(rows, null);
@@ -327,28 +320,6 @@ public class SetupController {
         return people.estimateTable(body.municipalityId(), profile.householdHash())
                 .map(t -> new TaxPreview(people.taxRowsOf(t.id()), t.year()))
                 .orElseGet(() -> new TaxPreview(List.of(), null));
-    }
-
-    @PutMapping("/scenarios/{id}/tax-table")
-    public Map<String, Object> importTaxTable(@PathVariable long id,
-                                              @Valid @RequestBody TaxTableBody body) {
-        ScenarioRow s = scenario(id);
-        if (s.municipalityId() == null) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "NO_MUNICIPALITY");
-        }
-        Set<BigDecimal> seen = new HashSet<>();
-        for (TaxRowBody r : body.rows()) {
-            if (!seen.add(r.income().stripTrailingZeros())) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "DUPLICATE_INCOME_STEP");
-            }
-        }
-        List<TaxRowEntry> rows = body.rows().stream()
-                .map(r -> new TaxRowEntry(r.income(), r.tax()))
-                .sorted((a, b) -> a.income().compareTo(b.income())).toList();
-        TaxProfile profile = profiles.profile(s);
-        people.replaceTaxTable(s.municipalityId(), s.year(), profile.hash(), profile.householdHash(),
-                "MANUAL", rows);
-        return Map.of("imported", rows.size());
     }
 
     private EmployerRow employer(long id) {

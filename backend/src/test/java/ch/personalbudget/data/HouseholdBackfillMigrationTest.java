@@ -1,6 +1,5 @@
 package ch.personalbudget.data;
 
-import ch.personalbudget.tax.TaxProfile;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -42,7 +41,9 @@ class HouseholdBackfillMigrationTest {
 
         Flyway.configure().dataSource(db).target("8").load().migrate();
 
+        // at that time the household hash still held the (empty) partner income
         assertThat(jdbc.sql("select household_hash from tax_table").query(String.class).single())
-                .isEqualTo(new TaxProfile("LEDIG", "KONFESSIONSLOS", 0, null, null, null).householdHash());
+                .isEqualTo(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                        .digest("LEDIG|KONFESSIONSLOS|0|".getBytes(StandardCharsets.UTF_8))));
     }
 }

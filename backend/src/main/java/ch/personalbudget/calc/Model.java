@@ -108,6 +108,14 @@ public final class Model {
             }
         }
 
+        /** The same table with a fixed amount added to every tax, e.g. the wealth tax of the year. */
+        public TaxTable plus(BigDecimal extra) {
+            if (extra.signum() == 0) {
+                return this;
+            }
+            return new TaxTable(rows.stream().map(r -> new TaxRow(r.income(), r.tax().add(extra))).toList());
+        }
+
         /**
          * Spreadsheet rule: INDEX(table, MIN(rows, COUNTIF(incomes, "<" & Y) + 1)).
          * The first step strictly above Y; an income exactly on a step uses that step.

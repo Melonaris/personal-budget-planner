@@ -71,6 +71,8 @@ class TaxFetchServiceTest {
         final Queue<EstvException> failures = new LinkedList<>();
         List<Location> locations = List.of(new Location("888700000", "Mels", "SG", "8887"));
         boolean available = true;
+        java.util.function.Function<BigDecimal, BigDecimal> wealthTaxOf = w -> w.divide(BigDecimal.valueOf(100), 0,
+                java.math.RoundingMode.HALF_UP);
 
         @Override
         public List<Location> searchLocation(String search, int taxYear) {
@@ -86,7 +88,7 @@ class TaxFetchServiceTest {
             }
             requests.add(request);
             return new TaxResult(request.netIncome1().divide(BigDecimal.TEN, 0, java.math.RoundingMode.HALF_UP),
-                    available);
+                    available, wealthTaxOf.apply(request.wealth()));
         }
     }
 
@@ -116,15 +118,27 @@ class TaxFetchServiceTest {
     private final List<Duration> sleeps = new ArrayList<>();
     private ScenarioRow base;
 
+    private static final List<BigDecimal> WEALTH_STEPS = TaxFetchService.steps(20000, 60000, 20000);
+
     private TaxFetchService service() {
-        return new TaxFetchService(estv, people, scenarios, profiles, clock, true, THREE_STEPS,
-                new FetchThrottle(Duration.ofSeconds(5), Duration.ofMinutes(5), 10), sleeps::add,
-                Duration.ofHours(6), Duration.ofDays(14));
+        return service(estv);
+    }
+
+    private TaxFetchService service(EstvClient client) {
+        return service(client, 61);
+    }
+
+    private TaxFetchService service(EstvClient client, int perHour) {
+        return new TaxFetchService(client, people, scenarios, profiles, clock,
+                new RequestBudget(people, clock, perHour), true, THREE_STEPS, WEALTH_STEPS, new FetchThrottle(Duration.ofSeconds(5), Duration.ofMinutes(5), 10),
+                sleeps::add, Duration.ofHours(6), Duration.ofDays(14));
     }
 
     @BeforeEach
     void reset() {
         jdbc.sql("delete from tax_table where origin='AUTO'").update();
+        jdbc.sql("delete from wealth_table where status<>'OK'").update();
+        jdbc.sql("delete from estv_request").update();
         jdbc.sql("update municipality set estv_id=null").update();
         jdbc.sql("delete from ledger_entry").update();
         settings.setBirthday(null);
@@ -181,9 +195,6 @@ class TaxFetchServiceTest {
 
     @Test
     void withoutBirthdayNothingIsSentAndTheTableWaits() {
-        // a saved balance makes the wealth, and so the profile, differ from the complete demo table (which has no birthday either)
-        new ch.personalbudget.data.LedgerRepo(jdbc).insert("Sparkonto", "OPENING", LocalDate.of(2025, 12, 31),
-                BigDecimal.valueOf(5000), null, false);
         service().checkUser(false);
         assertThat(estv.requests).isEmpty();
         assertThat(estv.searches).isEmpty();
@@ -210,9 +221,7 @@ class TaxFetchServiceTest {
                 return super.calculate(request);
             }
         };
-        new TaxFetchService(failing, people, scenarios, profiles, clock, true, THREE_STEPS,
-                new FetchThrottle(Duration.ofSeconds(5), Duration.ofMinutes(5), 10), sleeps::add,
-                Duration.ofHours(6), Duration.ofDays(14)).checkUser(false);
+        service(failing).checkUser(false);
 
         assertThat(table().status()).isEqualTo("FETCHING");
         assertThat(table().failures()).isEqualTo(1);
@@ -327,7 +336,7 @@ class TaxFetchServiceTest {
         settings.setBirthday(LocalDate.of(1999, 5, 5));
         ScenarioRow r = base;
         scenarios.update(r.id(), new ScenarioSettings(r.name(), r.employerId(), r.year(), r.yearFollowsCurrent(), r.municipalityId(),
-                r.taxCivilStatus(), r.taxDenomination(), 2, r.taxPartnerIncome(), r.taxWealth(), r.safetyMargin(),
+                r.taxCivilStatus(), r.taxDenomination(), 2, r.taxWealth(), r.safetyMargin(),
                 r.homeofficeDays(), r.holidayWeeks(), r.savingsThreshold(), r.pillar3aYearly(), r.emergencyMonths(),
                 r.emergencyBalance()));
         try {
@@ -336,7 +345,7 @@ class TaxFetchServiceTest {
         } finally {
             scenarios.update(r.id(), new ScenarioSettings(r.name(), r.employerId(), r.year(), r.yearFollowsCurrent(),
                     r.municipalityId(), r.taxCivilStatus(), r.taxDenomination(), r.taxChildren(),
-                    r.taxPartnerIncome(), r.taxWealth(), r.safetyMargin(), r.homeofficeDays(), r.holidayWeeks(),
+                    r.taxWealth(), r.safetyMargin(), r.homeofficeDays(), r.holidayWeeks(),
                     r.savingsThreshold(), r.pillar3aYearly(), r.emergencyMonths(), r.emergencyBalance()));
         }
     }
@@ -365,23 +374,245 @@ class TaxFetchServiceTest {
         } finally {
             jdbc.sql("delete from tax_table where id=:i").param("i", id).update();
             // the demo table was retired by the script as well: make it a valid (net keyed) table again
-            jdbc.sql("update tax_table set status='OK' where origin='MANUAL' and status='GROSS'").update();
+            jdbc.sql("update tax_table set status='OK' where origin in ('MANUAL','DEMO') and status='GROSS'").update();
         }
+    }
+
+    // ---- the wealth table ----
+
+    /** The demo has a complete wealth table for 2026; take it away so the fetch has something to do. */
+    private void withoutWealthTable() {
+        var demo = people.findWealthTable(base.municipalityId(), base.year(), profiles.profile(base).householdHash());
+        demo.ifPresent(t -> savedWealthRows = people.wealthRowsOf(t.id()));
+        jdbc.sql("delete from wealth_table").update();
+    }
+
+    private List<ch.personalbudget.data.Rows.WealthRowEntry> savedWealthRows;
+
+    /** Puts the demo's wealth table back after a test that took it away or fetched another one. */
+    @org.junit.jupiter.api.AfterEach
+    void restoreTheDemoWealthTable() {
+        if (savedWealthRows != null) {
+            jdbc.sql("delete from wealth_table").update();
+            people.replaceWealthTable(base.municipalityId(), base.year(), profiles.profile(base).householdHash(),
+                    savedWealthRows);
+            savedWealthRows = null;
+        }
+    }
+
+    private TaxTable wealthTable() {
+        return people.findWealthTable(base.municipalityId(), base.year(), profiles.profile(base).householdHash())
+                .map(t -> new TaxTable(t.id(), t.status(), t.lastError())).orElseThrow();
+    }
+
+    private record TaxTable(long id, String status, String lastError) {
+    }
+
+    private List<TaxRequest> wealthRequests() {
+        return estv.requests.stream().filter(r -> r.netIncome1().signum() == 0).toList();
+    }
+
+    @Test
+    void theWealthTableIsFetchedAtIncomeZeroAndTheHighestWealthComesFirst() {
+        withoutWealthTable();
+        settings.setBirthday(LocalDate.of(1999, 5, 5));
+        service().checkUser(false);
+
+        assertThat(wealthRequests()).extracting(r -> r.wealth().intValue()).containsExactly(60000, 20000, 40000);
+        assertThat(wealthRequests()).allMatch(r -> r.netIncome2().signum() == 0);
+        // the income table is asked at wealth 0 and the wealth table at income 0
+        assertThat(estv.requests.stream().filter(r -> r.netIncome1().signum() > 0))
+                .allMatch(r -> r.wealth().signum() == 0);
+        assertThat(wealthTable().status()).isEqualTo("OK");
+        var rows = people.wealthRowsOf(wealthTable().id());
+        assertThat(rows).extracting(r -> r.wealth().intValue()).containsExactly(20000, 40000, 60000);
+        assertThat(rows.get(2).tax()).isEqualByComparingTo("600"); // the fake: wealth / 100, not the total tax
+    }
+
+    @Test
+    void theIncomeTableComesBeforeTheWealthTableOfTheSameBudget() {
+        withoutWealthTable();
+        settings.setBirthday(LocalDate.of(1999, 5, 5));
+        service().checkUser(false);
+        int firstWealth = estv.requests.indexOf(wealthRequests().get(0));
+        assertThat(estv.requests.subList(0, firstWealth)).hasSize(3).allMatch(r -> r.netIncome1().signum() > 0);
+    }
+
+    @Test
+    void aWealthTaxOfZeroAtALowWealthIsAValueAndNotAMissingYear() {
+        withoutWealthTable();
+        settings.setBirthday(LocalDate.of(1999, 5, 5));
+        estv.wealthTaxOf = w -> w.intValue() <= 40000 ? BigDecimal.ZERO : BigDecimal.valueOf(5);
+        service().checkUser(false);
+        assertThat(wealthTable().status()).isEqualTo("OK");
+        assertThat(people.wealthRowsOf(wealthTable().id())).extracting(r -> r.tax().intValue())
+                .containsExactly(0, 0, 5);
+    }
+
+    @Test
+    void whenTheHighestWealthAnswersAllZeroTheYearIsNotPublishedAndNothingIsStored() {
+        withoutWealthTable();
+        settings.setBirthday(LocalDate.of(1999, 5, 5));
+        estv.available = false;
+        service().checkUser(false);
+        assertThat(wealthRequests()).hasSize(1); // only the highest wealth was asked
+        assertThat(wealthTable().status()).isEqualTo("FETCHING");
+        assertThat(wealthTable().lastError()).isEqualTo(TaxFetchService.YEAR_NOT_AVAILABLE);
+        assertThat(people.wealthRowsOf(wealthTable().id())).isEmpty();
+    }
+
+    @Test
+    void anInterruptedWealthFetchContinuesWithTheMissingSteps() {
+        withoutWealthTable();
+        settings.setBirthday(LocalDate.of(1999, 5, 5));
+        long id = people.ensureWealthTable(base.municipalityId(), base.year(), profiles.profile(base).householdHash());
+        people.addWealthRow(id, BigDecimal.valueOf(60000), BigDecimal.valueOf(600));
+        service().checkUser(false);
+        assertThat(wealthRequests()).extracting(r -> r.wealth().intValue()).containsExactly(20000, 40000);
+        assertThat(wealthTable().status()).isEqualTo("OK");
+    }
+
+    @Test
+    void theWealthTaxIsAddedToTheIncomeTaxOfTheBudget() {
+        var ledger = new ch.personalbudget.data.LedgerRepo(jdbc);
+        BigDecimal before = calculation.calculate(base.id()).result().taxYearly();
+        ledger.insert("Sparkonto", "OPENING", LocalDate.of(2025, 12, 31), BigDecimal.valueOf(100000), null, false);
+        var calc = calculation.calculate(base.id());
+        // the demo wealth table has 98 at 100'000
+        assertThat(calc.result().taxYearly()).isEqualByComparingTo(before.add(BigDecimal.valueOf(98)));
+        assertThat(calc.warnings()).noneMatch(w -> w.startsWith("WEALTH_TAX"));
+    }
+
+    @Test
+    void aWealthAboveTheTableIsCalculatedAndSaysSo() {
+        var ledger = new ch.personalbudget.data.LedgerRepo(jdbc);
+        BigDecimal before = calculation.calculate(base.id()).result().taxYearly();
+        ledger.insert("Sparkonto", "OPENING", LocalDate.of(2025, 12, 31), BigDecimal.valueOf(700000), null, false);
+        var calc = calculation.calculate(base.id());
+        // demo table: 2053 at 600'000 after 1975 at 580'000, so 78 per step; 700'000 is five steps further
+        assertThat(calc.result().taxYearly()).isEqualByComparingTo(before.add(BigDecimal.valueOf(2053 + 5 * 78)));
+        assertThat(calc.warnings()).contains("WEALTH_TAX_CALCULATED:600000");
+    }
+
+    @Test
+    void withoutAWealthTableTheIncomeTaxAloneIsUsedWithAWarning() {
+        withoutWealthTable();
+        var ledger = new ch.personalbudget.data.LedgerRepo(jdbc);
+        BigDecimal before = calculation.calculate(base.id()).result().taxYearly();
+        ledger.insert("Sparkonto", "OPENING", LocalDate.of(2025, 12, 31), BigDecimal.valueOf(100000), null, false);
+        var calc = calculation.calculate(base.id());
+        assertThat(calc.result().taxYearly()).isEqualByComparingTo(before);
+        assertThat(calc.warnings()).contains("WEALTH_TAX_MISSING");
+    }
+
+    @Test
+    void noWealthNeedsNoWealthTableAndNoWarning() {
+        withoutWealthTable();
+        assertThat(calculation.calculate(base.id()).warnings()).noneMatch(w -> w.startsWith("WEALTH_TAX"));
+    }
+
+    @Test
+    void theProjectionPaysTheWealthTaxOfTheYearWithLessSavings() {
+        var first = java.time.YearMonth.of(2026, 12);
+        var none = calculation.project(base.id(), first, 1);
+        new ch.personalbudget.data.LedgerRepo(jdbc).insert("Sparkonto", "OPENING", LocalDate.of(2025, 12, 31),
+                BigDecimal.valueOf(100000), null, false);
+        var rich = calculation.project(base.id(), first, 1);
+        BigDecimal saved0 = total(none.steps().get(0)).subtract(total(none.start()));
+        BigDecimal saved1 = total(rich.steps().get(0)).subtract(total(rich.start()));
+        // 98 a year is 8.17 a month, rounded up to the Rappen step in the budget
+        assertThat(saved0.subtract(saved1)).isBetween(BigDecimal.valueOf(8), BigDecimal.valueOf(8.5));
+    }
+
+    @Test
+    void theProjectionSaysWhenItCalculatedAWealthTaxAboveTheTable() {
+        new ch.personalbudget.data.LedgerRepo(jdbc).insert("Sparkonto", "OPENING", LocalDate.of(2025, 12, 31),
+                BigDecimal.valueOf(700000), null, false);
+        var p = calculation.project(base.id(), java.time.YearMonth.of(2026, 12), 14);
+        assertThat(p.warnings()).containsExactly("WEALTH_TAX_CALCULATED:600000:2026-12");
+    }
+
+    @Test
+    void theProjectionTakesTheWealthOfTheEndOfTheYearForTheNextYear() {
+        // no wealth at the end of 2025: 2026 pays none; the projection saves during 2026 and the wealth at the
+        // end of December decides the tax of 2027, which the projection pays in January 2027
+        var ledger = new ch.personalbudget.data.LedgerRepo(jdbc);
+        ledger.insert("Sparkonto", "OPENING", LocalDate.of(2026, 1, 1), BigDecimal.valueOf(100000), null, false);
+        var p = calculation.project(base.id(), java.time.YearMonth.of(2026, 11), 4); // Nov, Dec, Jan, Feb
+        BigDecimal december = total(p.steps().get(1)).subtract(total(p.steps().get(0)));
+        BigDecimal january = total(p.steps().get(2)).subtract(total(p.steps().get(1)));
+        // the wealth tax of 2027 (about 98 or more) lowers what is saved in January, 2026 had none
+        assertThat(january).isLessThan(december);
+    }
+
+    private static BigDecimal total(java.util.Map<String, BigDecimal> balances) {
+        return balances.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    // ---- the request limit and the queue ----
+
+    @Test
+    void theLimitPerHourMakesTheFetchWaitAnHourAndEveryRequestIsWrittenDown() {
+        settings.setBirthday(LocalDate.of(1999, 5, 5));
+        service(estv, 3).checkUser(false);
+        // 1 location search + 3 calculations; the clock does not move, so the 4th and the later ones wait
+        assertThat(sleeps).contains(Duration.ofHours(1));
+        assertThat(people.estvRequestsSince(clock.instant().minus(Duration.ofHours(1)))).hasSize(4);
+    }
+
+    @Test
+    void theRequestsOfAnEarlierRunCountAfterARestart() {
+        settings.setBirthday(LocalDate.of(1999, 5, 5));
+        for (int i = 0; i < 3; i++) {
+            people.recordEstvRequest(clock.instant().minus(Duration.ofMinutes(50 - i)));
+        }
+        service(estv, 3).checkUser(false);
+        // the three requests of the last hour used the limit up: the first new request waits for the oldest to age
+        assertThat(sleeps).contains(Duration.ofMinutes(10));
+    }
+
+    @Test
+    void theQueueListsTheMissingTablesInOrderWithEstimates() {
+        withoutWealthTable();
+        settings.setBirthday(LocalDate.of(1999, 5, 5));
+        var queue = service().queue();
+        String income = TaxFetchService.key(TaxFetchService.Kind.INCOME, base.municipalityId(), base.year(),
+                profiles.profile(base).hash());
+        String wealthKey = TaxFetchService.key(TaxFetchService.Kind.WEALTH, base.municipalityId(), base.year(),
+                profiles.profile(base).householdHash());
+        assertThat(queue.keySet()).containsExactly(income, wealthKey);
+        var first = queue.get(income);
+        var second = queue.get(wealthKey);
+        assertThat(first.position()).isEqualTo(1);
+        assertThat(second.position()).isEqualTo(2);
+        assertThat(first.length()).isEqualTo(2);
+        // location search + 3 steps, 6 seconds each (5 s pause + about 1 s for the request)
+        assertThat(first.startsInSeconds()).isZero();
+        assertThat(first.doneInSeconds()).isEqualTo(24);
+        assertThat(second.startsInSeconds()).isEqualTo(24);
+        assertThat(second.doneInSeconds()).isEqualTo(24 + 18);
+    }
+
+    @Test
+    void aTableThatIsCompleteOrWaitsForTheBirthdayIsNotInTheQueue() {
+        assertThat(service().queue()).isEmpty(); // no birthday, demo tables complete or waiting
+        settings.setBirthday(LocalDate.of(1999, 5, 5));
+        service().checkUser(false);
+        assertThat(service().queue()).isEmpty();
     }
 
     // ---- the request ----
 
     @Test
     void marriedPeopleSendThePartnerAndTheChildren() {
-        TaxProfile p = new TaxProfile("VERHEIRATET", "REFORMIERT", 2, BigDecimal.valueOf(40000),
-                BigDecimal.valueOf(10000), 35);
-        TaxRequest r = service().request("5", 2026, p, BigDecimal.valueOf(100000));
+        TaxProfile p = new TaxProfile("VERHEIRATET", "REFORMIERT", 2, 35);
+        TaxRequest r = service().request("5", 2026, p, BigDecimal.valueOf(100000), BigDecimal.valueOf(10000));
         assertThat(r.relationship()).isEqualTo(2);
         assertThat(r.confession1()).isEqualTo(1);
         assertThat(r.confession2()).isEqualTo(1);
         assertThat(r.childAges()).hasSize(2);
         assertThat(r.netIncome1()).isEqualByComparingTo("100000");
-        assertThat(r.netIncome2()).isEqualByComparingTo("40000");
+        assertThat(r.netIncome2()).isEqualByComparingTo("0");
         assertThat(r.wealth()).isEqualByComparingTo("10000");
     }
 

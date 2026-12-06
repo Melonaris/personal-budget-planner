@@ -50,7 +50,7 @@ public class LedgerService {
 
     public record Chart(boolean started, LocalDate startedOn, List<String> funds, List<HistoryPoint> history,
                         List<ProjectionPoint> projection, BigDecimal emergencyTarget, String emergencyFund,
-                        String projectionError) {
+                        String projectionError, List<String> projectionWarnings) {
     }
 
     public enum Horizon { THIS_YEAR, NEXT_YEAR, FIVE_YEARS }
@@ -306,6 +306,7 @@ public class LedgerService {
 
         List<ProjectionPoint> projection = new ArrayList<>();
         String error = null;
+        List<String> warnings = List.of();
         BigDecimal emergencyTarget = null;
         String emergencyFund = null;
         Set<String> funds = new LinkedHashSet<>();
@@ -314,6 +315,7 @@ public class LedgerService {
             funds.addAll(p.start().keySet());
             emergencyTarget = p.emergencyTarget();
             emergencyFund = p.emergencyFund();
+            warnings = p.warnings();
             for (int k = 0; k < p.steps().size(); k++) {
                 projection.add(new ProjectionPoint(first.plusMonths(k).toString(), p.steps().get(k)));
             }
@@ -324,7 +326,7 @@ public class LedgerService {
         }
         history.forEach(h -> funds.addAll(h.balances().keySet()));
         return new Chart(started.isPresent(), started.orElse(null), new ArrayList<>(funds), history, projection,
-                emergencyTarget, emergencyFund, error);
+                emergencyTarget, emergencyFund, error, warnings);
     }
 
     /** Month-end balance of every fund from the starting month to the current month (which is partial). */

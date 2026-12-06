@@ -88,7 +88,7 @@ class TaxUnitTest {
     // ---- profile hash ----
 
     private static TaxProfile profile(String civil, int children, String wealth, Integer age) {
-        return new TaxProfile(civil, "KONFESSIONSLOS", children, null, bd(wealth), age);
+        return new TaxProfile(civil, "KONFESSIONSLOS", children, age);
     }
 
     @Test
@@ -97,7 +97,7 @@ class TaxUnitTest {
         assertThat(base.hash()).isEqualTo(profile("LEDIG", 0, "0", 27).hash());
         assertThat(base.hash()).isNotEqualTo(profile("VERHEIRATET", 0, "0", 27).hash());
         assertThat(base.hash()).isNotEqualTo(profile("LEDIG", 1, "0", 27).hash());
-        assertThat(base.hash()).isNotEqualTo(profile("LEDIG", 0, "5000", 27).hash());
+        assertThat(base.hash()).isEqualTo(profile("LEDIG", 0, "5000", 27).hash()); // the wealth is not part of it
         assertThat(base.hash()).isNotEqualTo(profile("LEDIG", 0, "0", 28).hash());
         assertThat(base.hash()).isNotEqualTo(profile("LEDIG", 0, "0", null).hash());
     }
