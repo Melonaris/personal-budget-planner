@@ -98,7 +98,7 @@ import { Modal } from '../../ui/modal';
           <input [value]="note()" (input)="note.set($any($event.target).value)" maxlength="500" />
         </label>
 
-        @if (rule() === 'FIXED') {
+        @if (rule() === 'PRIMARY') {
           <label class="switch">
             <input type="checkbox" [checked]="essential()" (change)="essential.set($any($event.target).checked)" />{{ 'item.essential' | translate }}
           </label>
@@ -193,7 +193,7 @@ export class PositionDialog {
       accountId: this.accountId(),
       roundingSink: old?.roundingSink ?? false,
       note: this.note().trim() === '' ? null : this.note().trim(),
-      essential: this.rule() === 'FIXED' && this.essential(),
+      essential: this.rule() === 'PRIMARY' && this.essential(),
     });
   }
 }
