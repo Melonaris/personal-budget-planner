@@ -6,6 +6,9 @@ Versions up to 1.0.0 are not listed here.
 
 ## [Unreleased]
 
+### Changed
+- Budget: the note shown while the tax data loads is smaller. It stacks its lines and shows only what is being loaded right now («Einkommen: 16 von 31 Zeilen»), not the queue position.
+
 ## [3.1.0] - 2026-12-06
 
 ### Added
