@@ -288,15 +288,14 @@ class BudgetCalculatorTest {
     }
 
     @Test
-    void aNotwendigFixedEntryCountsAsEssentialCostForMonthLimitsAndTheEmergencyTarget() {
-        var fixed = new SavingsTarget("Reise", bd(0), false, Rule.FIXED, bd("300"), null, null, bd(0));
+    void aFixbetragCountsTowardsMonthLimitsAndTheEmergencyTargetOnlyIfNotwendig() {
+        var primary = new SavingsTarget("Saeule", bd(0), false, Rule.PRIMARY, bd("300"), null, null, bd(0));
         var limited = new SavingsTarget("A", bd("0.5"), false, Rule.PERCENT, bd(0), null, 2, bd("4577"));
         var other = new SavingsTarget("B", bd("0.5"), false);
-        var plain = withTargets(fixed, limited, other);
-        var essential = withTargets(fixed.withEssential(true), limited, other);
-        assertThat(essential.essentialMonthly().subtract(plain.essentialMonthly())).isEqualByComparingTo("300");
+        var plain = withTargets(primary, limited, other);
+        var essential = withTargets(primary.withEssential(true), limited, other);
         assertThat(essential.emergencyTarget().subtract(plain.emergencyTarget())).isEqualByComparingTo("1800");
-        // 4577 reached the limit of 2 months (4576.67) before; with the 300 more it is open again
+        // 4577 is above 2 months (2 x 2288.33) without the 300, and below it with it
         assertThat(plain.allocations().get("A")).isEqualByComparingTo("0");
         assertThat(essential.allocations().get("A")).isGreaterThan(bd(0));
     }

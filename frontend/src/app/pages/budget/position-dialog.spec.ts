@@ -59,7 +59,7 @@ describe('PositionDialog note', () => {
   });
 
   it('saves the notwendig switch', async () => {
-    const { fixture, saved, el } = await open({ ...state, essential: true });
+    const { fixture, saved, el } = await open({ ...state, rule: 'PRIMARY', essential: true });
     const box = el.querySelector<HTMLInputElement>('label.switch:last-of-type input[type="checkbox"]')!;
     expect(box.checked).toBe(true);
     box.checked = false;
@@ -69,8 +69,8 @@ describe('PositionDialog note', () => {
     expect(saved[0].essential).toBe(false);
   });
 
-  it('offers the notwendig switch only for a fixed amount and does not save it otherwise', async () => {
-    const { fixture, saved, el } = await open({ ...state, rule: 'PERCENT', essential: true });
+  it('offers the notwendig switch only for a Fixbetrag and does not save it otherwise', async () => {
+    const { fixture, saved, el } = await open({ ...state, rule: 'FIXED', essential: true });
     expect(el.querySelectorAll('label.switch input[type="checkbox"]').length).toBe(1); // only "begrenzen"
     el.querySelector('form')!.dispatchEvent(new Event('submit'));
     fixture.detectChanges();

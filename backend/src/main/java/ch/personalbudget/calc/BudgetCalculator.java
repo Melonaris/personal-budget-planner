@@ -202,14 +202,8 @@ public final class BudgetCalculator {
         BigDecimal pillar3a = Money.ceilTo(pillar3aLegacy, RAPPEN);   // planned total, in whole Rappen
         BigDecimal primaryPaid = Money.ceilTo(pillar3aLegacy, RAPPEN); // paid in whole Rappen, rounded up
         for (SavingsTarget t : plan.targets()) {
-            if (t.rule() == Rule.PRIMARY) {
+            if (t.rule() == Rule.PRIMARY && t.essential()) { // a Fixbetrag counts as essential cost only if marked notwendig
                 pillar3a = pillar3a.add(Money.ceilTo(t.monthly(), RAPPEN));
-            }
-        }
-        // fixed positions marked notwendig count as essential costs, like items do
-        for (SavingsTarget t : plan.targets()) {
-            if (t.essential() && t.rule() == Rule.FIXED) {
-                essential = essential.add(Money.floorTo(t.monthly(), RAPPEN));
             }
         }
         Map<String, BigDecimal> primaryAmounts = new LinkedHashMap<>();
