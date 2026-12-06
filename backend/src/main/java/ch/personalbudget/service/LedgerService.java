@@ -87,6 +87,11 @@ public class LedgerService {
         return new State(started.isPresent(), started.orElse(null), funds, bookingError);
     }
 
+    /** true if the fund has at least one ledger entry (an amount was booked for it). */
+    public boolean hasEntries(String fund) {
+        return repo.balances().containsKey(fund);
+    }
+
     public List<LedgerEntryRow> entries() {
         return repo.entries();
     }

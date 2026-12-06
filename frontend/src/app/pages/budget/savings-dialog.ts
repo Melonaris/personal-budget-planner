@@ -156,7 +156,15 @@ export class SavingsDialog implements OnInit {
       return state;
     }));
     this.accounts.set(await firstValueFrom(this.api.accounts()));
+    try {
+      this.booked.set(new Set((await firstValueFrom(this.api.ledger())).entries.map((e) => e.fund)));
+    } catch {
+      // without the ledger the server still refuses a changed start balance
+    }
   }
+
+  /** Names of the positions that have at least one ledger entry. */
+  private readonly booked = signal<Set<string>>(new Set());
 
   protected readonly ruleOrder: SavingsRule[] = RULE_ORDER;
   protected readonly adding = signal(false);
@@ -177,10 +185,13 @@ export class SavingsDialog implements OnInit {
     this.positions.update((list) => list.map((p, i) => (i === index ? { ...p, sharePercent: value } : p)));
   }
 
-  /** A start balance above 0 that is already saved cannot be changed; the emergency fund follows the scenario. */
+  /**
+   * A start balance that is already saved (above 0) or a position with at least one ledger entry: the start balance
+   * is hidden and cannot be changed, only bookings change the amount. The emergency fund follows the scenario.
+   */
   protected isLocked(p: PositionState): boolean {
     const saved = this.savedTargets().find((t) => t.name === p.name);
-    return !!saved && !saved.emergencyFund && (saved.startBalance ?? 0) > 0;
+    return !!saved && !saved.emergencyFund && ((saved.startBalance ?? 0) > 0 || this.booked().has(p.name));
   }
 
   protected added(p: PositionState): void {

@@ -48,13 +48,13 @@ describe('PositionDialog note', () => {
     expect(saved[0].note).toBeNull();
   });
 
-  it('locks the start balance field when it was saved before', async () => {
+  it('hides the start balance field when locked', async () => {
     const { fixture, el } = await open({ ...state, startBalance: 300 });
-    const field = () => el.querySelector<HTMLInputElement>('input[type="number"][step="any"]:not([disabled])');
-    expect(el.querySelectorAll('input[disabled]').length).toBe(0);
+    const numbers = () => el.querySelectorAll('input[type="number"][step="any"]').length;
+    const before = numbers();
     fixture.componentRef.setInput('startBalanceLocked', true);
     fixture.detectChanges();
-    expect(el.querySelectorAll('input[disabled]').length).toBe(1);
-    expect(field()).not.toBeNull();
+    expect(numbers()).toBe(before - 1);
+    expect(el.querySelector('select')).not.toBeNull();
   });
 });
