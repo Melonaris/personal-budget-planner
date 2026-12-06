@@ -34,14 +34,14 @@ public class PeopleRepo {
 
     private static final String EMPLOYER_COLUMNS = "id, name, active, start_date, end_date, "
             + "base_gross_monthly, has_thirteenth_salary, payments_per_year, thirteenth_months, "
-            + "has_monthly_bonus";
+            + "has_monthly_bonus, employment_percent";
 
     private static final RowMapper<EmployerRow> EMPLOYER_MAPPER = (rs, n) -> new EmployerRow(
             rs.getLong("id"), rs.getString("name"), rs.getBoolean("active"),
             rs.getObject("start_date", LocalDate.class), rs.getObject("end_date", LocalDate.class),
             rs.getBigDecimal("base_gross_monthly"), rs.getBoolean("has_thirteenth_salary"),
             rs.getInt("payments_per_year"), parseMonths(rs.getString("thirteenth_months")),
-            rs.getBoolean("has_monthly_bonus"));
+            rs.getBoolean("has_monthly_bonus"), rs.getBigDecimal("employment_percent"));
 
     private static List<Integer> parseMonths(String csv) {
         if (csv == null || csv.isBlank()) {
@@ -67,24 +67,25 @@ public class PeopleRepo {
     public long insertEmployer(EmployerData d) {
         return jdbc.sql("""
                 insert into employer (name, start_date, end_date, base_gross_monthly, has_thirteenth_salary,
-                  payments_per_year, thirteenth_months, has_monthly_bonus)
-                values (:n,:s,:e,:g,:h,:p,:m,:b) returning id""").param("n", d.name()).param("s", d.startDate())
+                  payments_per_year, thirteenth_months, has_monthly_bonus, employment_percent)
+                values (:n,:s,:e,:g,:h,:p,:m,:b,:pc) returning id""").param("n", d.name()).param("s", d.startDate())
                         .param("e", d.endDate())
                 .param("g", d.baseGrossMonthly()).param("h", d.hasThirteenthSalary())
                 .param("p", d.paymentsPerYear()).param("m", monthsCsv(d.thirteenthMonths()))
-                .param("b", d.hasMonthlyBonus())
+                .param("b", d.hasMonthlyBonus()).param("pc", d.employmentPercent())
                 .query(Long.class).single();
     }
 
     public boolean updateEmployer(long id, EmployerData d) {
         return jdbc.sql("""
                 update employer set name=:n, start_date=:s, end_date=:e, base_gross_monthly=:g,
-                  has_thirteenth_salary=:h, payments_per_year=:p, thirteenth_months=:m, has_monthly_bonus=:b
+                  has_thirteenth_salary=:h, payments_per_year=:p, thirteenth_months=:m, has_monthly_bonus=:b,
+                  employment_percent=:pc
                 where id=:id""")
                 .param("n", d.name()).param("s", d.startDate()).param("e", d.endDate())
                 .param("g", d.baseGrossMonthly()).param("h", d.hasThirteenthSalary())
                 .param("p", d.paymentsPerYear()).param("m", monthsCsv(d.thirteenthMonths()))
-                .param("b", d.hasMonthlyBonus()).param("id", id).update() > 0;
+                .param("b", d.hasMonthlyBonus()).param("pc", d.employmentPercent()).param("id", id).update() > 0;
     }
 
     public boolean deleteEmployer(long id) {

@@ -181,6 +181,8 @@ export interface Employer {
   paymentsPerYear: number;
   thirteenthMonths: number[];
   hasMonthlyBonus: boolean;
+  /** the Pensum at the entry date, 100 = full time; the gross salaries are for this share of a full-time job */
+  employmentPercent: number;
 }
 
 /** One version of the monthly bonus: valid from a date until the next version. */
@@ -225,6 +227,7 @@ export interface EmployerBody {
   hasMonthlyBonus: boolean;
   /** new or changed bonus versions; the others are kept */
   bonuses: BonusBody[];
+  employmentPercent: number;
 }
 
 export interface EmployerView {
@@ -411,9 +414,11 @@ export interface SalaryChange {
   grossMonthly: number;
   position: string | null;
   changeType: SalaryChangeType | null;
+  /** the Pensum from this date on; only on a Pensum change */
+  employmentPercent: number | null;
 }
 
-export type SalaryChangeType = 'PROMOTION' | 'DEMOTION' | 'RAISE' | 'CUT';
+export type SalaryChangeType = 'PROMOTION' | 'DEMOTION' | 'RAISE' | 'CUT' | 'PENSUM_INCREASE' | 'PENSUM_REDUCTION';
 
 /** A log entry with its change against the previous entry of the same employer (null for the first one). */
 export interface SalaryChangeView {
@@ -423,6 +428,8 @@ export interface SalaryChangeView {
   previousGross: number | null;
   changeChf: number | null;
   changePercent: number | null;
+  /** the Pensum that applies from this entry on */
+  employmentPercent: number;
 }
 
 export interface SalaryChangeBody {
@@ -431,6 +438,7 @@ export interface SalaryChangeBody {
   grossMonthly: number;
   position: string | null;
   changeType: SalaryChangeType | null;
+  employmentPercent: number | null;
 }
 
 export type LedgerKind = 'OPENING' | 'MONTHLY' | 'DEPOSIT' | 'WITHDRAWAL' | 'CORRECTION';

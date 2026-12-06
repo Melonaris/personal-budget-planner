@@ -129,6 +129,46 @@ class SalaryChangeApiTest {
     }
 
     @Test
+    void aPensumChangeMustMoveThePensumInItsDirection() throws Exception {
+        Cookie s = login();
+        long emp = employerId(s);
+        String body = "{\"employerId\":%d,\"effectiveOn\":\"%s\",\"grossMonthly\":4800,\"changeType\":\"%s\"%s}";
+        // the demo employer starts at 100 %, a reduction to 80 % is fine
+        String created = mvc.perform(post("/api/salary-changes").cookie(s).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body.formatted(emp, "2094-01-01", "PENSUM_REDUCTION", ",\"employmentPercent\":80")))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.employmentPercent").value(80.0))
+                .andReturn().getResponse().getContentAsString();
+        long reduction = ((Number) JsonPath.read(created, "$.id")).longValue();
+        // 80 is no increase over 80, and a Pensum is needed
+        mvc.perform(post("/api/salary-changes").cookie(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(body.formatted(emp, "2095-01-01", "PENSUM_INCREASE", ",\"employmentPercent\":80")))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail").value("PENSUM_NOT_HIGHER"));
+        mvc.perform(post("/api/salary-changes").cookie(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(body.formatted(emp, "2095-01-01", "PENSUM_INCREASE", "")))
+                .andExpect(status().isBadRequest());
+        // before the reduction the Pensum was still 100, so a reduction to 90 there is fine, one to 100 is not
+        mvc.perform(post("/api/salary-changes").cookie(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(body.formatted(emp, "2093-06-01", "PENSUM_REDUCTION", ",\"employmentPercent\":100")))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail").value("PENSUM_NOT_LOWER"));
+        // back to 100 % later
+        String up = mvc.perform(post("/api/salary-changes").cookie(s).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body.formatted(emp, "2095-01-01", "PENSUM_INCREASE", ",\"employmentPercent\":100")))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        long increase = ((Number) JsonPath.read(up, "$.id")).longValue();
+        // the log shows the Pensum that applies from each entry
+        List<Number> shown = JsonPath.read(json(s, "/api/salary-changes"),
+                "$[?(@.change.effectiveOn=='2095-01-01')].employmentPercent");
+        assertThat(shown.get(0).doubleValue()).isEqualTo(100.0);
+        // taking the reduction away would leave the increase without anything to increase
+        mvc.perform(delete("/api/salary-changes/" + reduction).cookie(s).with(csrf()))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail").value("PENSUM_ORDER"));
+        mvc.perform(delete("/api/salary-changes/" + increase).cookie(s).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(delete("/api/salary-changes/" + reduction).cookie(s).with(csrf())).andExpect(status().isNoContent());
+    }
+
+    @Test
     void invalidEntriesAreRejected() throws Exception {
         Cookie s = login();
         mvc.perform(post("/api/salary-changes").cookie(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)

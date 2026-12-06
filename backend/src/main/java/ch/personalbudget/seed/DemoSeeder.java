@@ -111,7 +111,7 @@ public class DemoSeeder implements ApplicationRunner {
         start(DATA);
         java.time.LocalDate entry = java.time.LocalDate.of(2026, 1, 1);
         long employer = people.insertEmployer(new ch.personalbudget.data.Rows.EmployerData("Demo AG", entry,
-                null, bd(6000), false, 12, java.util.List.of(), false));
+                null, bd(6000), false, 12, java.util.List.of(), false, bd(100)));
         people.upsertDeduction(employer, entry, bd("0.053"), bd("0.011"), bd("0.002425"), bd(250));
         long mels = people.insertMunicipality("Mels", "SG");
         people.insertMunicipality("Hasle b. B.", "BE");
