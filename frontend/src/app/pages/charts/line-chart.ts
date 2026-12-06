@@ -5,6 +5,7 @@ import { Frame, linePath, linearScale, monthKey, nearestIndex, niceMax, yearTick
 export interface LinePart { points: { x: number; y: number }[]; dashed: boolean }
 export interface LineSeries { name: string; color: string; parts: LinePart[] }
 export interface RefLine { y: number; label: string }
+interface AxisTick { x: number; px: number; label: string; anchor: 'start' | 'middle' | 'end' }
 export interface VMark { x: number; label: string }
 
 const W = 640;
@@ -25,7 +26,7 @@ const MONTHS = new Intl.DateTimeFormat('de-CH', { month: 'short', year: '2-digit
           <text [attr.x]="F.left - 8" [attr.y]="t.y + 6" text-anchor="end" class="tick">{{ t.value | chf: 0 }}</text>
         }
         @for (t of xTicks(); track t.x) {
-          <text [attr.x]="t.px" [attr.y]="H - 12" text-anchor="middle" class="tick">{{ t.label }}</text>
+          <text [attr.x]="t.px" [attr.y]="H - 12" [attr.text-anchor]="t.anchor" class="tick">{{ t.label }}</text>
         }
         @for (m of vMarks(); track m.x) {
           <line [attr.x1]="px(m.x)" [attr.x2]="px(m.x)" [attr.y1]="F.top" [attr.y2]="H - F.bottom" class="vmark" />
@@ -126,19 +127,27 @@ export class LineChart {
 
   protected readonly yTicks = computed(() => this.domain().y.ticks.map((value) => ({ value, y: this.py(value) })));
 
+  /** A label this close to the edge would be cut off when centred, so it ends at the tick instead (or starts there on the left). */
+  private tick(x: number, label: string): AxisTick {
+    const px = this.px(x);
+    const half = label.length * 5.5;
+    const anchor = px + half > W ? 'end' : px - half < 0 ? 'start' : 'middle';
+    return { x, px, label, anchor };
+  }
+
   protected readonly xTicks = computed(() => {
     const d = this.domain();
     const first = Math.ceil(d.x0);
     const last = Math.floor(d.x1);
     if (this.yearsOnly()) {
-      return yearTicks(first, last).map((t) => ({ x: t.x, px: this.px(t.x), label: String(t.year) }));
+      return yearTicks(first, last).map((t) => this.tick(t.x, String(t.year)));
     }
     const n = last - first + 1;
     const step = n <= 14 ? 1 : n <= 26 ? 3 : n <= 50 ? 6 : 12;
-    const ticks: { x: number; px: number; label: string }[] = [];
+    const ticks: AxisTick[] = [];
     for (let m = first; m <= last; m++) {
       if (m % step === 0 || (step === 12 && m % 12 === 0)) {
-        ticks.push({ x: m, px: this.px(m), label: MONTHS.format(new Date(Math.floor(m / 12), m % 12, 1)) });
+        ticks.push(this.tick(m, MONTHS.format(new Date(Math.floor(m / 12), m % 12, 1))));
       }
     }
     return ticks;
