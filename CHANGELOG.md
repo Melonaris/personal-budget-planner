@@ -5,6 +5,8 @@ New entries go under "Unreleased"; the release script gives them the version and
 
 ## [Unreleased]
 
+## [3.3.1] - 2026-12-06
+
 ### Changed
 - Changelog: the list now goes back to the first release, 1.0.0.
 
