@@ -409,7 +409,7 @@
 }
 @if (detailTarget(); as dt) {
   <app-position-detail [target]="dt" [scenario]="scenario()!" [calc]="calc()!"
-                       (changed)="refreshAfterChange()" (closed)="detailName.set(null)" />
+                       (changed)="refreshAfterChange()" (closed)="detailName.set(null)" (openBase)="openInBase(dt.name)" />
 }
 @if (savingsOpen() && scenario()) {
   <app-savings-dialog [scenario]="scenario()!" [savedTargets]="detail()!.savingsTargets"

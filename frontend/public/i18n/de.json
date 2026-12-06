@@ -613,6 +613,8 @@
     "percentOfLimit": "{{percent}} % der Limite",
     "reached": "Limite erreicht",
     "monthsToGo": "noch ca. {{months}} Monate",
+    "readOnly": "Saldo kann nur im Monatsbudget geändert werden.",
+    "toBase": "Zum Monatsbudget",
     "notStarted": "Der Sparverlauf läuft noch nicht. Starte ihn mit den Startbeträgen deiner Positionen, dann kannst du hier Beträge buchen.",
     "start": "Sparverlauf starten",
     "action": "Buchung",
