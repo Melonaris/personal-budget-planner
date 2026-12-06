@@ -275,7 +275,7 @@ export class BudgetPage {
   private targetRows(rule: Target['kind'], amounts: Record<string, number> | undefined) {
     return (this.detail()?.savingsTargets ?? [])
       .filter((t) => t.kind === rule && amounts?.[t.name] !== undefined)
-      .map((t) => ({ id: t.id, name: t.name, note: t.note, amount: amounts![t.name] }));
+      .map((t) => ({ id: t.id, name: t.name, note: t.note, essential: t.essential, amount: amounts![t.name] }));
   }
 
   // ---- order (drag and drop, or the arrow keys on a handle) ----
