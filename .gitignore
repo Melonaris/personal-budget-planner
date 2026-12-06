@@ -46,7 +46,6 @@ coverage/
 *.class
 
 # ---- Tool and editor files (machine specific) ----
-.claude/
 .idea/
 .vscode/
 *.iml
@@ -62,3 +61,6 @@ coverage/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+.claude/*
+!.claude/settings.json
