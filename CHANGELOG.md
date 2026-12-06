@@ -6,6 +6,8 @@ Versions up to 1.0.0 are not listed here.
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-12-06
+
 ### Added
 - Savings forecast: a month picker (up to 50 years ahead) on the budget page. With a future month selected, a savings position shows the expected balance at the end of that month and how much it grew, assuming the salary stays as today and no interest. The tax of each year is calculated from the wealth at the end of the year before, so it grows with the savings. Nothing is booked, and balances cannot be changed while a future month is selected.
 - Part-time work: an employer has a Pensum (100 % by default) next to the gross salary, which is the salary for that Pensum. Below 100 % the dialog shows what the salary comes to at 100 %.
