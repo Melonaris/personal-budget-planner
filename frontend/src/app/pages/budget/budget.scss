@@ -37,6 +37,7 @@ table.kv tr.tax-loading td { text-align: left; padding: .2rem 0; }
 .tax-loading .banner { display: flex; flex-direction: column; align-items: stretch; gap: .25rem; margin: 0 -.75rem; padding: .35rem calc(.75rem - 1px) .35rem calc(1.75rem - 1px); }
 .tax-loading .spinner { flex: none; margin: 0; }
 .banner.no-tax { margin: .5rem 0; }
+.low-note { margin: -.25rem 0 .5rem; color: var(--danger); }
 .of-note { display: none; margin: -.25rem 0 .5rem; }
 @media (hover: none) { .of-note { display: block; } }
 

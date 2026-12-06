@@ -6,6 +6,9 @@ Versions up to 1.0.0 are not listed here.
 
 ## [Unreleased]
 
+### Fixed
+- Budget: when the savings target is missed, the red pill on the Sparen card only shows the percentage, so the total stays in place. The message «Sparziel von … nicht erreicht» is shown under the heading.
+
 ## [3.2.0] - 2026-12-06
 
 ### Added

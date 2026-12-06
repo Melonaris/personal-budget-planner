@@ -117,12 +117,21 @@ export class BudgetPage {
     return p >= 0 && p < 1 ? this.translate.instant('calc.lessThanOne') : String(p);
   }
 
-  /** The text of the red pill: the share and that the target is missed, one thing instead of two. */
+  /** The text of the red pill where there is room for it (Sparen group hidden): the share and that the target is missed. */
   protected lowText(p: number | null): string {
-    const threshold = new PctPipe().transform(this.scenario()!.savingsThreshold, 0);
+    const threshold = this.thresholdText();
     return p === null
       ? this.translate.instant('calc.belowTargetNoPercent', { threshold })
       : this.translate.instant('calc.belowTarget', { percent: this.percentText(p), threshold });
+  }
+
+  /** The message under the Sparen heading, where the pill only shows the share. */
+  protected targetMissedText(): string {
+    return this.translate.instant('calc.belowTargetNoPercent', { threshold: this.thresholdText() });
+  }
+
+  private thresholdText(): string {
+    return new PctPipe().transform(this.scenario()!.savingsThreshold, 0);
   }
 
   protected readonly savingsHidden = computed(() => this.savingsGroup()?.group.hidden ?? false);
