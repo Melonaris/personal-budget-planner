@@ -16,12 +16,22 @@ export function monthKey(index: number): string {
  * The Januaries between two running month numbers, for an axis that shows only years: at most `max`, evenly
  * spaced. A range without a January gets its first month, so the axis still names the year.
  */
-export function yearTicks(first: number, last: number, max = 10): { x: number; year: number }[] {
+export function yearTicks(first: number, last: number, max = 7): { x: number; year: number }[] {
   const januaries: number[] = [];
   for (let m = Math.ceil(first / 12) * 12; m <= last; m += 12) { januaries.push(m); }
-  const step = Math.ceil(januaries.length / max);
-  const shown = januaries.length ? januaries.filter((_, i) => i % step === 0) : [Math.ceil(first)];
+  // a round step (every year, 2nd, 5th, 10th ...) on years divisible by it, so the labels stay readable
+  const step = niceStep(Math.ceil(januaries.length / max));
+  const shown = januaries.length ? januaries.filter((m) => (m / 12) % step === 0) : [Math.ceil(first)];
   return shown.map((x) => ({ x, year: Math.floor(x / 12) }));
+}
+
+/** The smallest of 1, 2, 5, 10, 20, 50 ... that is at least `n`. */
+function niceStep(n: number): number {
+  let unit = 1;
+  while (true) {
+    for (const f of [1, 2, 5]) { if (f * unit >= n) { return f * unit; } }
+    unit *= 10;
+  }
 }
 
 /** Axis maximum with a round number, e.g. 8'340 -> 9'000; ticks are 0..max in `steps` equal parts. */

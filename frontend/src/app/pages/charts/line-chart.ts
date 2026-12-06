@@ -11,6 +11,10 @@ export interface VMark { x: number; label: string }
 const W = 640;
 const H = 300;
 const FRAME: Frame = { width: W, height: H, left: 78, right: 18, top: 16, bottom: 40 };
+/** room right of the last data point, so its axis label fits centred under it while the grid runs on */
+const END_PAD = 34;
+/** most month labels on the axis before it switches to years */
+const MAX_LABELS = 7;
 const MONTHS = new Intl.DateTimeFormat('de-CH', { month: 'short', year: '2-digit' });
 
 /** Line chart on a month axis (x = running month number). Hover or touch shows a crosshair with the values. */
@@ -30,7 +34,7 @@ const MONTHS = new Intl.DateTimeFormat('de-CH', { month: 'short', year: '2-digit
         }
         @for (m of vMarks(); track m.x) {
           <line [attr.x1]="px(m.x)" [attr.x2]="px(m.x)" [attr.y1]="F.top" [attr.y2]="H - F.bottom" class="vmark" />
-          <text [attr.x]="px(m.x) + 4" [attr.y]="F.top + 14" class="tick">{{ m.label }}</text>
+          <text [attr.x]="px(m.x) + 4" [attr.y]="F.top + 36" class="tick">{{ m.label }}</text>
         }
         @for (r of refLines(); track r.label) {
           <line [attr.x1]="F.left" [attr.x2]="W - F.right" [attr.y1]="py(r.y)" [attr.y2]="py(r.y)" class="ref" />
@@ -107,7 +111,7 @@ export class LineChart {
 
   protected px(x: number): number {
     const d = this.domain();
-    return linearScale(d.x0, d.x1, FRAME.left, W - FRAME.right)(x);
+    return linearScale(d.x0, d.x1, FRAME.left, W - FRAME.right - END_PAD)(x);
   }
 
   protected py(y: number): number {
@@ -146,11 +150,15 @@ export class LineChart {
     if (this.yearsOnly()) {
       return yearTicks(first, last).map((t) => this.tick(t.x, String(t.year)));
     }
+    // every month, then every 2nd, 3rd, 6th; beyond that only the years (thinned further by yearTicks)
     const n = last - first + 1;
-    const step = n <= 14 ? 1 : n <= 26 ? 3 : n <= 50 ? 6 : 12;
+    const step = [1, 2, 3, 6].find((s) => Math.ceil(n / s) <= MAX_LABELS);
+    if (step === undefined) {
+      return yearTicks(first, last, MAX_LABELS).map((t) => this.tick(t.x, String(t.year)));
+    }
     const ticks: AxisTick[] = [];
     for (let m = first; m <= last; m++) {
-      if (m % step === 0 || (step === 12 && m % 12 === 0)) {
+      if (m % step === 0) {
         ticks.push(this.tick(m, MONTHS.format(new Date(Math.floor(m / 12), m % 12, 1))));
       }
     }
@@ -181,6 +189,6 @@ export class LineChart {
     const rect = svg.getBoundingClientRect();
     const vx = ((event.clientX - rect.left) / rect.width) * W;
     const d = this.domain();
-    this.hover.set(linearScale(FRAME.left, W - FRAME.right, d.x0, d.x1)(vx));
+    this.hover.set(linearScale(FRAME.left, W - FRAME.right - END_PAD, d.x0, d.x1)(vx));
   }
 }
