@@ -6,6 +6,8 @@ Versions up to 1.0.0 are not listed here.
 
 ## [Unreleased]
 
+## [3.2.0] - 2026-12-06
+
 ### Added
 - Budget: hovering the yearly tax («Steuern (… / Jahr)») shows a small card with the income tax, the wealth tax and the total.
 
