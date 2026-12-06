@@ -17,6 +17,10 @@
     "openTasks": "{{count}} offene Aufgaben",
     "more": "Mehr"
   },
+  "changelog": {
+    "title": "Änderungen",
+    "unavailable": "Die Liste der Änderungen ist nicht verfügbar."
+  },
   "login": {
     "password": "Passwort",
     "submit": "Anmelden",
