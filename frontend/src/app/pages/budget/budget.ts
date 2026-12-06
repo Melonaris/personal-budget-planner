@@ -15,6 +15,7 @@ import { CreditPicker } from './credit-picker';
 import { DatePicker } from '../../ui/date-picker';
 import { ItemDialog } from './item-dialog';
 import { OrderQueue, moveWithin } from '../../core/order';
+import { NoteIcon } from '../../ui/note-icon';
 import { ElementInjector } from '../../ui/element-injector';
 import { PositionDetail } from './position-detail';
 import { SavingsDialog } from './savings-dialog';
@@ -33,7 +34,7 @@ const CREDITS_ID = 0;
 /** Main page: pick a scenario, edit groups and items, see the monthly result. */
 @Component({
   selector: 'app-budget',
-  imports: [RouterLink, NgTemplateOutlet, TranslatePipe, ChfPipe, PctPipe, ItemDialog, ScenarioDialog, SavingsDialog, PositionDetail, TaxQueue, NameDialog, DatePicker, CreditPicker, CreditInfo, CdkDropList, CdkDrag, CdkDragHandle, ElementInjector],
+  imports: [RouterLink, NgTemplateOutlet, TranslatePipe, ChfPipe, PctPipe, ItemDialog, ScenarioDialog, SavingsDialog, PositionDetail, TaxQueue, NameDialog, DatePicker, CreditPicker, CreditInfo, CdkDropList, CdkDrag, CdkDragHandle, ElementInjector, NoteIcon],
   templateUrl: './budget.html',
   styleUrl: './budget.scss',
 })

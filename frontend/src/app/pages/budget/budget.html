@@ -395,6 +395,7 @@
             · {{ i.amount | chf }}{{ i.sharedBy > 1 ? ' ÷ ' + i.sharedBy : '' }}
             @if (gv.group.kind === 'SAVINGS') { · {{ (i.free ? 'savings.free' : 'savings.bound') | translate }} }</span>
         </button>
+        <app-note-icon class="note" [note]="i.note" />
         <span class="num amount">{{ shown()?.itemMonthly?.[i.id] | chf }}</span>
       </li>
     }
