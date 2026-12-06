@@ -99,3 +99,9 @@ table.kv tr.tax-loading td { text-align: left; padding: .2rem 0; }
 .menu-item.danger-text { color: var(--danger); }
 .add-group { width: 100%; }
 
+/* the card with the parts of the yearly tax: a small floating box under the amount */
+.tax-tip { position: relative; cursor: help; text-decoration: underline dotted; text-underline-offset: 2px; }
+.tax-card { display: none; position: absolute; left: 0; top: 100%; z-index: 10; margin-top: .25rem; min-width: 14rem; padding: .5rem .75rem; background: #fff; color: var(--text, #1f2933); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 4px 14px rgba(0, 0, 0, .12); font-weight: 400; text-decoration: none; cursor: default; }
+.tax-tip:hover .tax-card, .tax-tip:focus .tax-card, .tax-tip:focus-within .tax-card { display: block; }
+.tax-card .line { display: flex; justify-content: space-between; gap: 1rem; padding: .1rem 0; }
+.tax-card .line.total { margin-top: .25rem; padding-top: .3rem; border-top: 1px solid var(--line); font-weight: 600; }

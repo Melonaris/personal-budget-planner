@@ -83,7 +83,16 @@
                     {{ 'calc.tax' | translate }}
                     <!-- only a visual cue: the note below the row says the same in words -->
                     @if (taxLoading()) { <span class="spinner" aria-hidden="true"></span> }
-                    @if (full) { <span class="muted small">({{ r.taxYearly | chf }} / {{ 'calc.year' | translate }})</span> }
+                    @if (full) {
+                      <!-- hover or focus shows what the yearly tax consists of -->
+                      <span class="muted small tax-tip" tabindex="0" [attr.aria-describedby]="'tax-parts'">({{ r.taxYearly | chf }} / {{ 'calc.year' | translate }})
+                        <span class="tax-card" id="tax-parts" role="tooltip">
+                          <span class="line"><span>{{ 'calc.taxIncome' | translate }}</span><span>{{ r.taxYearly - (calc()?.wealthTaxYearly ?? 0) | chf }}</span></span>
+                          <span class="line"><span>{{ 'calc.taxWealth' | translate }}</span><span>{{ calc()?.wealthTaxYearly ?? 0 | chf }}</span></span>
+                          <span class="line total"><span>{{ 'calc.taxTotal' | translate }}</span><span>{{ r.taxYearly | chf }}</span></span>
+                        </span>
+                      </span>
+                    }
                   </th>
                   <td>@if (full) { −{{ r.taxMonthly | chf }} } @else { <ng-container *ngTemplateOutlet="pending" /> }</td>
                 </tr>
