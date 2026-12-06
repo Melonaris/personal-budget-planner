@@ -5,6 +5,9 @@ New entries go under "Unreleased"; the release script gives them the version and
 
 ## [Unreleased]
 
+### Changed
+- Sparen positions: once a start amount is saved, it can no longer be changed.
+
 ## [3.5.1] - 2026-12-06
 
 ### Changed

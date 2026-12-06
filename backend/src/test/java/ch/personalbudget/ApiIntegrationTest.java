@@ -593,6 +593,25 @@ class ApiIntegrationTest {
     }
 
     @Test
+    void savedStartBalanceCannotBeChanged() throws Exception {
+        Cookie s = demo();
+        long copy = copyScenario(s, "Gesperrt");
+        String url = "/api/scenarios/" + copy + "/savings-targets";
+        String first = "[{\"name\":\"Reise\",\"share\":1,\"emergencyFund\":false,\"startBalance\":300}]";
+        mvc.perform(put(url).cookie(s).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(first))
+                .andExpect(status().isOk());
+        // same value is fine
+        mvc.perform(put(url).cookie(s).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(first))
+                .andExpect(status().isOk());
+        mvc.perform(put(url).cookie(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(first.replace("300", "400")))
+                .andExpect(status().isConflict());
+        mvc.perform(put(url).cookie(s).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(first.replace(",\"startBalance\":300", "")))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
     void savingsEntriesKeepTheirRuleLimitAndStartBalance() throws Exception {
         Cookie s = demo();
         long copy = copyScenario(s, "Mit Regeln");

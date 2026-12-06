@@ -94,7 +94,7 @@ import { toBody } from './tax-dialog';
       <app-position-dialog [accounts]="accounts()" [takenNames]="names()" (done)="added($event)" (cancelled)="adding.set(false)" />
     }
     @if (editing(); as ed) {
-      <app-position-dialog [initial]="ed" [accounts]="accounts()" [takenNames]="otherNames()" (done)="edited($event)" (cancelled)="editIndex.set(null)" />
+      <app-position-dialog [initial]="ed" [startBalanceLocked]="isLocked(ed)" [accounts]="accounts()" [takenNames]="otherNames()" (done)="edited($event)" (cancelled)="editIndex.set(null)" />
     }
   `,
   styles: `
@@ -175,6 +175,12 @@ export class SavingsDialog implements OnInit {
 
   protected setShare(index: number, value: number): void {
     this.positions.update((list) => list.map((p, i) => (i === index ? { ...p, sharePercent: value } : p)));
+  }
+
+  /** A start balance above 0 that is already saved cannot be changed; the emergency fund follows the scenario. */
+  protected isLocked(p: PositionState): boolean {
+    const saved = this.savedTargets().find((t) => t.name === p.name);
+    return !!saved && !saved.emergencyFund && (saved.startBalance ?? 0) > 0;
   }
 
   protected added(p: PositionState): void {
