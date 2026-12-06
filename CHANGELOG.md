@@ -5,6 +5,12 @@ New entries go under "Unreleased"; the release script gives them the version and
 
 ## [Unreleased]
 
+### Changed
+- The "Notwendige" button is greyed out while it is off, so it no longer looks like the other buttons in the bar.
+
+### Fixed
+- With "Notwendige" on, Sparen positions marked "Notwendig" now light up too.
+
 ## [3.8.2] - 2026-12-07
 
 ### Fixed
