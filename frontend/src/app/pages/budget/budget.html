@@ -153,13 +153,15 @@
             @if (!full) {
               <span class="chip" [title]="'% ' + ('calc.ofDisposable' | translate)"><ng-container *ngTemplateOutlet="pending" /> %</span>
             } @else if (r.lowSavings) {
-              <span class="chip bad">{{ lowText(r.surplusPercent) }}</span>
+              @if (r.surplusPercent !== null) { <span class="chip bad" [title]="percentText(r.surplusPercent) + ' % ' + ('calc.ofDisposable' | translate)">{{ percentText(r.surplusPercent) }} %</span> }
             } @else if (r.surplusPercent !== null) {
               <span class="chip ok" [title]="percentText(r.surplusPercent) + ' % ' + ('calc.ofDisposable' | translate)">{{ percentText(r.surplusPercent) }} %</span>
             }
             <span class="grow num">@if (full) { {{ r.surplus | chf }} } @else { <ng-container *ngTemplateOutlet="pending" /> }</span>
           </h2>
           <!-- touch screens have no tooltip: say what the percentage is of -->
+          <!-- the pill stays short so the total keeps its place; the full message sits under the heading -->
+          @if (full && r.lowSavings) { <p class="low-note small">{{ targetMissedText() }}</p> }
           @if (r.surplusPercent !== null) { <p class="of-note muted small">{{ percentText(r.surplusPercent) }} % {{ 'calc.ofDisposable' | translate }}</p> }
           <table class="kv">
             <tbody>

@@ -12,6 +12,8 @@ Angular frontend (`frontend/`, served by nginx), Spring Boot backend (`backend/`
 - One line per change (`- ...`) under `### Added`, `### Changed` or `### Fixed` (add the heading if it is missing). Write what the user sees or can do, not how the code does it.
 - Leave out internal work (refactoring, tests, build and release tooling, docs).
 - Don't add version headings by hand and don't edit released sections (except on a hotfix branch, which has no release script step to do it). The entries become the GitHub release page.
+- **Every** change the user can notice updates `CHANGELOG.md` in the same commit that makes it, no exception and not "later".
+- Enforced: `scripts/check-changelog.sh` fails on a `feature/*` or `hotfix/*` branch that changes app code (`backend/src/main`, `backend/src/demo`, `frontend/src`, not specs) without touching `CHANGELOG.md`; the Stop hook in `.claude/settings.json` runs it. Run it before finishing a feature. For work the user cannot notice, put the line `Changelog: none` into one commit message of the branch.
 
 ## Data and secrets
 - Never start, change or delete the production database or its volume, and never read or print a real `.env`; use `.env.example`.
