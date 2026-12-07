@@ -5,6 +5,8 @@ New entries go under "Unreleased"; the release script gives them the version and
 
 ## [Unreleased]
 
+## [3.11.0] - 2026-12-07
+
 ### Added
 - In the window of a Sparen position you can choose how far back the chart and its bookings go: 1 month (default), 6 months or everything.
 
