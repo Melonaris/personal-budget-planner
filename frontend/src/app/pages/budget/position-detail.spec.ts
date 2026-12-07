@@ -147,9 +147,43 @@ describe('PositionDetail', () => {
     expect(text(f)).toContain('detail.limitReachedMark');
     expect((f.nativeElement as HTMLElement).querySelector('svg line.ref')).not.toBeNull();
     const [series] = (f.componentInstance as unknown as { chartSeries(): LineSeries[] }).chartSeries();
-    // the booked history, then the dashed forecast from its last point
-    expect(series.parts[1].dashed).toBe(true);
-    expect(series.parts[1].points.map((p) => p.y)).toEqual([1000, 1200, 1500.4, 1500.4, 1500.4]);
+    // the dashed forecast from today's balance
+    expect(series.parts[0].dashed).toBe(true);
+    expect(series.parts[0].points.map((p) => p.y)).toEqual([1000, 1200, 1500.4, 1500.4, 1500.4]);
+  });
+
+  it('shows the past of the chosen range today: one month, six months or everything', async () => {
+    const day = (monthsAgo: number) => {
+      const d = new Date();
+      d.setMonth(d.getMonth() - monthsAgo, 1);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
+    };
+    const entry = (id: number, monthsAgo: number, amount: number) =>
+      ({ id, fund: 'Sparkonto', kind: id === 1 ? 'OPENING' : 'DEPOSIT', entryDate: day(monthsAgo), amount });
+    const entries = [entry(1, 12, 100), entry(2, 3, 20), entry(3, 0, 5)];
+    TestBed.overrideProvider(ApiService, { useValue: { ledger: () => of({ state: { started: true }, entries }), savingsChart } });
+    const f = await open(true, null);
+    const view = f.componentInstance as unknown as { chartSeries(): LineSeries[]; range: { set(v: string): void } };
+    const shown = () => {
+      f.detectChanges();
+      const parts = view.chartSeries()[0].parts;
+      expect(parts.map((p) => p.dashed)).toEqual([false]); // no forecast today
+      return { first: parts[0].points[0].y, rows: (f.nativeElement as HTMLElement).querySelectorAll('.bookings li').length };
+    };
+    expect(shown()).toEqual({ first: 120, rows: 1 });
+    view.range.set('half');
+    expect(shown()).toEqual({ first: 100, rows: 2 });
+    view.range.set('all');
+    expect(shown()).toEqual({ first: 100, rows: 3 });
+    expect(buttons(f).filter((b) => b.textContent?.includes('detail.ranges.'))).toHaveLength(3);
+  });
+
+  it('offers no range in a forecast, which starts at the balance of today', async () => {
+    const f = await open(true, '2031-03');
+    expect(buttons(f).some((b) => b.textContent?.includes('detail.ranges.'))).toBe(false);
+    const [series] = (f.componentInstance as unknown as { chartSeries(): LineSeries[] }).chartSeries();
+    expect(series.parts.map((p) => p.dashed)).toEqual([true]);
+    expect(series.parts[0].points[0].y).toBe(1000);
   });
 
   it('draws every booking as a step and lists them, newest first', async () => {
@@ -157,11 +191,12 @@ describe('PositionDetail', () => {
     const entries = [entry(1, 'OPENING', 1000), entry(2, 'DEPOSIT', 300), entry(3, 'WITHDRAWAL', -500), { ...entry(4, 'DEPOSIT', 9), fund: 'Other' }];
     TestBed.overrideProvider(ApiService, { useValue: { ledger: () => of({ state: { started: true }, entries }), savingsChart } });
     const f = await open(true, null);
+    (f.componentInstance as unknown as { range: { set(v: string): void } }).range.set('all');
+    f.detectChanges();
     const [series] = (f.componentInstance as unknown as { chartSeries(): LineSeries[] }).chartSeries();
     expect(series.parts[0].points.map((p) => p.y)).toEqual([1000, 1000, 1300, 1300, 800, 800]);
     const xs = series.parts[0].points.map((p) => p.x);
     expect(xs.every((x, i) => i === 0 || x > xs[i - 1])).toBe(true);
-    expect(series.parts[1].points[0]).toEqual(series.parts[0].points.at(-1)); // the forecast goes on from today
     const rows = Array.from((f.nativeElement as HTMLElement).querySelectorAll('.bookings li'));
     expect(rows).toHaveLength(3);
     expect(rows[0].textContent).toContain('ledger.kinds.WITHDRAWAL');
