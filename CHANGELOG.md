@@ -5,6 +5,8 @@ New entries go under "Unreleased"; the release script gives them the version and
 
 ## [Unreleased]
 
+## [3.10.0] - 2026-12-07
+
 ### Added
 - The window of a Sparen position shows every deposit, withdrawal and monthly booking as its own step up or down in the chart, and lists them below it.
 
