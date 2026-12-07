@@ -1,8 +1,8 @@
 import { Component, computed, input, signal } from '@angular/core';
 import { ChfPipe } from '../../core/chf.pipe';
-import { Frame, linePath, linearScale, monthKey, nearestIndex, niceMax, yearTicks } from './chart-geometry';
+import { Frame, XY, dayAt, linePath, linearScale, monthKey, nearestIndex, niceMax, yearTicks } from './chart-geometry';
 
-export interface LinePart { points: { x: number; y: number }[]; dashed: boolean }
+export interface LinePart { points: XY[]; dashed: boolean }
 export interface LineSeries { name: string; color: string; parts: LinePart[] }
 export interface RefLine { y: number; label: string }
 interface AxisTick { x: number; px: number; label: string; anchor: 'start' | 'middle' | 'end' }
@@ -16,6 +16,7 @@ const END_PAD = 34;
 /** most month labels on the axis before it switches to years */
 const MAX_LABELS = 7;
 const MONTHS = new Intl.DateTimeFormat('de-CH', { month: 'short', year: '2-digit' });
+const DAYS = new Intl.DateTimeFormat('de-CH', { day: 'numeric', month: 'short' });
 
 /** Line chart on a month axis (x = running month number). Hover or touch shows a crosshair with the values. */
 @Component({
@@ -90,6 +91,10 @@ export class LineChart {
   readonly area = input(false);
   /** the month axis names only the years; the tooltip still says the month */
   readonly yearsOnly = input(false);
+  /** where the month axis begins, even if the lines start later; null: at the first point */
+  readonly start = input<number | null>(null);
+  /** a range of less than two months gets days on the axis (first, middle, last) */
+  readonly days = input(false);
   readonly label = input('');
   /** text for the tooltip title, given the x of the hovered point */
   readonly labelOf = input<(x: number) => string>((x) => monthKey(Math.round(x)));
@@ -102,11 +107,16 @@ export class LineChart {
   private readonly domain = computed(() => {
     const xs: number[] = [];
     const ys: number[] = [0];
-    this.series().forEach((s) => s.parts.forEach((p) => p.points.forEach((pt) => { xs.push(pt.x); ys.push(pt.y); })));
+    const stops = new Set<number>(); // where hovering can snap to
+    this.series().forEach((s) => s.parts.forEach((p) => p.points.forEach((pt) => {
+      xs.push(pt.x);
+      ys.push(pt.y);
+      if (!pt.corner) { stops.add(pt.x); }
+    })));
     this.refLines().forEach((r) => ys.push(r.y));
-    const x0 = xs.length ? Math.min(...xs) : 0;
+    const x0 = Math.min(...(xs.length ? xs : [0]), this.start() ?? Infinity);
     const x1 = xs.length ? Math.max(...xs) : 1;
-    return { x0, x1: x1 === x0 ? x0 + 1 : x1, xs: [...new Set(xs)].sort((a, b) => a - b), y: niceMax(Math.max(...ys)) };
+    return { x0, x1: x1 === x0 ? x0 + 1 : x1, stops: [...stops].sort((a, b) => a - b), y: niceMax(Math.max(...ys)) };
   });
 
   protected px(x: number): number {
@@ -147,6 +157,9 @@ export class LineChart {
     const d = this.domain();
     const first = Math.ceil(d.x0);
     const last = Math.floor(d.x1);
+    if (this.days() && d.x1 - d.x0 < 2) {
+      return [d.x0, (d.x0 + d.x1) / 2, d.x1].map((x) => this.tick(x, DAYS.format(dayAt(x))));
+    }
     if (this.yearsOnly()) {
       return yearTicks(first, last).map((t) => this.tick(t.x, String(t.year)));
     }
@@ -167,7 +180,7 @@ export class LineChart {
 
   protected readonly hoverX = computed(() => {
     const h = this.hover();
-    const xs = this.domain().xs;
+    const xs = this.domain().stops;
     if (h === null) { return null; }
     const i = nearestIndex(xs, h);
     return i < 0 ? null : xs[i];

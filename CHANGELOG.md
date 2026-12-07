@@ -5,6 +5,15 @@ New entries go under "Unreleased"; the release script gives them the version and
 
 ## [Unreleased]
 
+### Added
+- In the window of a Sparen position you can choose how far back the chart and its bookings go: 1 month (default), 6 months or everything.
+
+### Changed
+- For today the chart of a Sparen position shows only the past; for a future month it shows only the way from today's balance to that month.
+
+### Fixed
+- Hovering over the chart of a Sparen position shows only the balance after a booking: the lower end of a withdrawal, the upper end of a deposit.
+
 ## [3.10.0] - 2026-12-07
 
 ### Added

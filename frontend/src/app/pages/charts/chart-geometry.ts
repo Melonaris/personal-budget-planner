@@ -51,7 +51,8 @@ export function linearScale(d0: number, d1: number, r0: number, r1: number): (v:
   return (v) => (d1 === d0 ? (r0 + r1) / 2 : r0 + ((v - d0) / (d1 - d0)) * (r1 - r0));
 }
 
-export interface XY { x: number; y: number }
+/** `corner`: only there to shape the line (the old value just before a step); hovering never snaps to it. */
+export interface XY { x: number; y: number; corner?: boolean }
 
 /** "M x y L x y ..." for a list of points. */
 export function linePath(points: XY[]): string {
@@ -94,8 +95,23 @@ export function dayX(date: string): number {
   return y * 12 + (m - 1) - 1 + d / new Date(y, m, 0).getDate();
 }
 
-/** The least width of one booking step, in months (about three days). */
-const MIN_STEP = 0.1;
+/** The day at a position of the month axis, the reverse of dayX. */
+export function dayAt(x: number): Date {
+  const month = Math.ceil(x);
+  const y = Math.floor(month / 12);
+  const m = month - y * 12;
+  return new Date(y, m, Math.round((x - month + 1) * new Date(y, m + 1, 0).getDate()));
+}
+
+/** The part of a line from `from` on; if it began before, it enters at `from` with the value it had there. */
+export function since(points: XY[], from: number): XY[] {
+  const inside = points.filter((p) => p.x >= from);
+  const before = points.filter((p) => p.x < from).pop();
+  return before ? [{ x: from, y: before.y }, ...inside] : inside;
+}
+
+/** The least width of one booking step, in months (about a day and a half). */
+const MIN_STEP = 0.05;
 /** The width of the rise or fall of a step: next to nothing, so it is drawn upright. */
 const EDGE = 1e-4;
 
@@ -115,7 +131,7 @@ export function bookingSteps(bookings: { entryDate: string; amount: number; kind
   let balance = 0;
   bookings.forEach((b, i) => {
     // the opening balance is where the line begins, not a step up from 0
-    if (i > 0 || b.kind !== 'OPENING') { points.push({ x: at[i] - EDGE, y: balance }); }
+    if (i > 0 || b.kind !== 'OPENING') { points.push({ x: at[i] - EDGE, y: balance, corner: true }); }
     balance = Math.round((balance + b.amount) * 100) / 100;
     points.push({ x: at[i], y: balance });
   });

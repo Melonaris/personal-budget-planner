@@ -9,18 +9,22 @@ import { changeLabel } from '../../core/savings';
 import { ChfPipe } from '../../core/chf.pipe';
 import { Modal } from '../../ui/modal';
 import { NoteHint } from '../../ui/note-hint';
-import { bookingSteps, forecastStartX, historyX, monthIndex } from '../charts/chart-geometry';
+import { Segmented, SegmentedOption } from '../../ui/segmented';
+import { bookingSteps, dayAt, dayX, forecastStartX, historyX, monthIndex, since } from '../charts/chart-geometry';
 import { LinePart, LineChart, LineSeries, RefLine, VMark } from '../charts/line-chart';
 
 type Action = 'ADD' | 'SUBTRACT' | 'ABSOLUTE';
 
+/** How far back the chart of today looks, in months. */
+const RANGES: Record<string, number> = { month: 1, half: 6, all: Infinity };
+
 /**
- * Detail of one Sparen position: the monthly amount, how the saved amount went up and down, how close the limit is,
- * and the bookings: add, subtract, or set a new balance (the app works out which of the two it was).
+ * Detail of one Sparen position: the monthly amount, how close the limit is, a chart (today: the past; a future month:
+ * from today's balance to that month) and the bookings: add, subtract, or set a new balance (the app works out which of the two it was).
  */
 @Component({
   selector: 'app-position-detail',
-  imports: [Modal, TranslatePipe, ChfPipe, LineChart, NoteHint],
+  imports: [Modal, TranslatePipe, ChfPipe, LineChart, NoteHint, Segmented],
   template: `
     <app-modal [title]="target().name" (closed)="closed.emit()">
       <div class="stack">
@@ -48,9 +52,13 @@ type Action = 'ADD' | 'SUBTRACT' | 'ABSOLUTE';
           <div><dt>{{ 'detail.perMonth' | translate }}</dt><dd>+{{ monthly() | chf }}</dd></div>
           @if (limit() !== null) { <div><dt>{{ 'detail.limit' | translate }}</dt><dd>{{ limit()! | chf }}</dd></div> }
         </dl>
+        @if (!forecastMonth()) {
+          <app-segmented class="range" [options]="ranges" [value]="range()" (valueChange)="range.set($event)"
+                         [label]="'detail.range' | translate" />
+        }
         <figure class="chart">
           @if (hasChart()) {
-            <app-line-chart [series]="chartSeries()" [refLines]="chartRefs()" [vMarks]="chartMarks()" [yearsOnly]="yearsOnly()"
+            <app-line-chart [series]="chartSeries()" [refLines]="chartRefs()" [vMarks]="chartMarks()" [yearsOnly]="yearsOnly()" [days]="!forecastMonth()" [start]="axisStart()"
                             [label]="'detail.chart' | translate" [labelOf]="pointLabel" />
           } @else {
             <p class="muted small">{{ 'detail.noHistory' | translate }}</p>
@@ -134,6 +142,7 @@ type Action = 'ADD' | 'SUBTRACT' | 'ABSOLUTE';
     .figures dd { margin: 0; font-variant-numeric: tabular-nums; }
     .figures .big { font-size: 1.35rem; font-weight: 600; }
     .chart { margin: 0; }
+    .range { align-self: flex-end; }
     h3 { margin: 0 0 .25rem; }
     .bookings { list-style: none; margin: 0; padding: 0; max-height: 9rem; overflow-y: auto; }
     .bookings li { display: flex; gap: .75rem; padding: .15rem 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
@@ -165,14 +174,17 @@ export class PositionDetail {
   private readonly translate = inject(TranslateService);
   protected readonly actions: Action[] = ['ADD', 'SUBTRACT', 'ABSOLUTE'];
   protected readonly action = signal<Action>('ADD');
+  protected readonly ranges: SegmentedOption[] = Object.keys(RANGES).map((value) => ({ value, labelKey: `detail.ranges.${value}` }));
+  protected readonly range = signal('month');
   protected readonly amount = signal<number | null>(null);
   protected readonly started = signal(true);
   protected readonly history = signal<HistoryPoint[]>([]);
   protected readonly projection = signal<ProjectionPoint[]>([]);
   /** the bookings of this position, oldest first */
   private readonly entries = signal<LedgerEntry[]>([]);
-  /** newest first; bookings of 0 (e.g. a month with nothing to save) say nothing */
-  protected readonly recent = computed(() => this.entries().filter((e) => e.amount !== 0).reverse());
+  /** the bookings of the shown past, newest first; those of 0 (e.g. a month with nothing to save) say nothing */
+  protected readonly recent = computed(() => (this.forecastMonth() ? []
+    : this.entries().filter((e) => e.amount !== 0 && dayX(e.entryDate) >= this.from()).reverse()));
   protected readonly busy = signal(false);
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
@@ -216,56 +228,62 @@ export class PositionDetail {
   private readonly todayX = historyX(currentMonth(this.now), true, this.now);
 
   private readonly steps = computed(() => bookingSteps(this.entries(), this.todayX));
+  /** where the shown past begins on the month axis */
+  private readonly from = computed(() => this.todayX - RANGES[this.range()]);
 
-  /** Every booking as a step (solid), then the forecast (dashed). Without history the forecast starts at today's balance. */
+  /** one and six months span the whole period, however short the history is */
+  protected readonly axisStart = computed(() => (this.forecastMonth() || !isFinite(this.from()) ? null : this.from()));
+
+  /**
+   * Today: the past of the chosen range, every booking a step (solid). A future month: from today's balance to that
+   * month (dashed).
+   */
   protected readonly chartSeries = computed<LineSeries[]>(() => {
     const name = this.target().name;
-    const booked = this.steps().points;
-    // without bookings of its own (e.g. a new position) the month-end balances are all there is
-    const hist = booked.length > 0 ? booked
-      : this.history().map((p) => ({ x: historyX(p.month, p.partial, this.now), y: p.balances[name] ?? 0 }));
-    const proj = this.projection().map((p) => ({ x: monthIndex(p.month), y: p.balances[name] ?? 0 }));
-    const parts: LinePart[] = [];
-    if (hist.length > 0) { parts.push({ points: hist, dashed: false }); }
-    if (proj.length > 0) {
-      // after bookings the forecast goes on from today; otherwise today's balance sits on the previous month-end,
-      // so every month step of the forecast is equally wide
-      const x = booked.length > 0 ? this.todayX : forecastStartX(this.now);
-      const y = hist.length > 0 ? hist[hist.length - 1].y : this.balance();
-      parts.push({ points: [{ x, y }, ...proj], dashed: true });
+    let part: LinePart;
+    if (this.forecastMonth()) {
+      const proj = this.projection().map((p) => ({ x: monthIndex(p.month), y: p.balances[name] ?? 0 }));
+      // today's balance sits on the previous month-end, so every month step of the forecast is equally wide
+      part = { points: proj.length > 0 ? [{ x: forecastStartX(this.now), y: this.balance() }, ...proj] : [], dashed: true };
+    } else {
+      const booked = this.steps().points;
+      // without bookings of its own (e.g. a new position) the month-end balances are all there is
+      const past = booked.length > 0 ? booked
+        : this.history().map((p) => ({ x: historyX(p.month, p.partial, this.now), y: p.balances[name] ?? 0 }));
+      part = { points: since(past, this.from()), dashed: false };
     }
-    return [{ name: this.translate.instant('detail.balance'), color: '#1f4e79', parts }];
+    return [{ name: this.translate.instant('detail.balance'), color: '#1f4e79', parts: [part] }];
   });
   protected readonly hasChart = computed(() => this.chartSeries()[0].parts.reduce((n, p) => n + p.points.length, 0) > 1);
-  /** More than three years: the axis names only the years. */
-  protected readonly yearsOnly = computed(() => this.projection().length > 36);
+  /** A forecast of more than three years: the axis names only the years. */
+  protected readonly yearsOnly = computed(() => this.forecastMonth() !== null && this.projection().length > 36);
   protected readonly chartRefs = computed<RefLine[]>(() => {
     const limit = this.limit();
     return limit === null ? [] : [{ y: limit, label: `${this.translate.instant('detail.limit')} ${new ChfPipe().transform(limit, 0)}` }];
   });
-  /** "Heute" (once there is history) and the month in which the limit is reached. */
+  /** In a forecast: the month in which the limit is reached. */
   protected readonly chartMarks = computed<VMark[]>(() => {
-    const marks: VMark[] = [];
-    if (this.history().length > 0 || this.entries().length > 0) { marks.push({ x: this.todayX, label: this.translate.instant('detail.today') }); }
     const limit = this.limit();
-    if (limit !== null && this.balance() < limit) {
-      const name = this.target().name;
-      const hit = this.projection().find((p) => (p.balances[name] ?? 0) >= limit - 0.005);
-      if (hit) { marks.push({ x: monthIndex(hit.month), label: this.translate.instant('detail.limitReachedMark') }); }
-    }
-    return marks;
+    if (!this.forecastMonth() || limit === null || this.balance() >= limit) { return []; }
+    const name = this.target().name;
+    const hit = this.projection().find((p) => (p.balances[name] ?? 0) >= limit - 0.005);
+    return hit ? [{ x: monthIndex(hit.month), label: this.translate.instant('detail.limitReachedMark') }] : [];
   });
-  /** "7. Dez. 2026 · Einzahlung +60" for a booking, else "Juli 2027"; "Ende Juli 2027 (Prognose)" for a forecast point, which is the expected month-end balance. */
+  /**
+   * Past: "7. Dez. 2026 · Einzahlung +60" for a booking, else the day. Forecast: "Heute" for the start, then
+   * "Ende Juli 2027 (Prognose)", the expected month-end balance.
+   */
   protected readonly pointLabel = (x: number): string => {
-    const booking = this.entries()[this.steps().at.indexOf(x)];
-    if (booking) {
+    if (!this.forecastMonth()) {
+      const booking = this.entries()[this.steps().at.indexOf(x)];
+      if (!booking) { return dayAt(x).toLocaleDateString('de-CH', { day: 'numeric', month: 'short', year: 'numeric' }); }
       const amount = `${booking.amount > 0 ? '+' : ''}${new ChfPipe().transform(booking.amount)}`;
       return `${this.dateLabel(booking.entryDate)} · ${this.translate.instant('ledger.kinds.' + booking.kind)} ${amount}`;
     }
+    if (x === forecastStartX(this.now)) { return this.translate.instant('detail.today'); }
     const m = Math.round(x);
     const month = new Date(Math.floor(m / 12), m % 12, 1).toLocaleDateString('de-CH', { month: 'long', year: 'numeric' });
-    const forecast = Number.isInteger(x) && this.projection().some((p) => monthIndex(p.month) === m);
-    return forecast ? this.translate.instant('detail.forecastPoint', { month }) : month;
+    return this.translate.instant('detail.forecastPoint', { month });
   };
 
   protected dateLabel(date: string): string {
