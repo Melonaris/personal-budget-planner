@@ -88,4 +88,39 @@ export function forecastStartX(today: Date): number {
   return today.getFullYear() * 12 + today.getMonth() - 1;
 }
 
+/** Where a day ("2026-03-14") sits on the month axis: a month-end sits at the month number itself. */
+export function dayX(date: string): number {
+  const [y, m, d] = date.split('-').map(Number);
+  return y * 12 + (m - 1) - 1 + d / new Date(y, m, 0).getDate();
+}
+
+/** The least width of one booking step, in months (about three days). */
+const MIN_STEP = 0.1;
+/** The width of the rise or fall of a step: next to nothing, so it is drawn upright. */
+const EDGE = 1e-4;
+
+/**
+ * The balance of one fund as a staircase: flat between bookings, a step up or down at each one. `bookings` are in
+ * the order they were made. Bookings close together (e.g. several on one day) are moved apart towards the past,
+ * so every one keeps a visible step. `at` holds the x of each booking after its step.
+ */
+export function bookingSteps(bookings: { entryDate: string; amount: number; kind: string }[], todayX: number): { points: XY[]; at: number[] } {
+  const at: number[] = [];
+  let next = Infinity;
+  for (let i = bookings.length - 1; i >= 0; i--) {
+    next = Math.min(dayX(bookings[i].entryDate), next - MIN_STEP);
+    at[i] = next;
+  }
+  const points: XY[] = [];
+  let balance = 0;
+  bookings.forEach((b, i) => {
+    // the opening balance is where the line begins, not a step up from 0
+    if (i > 0 || b.kind !== 'OPENING') { points.push({ x: at[i] - EDGE, y: balance }); }
+    balance = Math.round((balance + b.amount) * 100) / 100;
+    points.push({ x: at[i], y: balance });
+  });
+  if (at.length > 0 && at[at.length - 1] < todayX) { points.push({ x: todayX, y: balance }); }
+  return { points, at };
+}
+
 function round1(n: number): number { return Math.round(n * 10) / 10; }

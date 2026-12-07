@@ -666,7 +666,8 @@
     "amount": "Betrag in CHF",
     "deposit": "Einzahlung",
     "withdrawal": "Auszahlung",
-    "noChange": "keine Änderung"
+    "noChange": "keine Änderung",
+    "bookings": "Buchungen"
   },
   "employer": {
     "add": "Arbeitgeber hinzufügen",
