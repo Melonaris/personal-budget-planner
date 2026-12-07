@@ -667,7 +667,13 @@
     "deposit": "Einzahlung",
     "withdrawal": "Auszahlung",
     "noChange": "keine Änderung",
-    "bookings": "Buchungen"
+    "bookings": "Buchungen",
+    "range": "Zeitraum",
+    "ranges": {
+      "month": "1 Monat",
+      "half": "6 Monate",
+      "all": "Alles"
+    }
   },
   "employer": {
     "add": "Arbeitgeber hinzufügen",
