@@ -152,6 +152,21 @@ describe('PositionDetail', () => {
     expect(series.parts[1].points.map((p) => p.y)).toEqual([1000, 1200, 1500.4, 1500.4, 1500.4]);
   });
 
+  it('draws every booking as a step and lists them, newest first', async () => {
+    const entry = (id: number, kind: string, amount: number) => ({ id, fund: 'Sparkonto', kind, entryDate: '2026-01-15', amount });
+    const entries = [entry(1, 'OPENING', 1000), entry(2, 'DEPOSIT', 300), entry(3, 'WITHDRAWAL', -500), { ...entry(4, 'DEPOSIT', 9), fund: 'Other' }];
+    TestBed.overrideProvider(ApiService, { useValue: { ledger: () => of({ state: { started: true }, entries }), savingsChart } });
+    const f = await open(true, null);
+    const [series] = (f.componentInstance as unknown as { chartSeries(): LineSeries[] }).chartSeries();
+    expect(series.parts[0].points.map((p) => p.y)).toEqual([1000, 1000, 1300, 1300, 800, 800]);
+    const xs = series.parts[0].points.map((p) => p.x);
+    expect(xs.every((x, i) => i === 0 || x > xs[i - 1])).toBe(true);
+    expect(series.parts[1].points[0]).toEqual(series.parts[0].points.at(-1)); // the forecast goes on from today
+    const rows = Array.from((f.nativeElement as HTMLElement).querySelectorAll('.bookings li'));
+    expect(rows).toHaveLength(3);
+    expect(rows[0].textContent).toContain('ledger.kinds.WITHDRAWAL');
+  });
+
   it('names only the years on the axis for a long forecast', async () => {
     const months = Object.fromEntries(Array.from({ length: 61 }, (_, i) => [`${2026 + Math.floor((11 + i) / 12)}-${String(((11 + i) % 12) + 1).padStart(2, '0')}`, 1000 + 100 * i]));
     savingsChart.mockReturnValue(of(chart(months)));

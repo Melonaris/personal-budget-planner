@@ -2,20 +2,20 @@ import { Component, computed, effect, inject, input, output, signal, untracked }
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService, errorCode } from '../../core/api.service';
-import { Calculation, HistoryPoint, ProjectionPoint, Scenario, Target } from '../../core/models';
+import { Calculation, HistoryPoint, LedgerEntry, ProjectionPoint, Scenario, Target } from '../../core/models';
 import { currentMonth } from '../../core/forecast';
 import { monthText } from '../../core/month';
 import { changeLabel } from '../../core/savings';
 import { ChfPipe } from '../../core/chf.pipe';
 import { Modal } from '../../ui/modal';
 import { NoteHint } from '../../ui/note-hint';
-import { forecastStartX, historyX, monthIndex } from '../charts/chart-geometry';
+import { bookingSteps, forecastStartX, historyX, monthIndex } from '../charts/chart-geometry';
 import { LinePart, LineChart, LineSeries, RefLine, VMark } from '../charts/line-chart';
 
 type Action = 'ADD' | 'SUBTRACT' | 'ABSOLUTE';
 
 /**
- * Detail of one Sparen position: the monthly amount, how the saved amount grew, how close the limit is,
+ * Detail of one Sparen position: the monthly amount, how the saved amount went up and down, how close the limit is,
  * and the bookings: add, subtract, or set a new balance (the app works out which of the two it was).
  */
 @Component({
@@ -56,6 +56,21 @@ type Action = 'ADD' | 'SUBTRACT' | 'ABSOLUTE';
             <p class="muted small">{{ 'detail.noHistory' | translate }}</p>
           }
         </figure>
+
+        @if (recent().length > 0) {
+          <div>
+            <h3 class="small">{{ 'detail.bookings' | translate }}</h3>
+            <ul class="bookings small">
+              @for (e of recent(); track e.id) {
+                <li>
+                  <span class="muted">{{ dateLabel(e.entryDate) }}</span>
+                  <span class="grow">{{ 'ledger.kinds.' + e.kind | translate }}</span>
+                  <span class="num" [class.plus]="e.amount > 0" [class.minus]="e.amount < 0">{{ e.amount > 0 ? '+' : '' }}{{ e.amount | chf }}</span>
+                </li>
+              }
+            </ul>
+          </div>
+        }
 
         @if (limit() !== null) {
           <div>
@@ -119,6 +134,11 @@ type Action = 'ADD' | 'SUBTRACT' | 'ABSOLUTE';
     .figures dd { margin: 0; font-variant-numeric: tabular-nums; }
     .figures .big { font-size: 1.35rem; font-weight: 600; }
     .chart { margin: 0; }
+    h3 { margin: 0 0 .25rem; }
+    .bookings { list-style: none; margin: 0; padding: 0; max-height: 9rem; overflow-y: auto; }
+    .bookings li { display: flex; gap: .75rem; padding: .15rem 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+    .bookings .plus { color: var(--ok-text, #1b5e20); }
+    .bookings .minus { color: var(--bad-text, #8a1c13); }
     .note { margin: 0; display: flex; gap: .4rem; align-items: center; color: var(--muted); }
     .seg { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
     .seg button { flex: 1; border: 0; border-radius: 0; background: transparent; color: inherit; min-height: 2.25rem; }
@@ -149,6 +169,10 @@ export class PositionDetail {
   protected readonly started = signal(true);
   protected readonly history = signal<HistoryPoint[]>([]);
   protected readonly projection = signal<ProjectionPoint[]>([]);
+  /** the bookings of this position, oldest first */
+  private readonly entries = signal<LedgerEntry[]>([]);
+  /** newest first; bookings of 0 (e.g. a month with nothing to save) say nothing */
+  protected readonly recent = computed(() => this.entries().filter((e) => e.amount !== 0).reverse());
   protected readonly busy = signal(false);
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
@@ -191,17 +215,24 @@ export class PositionDetail {
   /** Where "today" sits on the month axis: between the last and the coming month-end, by the day of the month. */
   private readonly todayX = historyX(currentMonth(this.now), true, this.now);
 
-  /** The booked history (solid), then the forecast (dashed). Without history the forecast starts at today's balance. */
+  private readonly steps = computed(() => bookingSteps(this.entries(), this.todayX));
+
+  /** Every booking as a step (solid), then the forecast (dashed). Without history the forecast starts at today's balance. */
   protected readonly chartSeries = computed<LineSeries[]>(() => {
     const name = this.target().name;
-    const hist = this.history().map((p) => ({ x: historyX(p.month, p.partial, this.now), y: p.balances[name] ?? 0 }));
+    const booked = this.steps().points;
+    // without bookings of its own (e.g. a new position) the month-end balances are all there is
+    const hist = booked.length > 0 ? booked
+      : this.history().map((p) => ({ x: historyX(p.month, p.partial, this.now), y: p.balances[name] ?? 0 }));
     const proj = this.projection().map((p) => ({ x: monthIndex(p.month), y: p.balances[name] ?? 0 }));
     const parts: LinePart[] = [];
     if (hist.length > 0) { parts.push({ points: hist, dashed: false }); }
     if (proj.length > 0) {
-      // today's balance sits on the previous month-end, so every month step of the forecast is equally wide
+      // after bookings the forecast goes on from today; otherwise today's balance sits on the previous month-end,
+      // so every month step of the forecast is equally wide
+      const x = booked.length > 0 ? this.todayX : forecastStartX(this.now);
       const y = hist.length > 0 ? hist[hist.length - 1].y : this.balance();
-      parts.push({ points: [{ x: forecastStartX(this.now), y }, ...proj], dashed: true });
+      parts.push({ points: [{ x, y }, ...proj], dashed: true });
     }
     return [{ name: this.translate.instant('detail.balance'), color: '#1f4e79', parts }];
   });
@@ -215,7 +246,7 @@ export class PositionDetail {
   /** "Heute" (once there is history) and the month in which the limit is reached. */
   protected readonly chartMarks = computed<VMark[]>(() => {
     const marks: VMark[] = [];
-    if (this.history().length > 0) { marks.push({ x: this.todayX, label: this.translate.instant('detail.today') }); }
+    if (this.history().length > 0 || this.entries().length > 0) { marks.push({ x: this.todayX, label: this.translate.instant('detail.today') }); }
     const limit = this.limit();
     if (limit !== null && this.balance() < limit) {
       const name = this.target().name;
@@ -224,13 +255,22 @@ export class PositionDetail {
     }
     return marks;
   });
-  /** "Juli 2027" for a booked point; "Ende Juli 2027 (Prognose)" for a forecast point, which is the expected month-end balance. */
+  /** "7. Dez. 2026 · Einzahlung +60" for a booking, else "Juli 2027"; "Ende Juli 2027 (Prognose)" for a forecast point, which is the expected month-end balance. */
   protected readonly pointLabel = (x: number): string => {
+    const booking = this.entries()[this.steps().at.indexOf(x)];
+    if (booking) {
+      const amount = `${booking.amount > 0 ? '+' : ''}${new ChfPipe().transform(booking.amount)}`;
+      return `${this.dateLabel(booking.entryDate)} · ${this.translate.instant('ledger.kinds.' + booking.kind)} ${amount}`;
+    }
     const m = Math.round(x);
     const month = new Date(Math.floor(m / 12), m % 12, 1).toLocaleDateString('de-CH', { month: 'long', year: 'numeric' });
     const forecast = Number.isInteger(x) && this.projection().some((p) => monthIndex(p.month) === m);
     return forecast ? this.translate.instant('detail.forecastPoint', { month }) : month;
   };
+
+  protected dateLabel(date: string): string {
+    return new Date(`${date}T00:00:00`).toLocaleDateString('de-CH', { day: 'numeric', month: 'short', year: 'numeric' });
+  }
 
   protected readonly hintKind = computed<'up' | 'down' | null>(() => {
     const v = this.amount();
@@ -267,6 +307,10 @@ export class PositionDetail {
     this.loading.set(true);
     const ledger = await firstValueFrom(this.api.ledger());
     this.started.set(ledger.state.started);
+    // the backend sends them by date, then in the order they were booked
+    const name = this.target().name;
+    this.entries.set(ledger.entries.filter((e) => e.fund === name)
+      .sort((a, b) => a.entryDate.localeCompare(b.entryDate) || a.id - b.id));
     try {
       const chart = await firstValueFrom(this.api.savingsChart(this.scenario().id, 'THIS_YEAR', until ?? undefined));
       if (request !== this.chartRequest) { return; }
