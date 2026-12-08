@@ -5,6 +5,8 @@ New entries go under "Unreleased"; the release script gives them the version and
 
 ## [Unreleased]
 
+## [3.12.0] - 2026-12-08
+
 ### Added
 - The amount of a budget position can be a formula: switch the position's amount from Betrag to Formel and type, for example, `200 - abos`. In it every group and position can be used by its name in lowercase with `_` (Handy Abo → `handy_abo`), together with `brutto`, `netto` and `netto_nach_steuern`, with `+ - * /` and brackets. A group counts the sum of its positions, a position its monthly amount; switched-off ones count 0.
 - While you type a formula, a list suggests the groups, positions and income that fit the word at the cursor, with their monthly amounts; arrow keys and Enter or Tab take one, Ctrl+Space shows all.
