@@ -5,6 +5,7 @@ import ch.personalbudget.data.Rows.GroupRow;
 import ch.personalbudget.data.Rows.ItemRow;
 import ch.personalbudget.data.Rows.ScenarioRow;
 import ch.personalbudget.data.Rows.ScenarioSettings;
+import ch.personalbudget.data.Rows.ShareTargetRow;
 import ch.personalbudget.data.Rows.TargetRow;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -28,10 +29,10 @@ public class ScenarioRepo {
     private static final String INSERT_SCENARIO = """
             insert into scenario (name, is_base, employer_id, year, year_follows_current, municipality_id, tax_civil_status,
               tax_denomination, tax_children, tax_wealth, safety_margin, homeoffice_days,
-              holiday_weeks, savings_threshold, pillar3a_yearly, emergency_months, emergency_balance)
+              holiday_weeks, pillar3a_yearly, emergency_months, emergency_balance)
             values (:name, :isBase, :employerId, :year, :yearFollowsCurrent, :municipalityId, :taxCivilStatus,
               :taxDenomination, :taxChildren, :taxWealth, :safetyMargin, :homeofficeDays,
-              :holidayWeeks, :savingsThreshold, :pillar3aYearly, :emergencyMonths, :emergencyBalance)
+              :holidayWeeks, :pillar3aYearly, :emergencyMonths, :emergencyBalance)
             returning id""";
 
     private final JdbcClient jdbc;
@@ -64,12 +65,12 @@ public class ScenarioRepo {
         record Params(boolean isBase, String name, Long employerId, int year, boolean yearFollowsCurrent, Long municipalityId,
                       String taxCivilStatus, String taxDenomination, int taxChildren,
                       BigDecimal taxWealth, BigDecimal safetyMargin, BigDecimal homeofficeDays,
-                      BigDecimal holidayWeeks, BigDecimal savingsThreshold, BigDecimal pillar3aYearly,
+                      BigDecimal holidayWeeks, BigDecimal pillar3aYearly,
                       int emergencyMonths, BigDecimal emergencyBalance) {
         }
         var p = new Params(base, s.name(), s.employerId(), s.year(), s.yearFollowsCurrent(), s.municipalityId(),
                 s.taxCivilStatus(), s.taxDenomination(), s.taxChildren(), s.taxWealth(),
-                s.safetyMargin(), s.homeofficeDays(), s.holidayWeeks(), s.savingsThreshold(), s.pillar3aYearly(),
+                s.safetyMargin(), s.homeofficeDays(), s.holidayWeeks(), s.pillar3aYearly(),
                 s.emergencyMonths(), s.emergencyBalance());
         return jdbc.sql(INSERT_SCENARIO).paramSource(p).query(Long.class).single();
     }
@@ -78,18 +79,18 @@ public class ScenarioRepo {
         record Params(long id, String name, Long employerId, int year, boolean yearFollowsCurrent, Long municipalityId,
                       String taxCivilStatus, String taxDenomination, int taxChildren,
                       BigDecimal taxWealth, BigDecimal safetyMargin, BigDecimal homeofficeDays,
-                      BigDecimal holidayWeeks, BigDecimal savingsThreshold, BigDecimal pillar3aYearly,
+                      BigDecimal holidayWeeks, BigDecimal pillar3aYearly,
                       int emergencyMonths, BigDecimal emergencyBalance) {
         }
         var p = new Params(id, s.name(), s.employerId(), s.year(), s.yearFollowsCurrent(), s.municipalityId(),
                 s.taxCivilStatus(), s.taxDenomination(), s.taxChildren(), s.taxWealth(),
-                s.safetyMargin(), s.homeofficeDays(), s.holidayWeeks(), s.savingsThreshold(), s.pillar3aYearly(),
+                s.safetyMargin(), s.homeofficeDays(), s.holidayWeeks(), s.pillar3aYearly(),
                 s.emergencyMonths(), s.emergencyBalance());
         return jdbc.sql("""
                 update scenario set name=:name, employer_id=:employerId, year=:year, year_follows_current=:yearFollowsCurrent, municipality_id=:municipalityId,
                   tax_civil_status=:taxCivilStatus, tax_denomination=:taxDenomination, tax_children=:taxChildren,
                   tax_wealth=:taxWealth, safety_margin=:safetyMargin,
-                  homeoffice_days=:homeofficeDays, holiday_weeks=:holidayWeeks, savings_threshold=:savingsThreshold,
+                  homeoffice_days=:homeofficeDays, holiday_weeks=:holidayWeeks,
                   pillar3a_yearly=:pillar3aYearly, emergency_months=:emergencyMonths,
                   emergency_balance=:emergencyBalance
                 where id=:id""").paramSource(p).update() > 0;
@@ -122,7 +123,7 @@ public class ScenarioRepo {
         long newId = insert(false, new ScenarioSettings(newName, source.employerId(), source.year(),
                 source.yearFollowsCurrent(), source.municipalityId(), source.taxCivilStatus(), source.taxDenomination(), source.taxChildren(),
                 source.taxWealth(), source.safetyMargin(), source.homeofficeDays(),
-                source.holidayWeeks(), source.savingsThreshold(), source.pillar3aYearly(),
+                source.holidayWeeks(), source.pillar3aYearly(),
                 source.emergencyMonths(), source.emergencyBalance()));
         for (TargetRow t : targets(source.id())) {
             insertTarget(newId, t, t.sortOrder());
@@ -144,6 +145,11 @@ public class ScenarioRepo {
             }
         }
         formulas.forEach((iid, stored) -> setFormula(iid, Formula.stored(stored).remap(groupIds, itemIds).stored()));
+        for (ShareTargetRow t : shareTargets(source.id())) {
+            Long gid = t.groupId() == null ? null : groupIds.get(t.groupId());
+            Long iid = t.itemId() == null ? null : itemIds.get(t.itemId());
+            saveShareTarget(new ShareTargetRow(0, gid, iid, t.percent(), t.base(), t.mode(), t.pill()));
+        }
         jdbc.sql("""
                 insert into scenario_credit (scenario_id, credit_id, active)
                 select :n, credit_id, active from scenario_credit where scenario_id=:s""")
@@ -237,10 +243,16 @@ public class ScenarioRepo {
         return insertGroup(scenarioId, name, active, order, "NORMAL");
     }
 
-    /** kind: NORMAL or SAVINGS (the Sparen group). */
+    /** kind: NORMAL or SAVINGS (the Sparen group). A new Sparen group starts with the default savings target. */
     public long insertGroup(long scenarioId, String name, boolean active, int order, String kind) {
-        return insertGroup(scenarioId, name, active, order, kind, false);
+        long id = insertGroup(scenarioId, name, active, order, kind, false);
+        if ("SAVINGS".equals(kind)) {
+            saveShareTarget(defaultSavingsTarget(id));
+        }
+        return id;
     }
+
+    /** Without a target: copies bring their own. */
 
     public long insertGroup(long scenarioId, String name, boolean active, int order, String kind, boolean hidden) {
         return jdbc.sql("insert into budget_group (scenario_id, name, active, sort_order, kind, hidden) values (:s,:n,:a,:o,:k,:h) returning id")
@@ -259,6 +271,44 @@ public class ScenarioRepo {
 
     public boolean deleteGroup(long id) {
         return jdbc.sql("delete from budget_group where id=:id").param("id", id).update() > 0;
+    }
+
+    // ---- target shares ----
+
+    /** The savings target of a new Sparen group: at least 20 % of net after taxes, pill always shown. */
+    public static ShareTargetRow defaultSavingsTarget(long groupId) {
+        return new ShareTargetRow(0, groupId, null, 20, "NET_AFTER_TAX", "AT_LEAST", "ALWAYS");
+    }
+
+    /** The targets of all groups and positions of a scenario. */
+    public List<ShareTargetRow> shareTargets(long scenarioId) {
+        return jdbc.sql("""
+                select t.* from share_target t
+                left join budget_item i on i.id = t.item_id
+                join budget_group g on g.id = coalesce(t.group_id, i.group_id)
+                where g.scenario_id = :s order by t.id""")
+                .param("s", scenarioId).query(ShareTargetRow.class).list();
+    }
+
+    /** Sets the target of its group or position, replacing the one it had. */
+    @Transactional
+    public void saveShareTarget(ShareTargetRow t) {
+        if (t.groupId() != null) {
+            deleteGroupTarget(t.groupId());
+        } else {
+            deleteItemTarget(t.itemId());
+        }
+        jdbc.sql("insert into share_target (group_id, item_id, percent, base, mode, pill) values (:g,:i,:p,:b,:m,:pi)")
+                .param("g", t.groupId()).param("i", t.itemId()).param("p", t.percent()).param("b", t.base())
+                .param("m", t.mode()).param("pi", t.pill()).update();
+    }
+
+    public void deleteGroupTarget(long groupId) {
+        jdbc.sql("delete from share_target where group_id=:g").param("g", groupId).update();
+    }
+
+    public void deleteItemTarget(long itemId) {
+        jdbc.sql("delete from share_target where item_id=:i").param("i", itemId).update();
     }
 
     // ---- items ----

@@ -5,8 +5,10 @@ import { RouterLink } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Observable, firstValueFrom } from 'rxjs';
 import { ApiService, errorCode, errorParams } from '../../core/api.service';
-import { ChfPipe, PctPipe } from '../../core/chf.pipe';
-import { BudgetCredit, Calculation, Group, GroupView, Item, ItemBody, Scenario, ScenarioDetail, Target, TaxStatus } from '../../core/models';
+import { ChfPipe } from '../../core/chf.pipe';
+import { TargetDialog, TargetSubject } from './target-dialog';
+import { BudgetCredit, Calculation, Group, GroupView, Item, ItemBody, Scenario, ScenarioDetail, ShareCheck, ShareTargetBody, Target, TaxStatus } from '../../core/models';
+import { TargetPill, percentText, ruleText, targetPill } from '../../core/share-target';
 import { NameDialog } from '../../ui/name-dialog';
 import { currentMonth, forecastChoice, forecastLast } from '../../core/forecast';
 import { monthText } from '../../core/month';
@@ -35,7 +37,7 @@ const CREDITS_ID = 0;
 /** Main page: pick a scenario, edit groups and items, see the monthly result. */
 @Component({
   selector: 'app-budget',
-  imports: [RouterLink, NgTemplateOutlet, TranslatePipe, ChfPipe, PctPipe, ItemDialog, ScenarioDialog, SavingsDialog, PositionDetail, TaxQueue, NameDialog, DatePicker, CreditPicker, CreditInfo, CdkDropList, CdkDrag, CdkDragHandle, ElementInjector, NoteIcon],
+  imports: [RouterLink, NgTemplateOutlet, TranslatePipe, ChfPipe, ItemDialog, ScenarioDialog, SavingsDialog, PositionDetail, TargetDialog, TaxQueue, NameDialog, DatePicker, CreditPicker, CreditInfo, CdkDropList, CdkDrag, CdkDragHandle, ElementInjector, NoteIcon],
   templateUrl: './budget.html',
   styleUrl: './budget.scss',
 })
@@ -135,26 +137,99 @@ export class BudgetPage {
   });
   /** The Sparen group of this scenario; hidden = also no Sparen card. */
   protected readonly savingsGroup = computed(() => this.detail()?.groups.find((g) => g.group.kind === 'SAVINGS') ?? null);
-  /** The share as shown: below 1 % it reads "<1" (the value itself is already rounded down). */
-  protected percentText(p: number): string {
-    return p >= 0 && p < 1 ? this.translate.instant('calc.lessThanOne') : String(p);
+  private readonly tr = (key: string, params?: Record<string, unknown>): string => this.translate.instant(key, params);
+
+  /** The share as shown: rounded down for "at least" (below 1 % it reads "<1"), up for "at most". */
+  protected percentText(p: number, target?: ShareTargetBody | null): string {
+    return percentText(p, this.tr, target?.mode);
   }
 
-  /** The text of the red pill where there is room for it (Sparen group hidden): the share and that the target is missed. */
-  protected lowText(p: number | null): string {
-    const threshold = this.thresholdText();
-    return p === null
-      ? this.translate.instant('calc.belowTargetNoPercent', { threshold })
-      : this.translate.instant('calc.belowTarget', { percent: this.percentText(p), threshold });
+  // ---- target shares ----
+
+  /** The group or Sparen group whose target dialog is open. */
+  protected readonly targetGroup = signal<Group | null>(null);
+
+  /** The stored target of a group (of the Sparen group: the savings target). */
+  protected groupTarget(groupId: number): ShareTargetBody | null {
+    return this.detail()?.shareTargets?.find((t) => t.groupId === groupId) ?? null;
+  }
+
+  protected itemTarget(itemId: number): ShareTargetBody | null {
+    return this.detail()?.shareTargets?.find((t) => t.itemId === itemId) ?? null;
+  }
+
+  /** The pill of a group; the Sparen group's is on the Sparen card. */
+  protected groupPill(g: Group): TargetPill | null {
+    return g.kind === 'SAVINGS' ? null : targetPill(this.groupTarget(g.id), this.shown()?.groupTargets?.[g.id]);
+  }
+
+  protected itemPill(i: Item): TargetPill | null {
+    return targetPill(this.itemTarget(i.id), this.shown()?.itemTargets?.[i.id]);
+  }
+
+  /** "Ziel nicht eingehalten: höchstens 30 % vom Bruttolohn." */
+  protected missedText(target: ShareTargetBody | null): string {
+    return target ? this.tr('target.missed', { rule: ruleText(target, this.tr) }) : '';
+  }
+
+  /** The tooltip of a pill: what the share is of, "31 % vom Bruttolohn". */
+  protected pillTitle(p: TargetPill, target: ShareTargetBody | null): string {
+    return p.percent === null || !target ? '' : this.percentText(p.percent, target) + ' % ' + this.tr('target.of' + target.base);
+  }
+
+  /** The savings target (the Sparen group's); null when it was removed. */
+  protected readonly savingsTarget = computed(() => {
+    const sg = this.savingsGroup();
+    return sg ? this.groupTarget(sg.group.id) : null;
+  });
+
+  /**
+   * The pill of the savings: from the savings target, or a neutral share of net after taxes without one. While the
+   * tax is missing the share is pending.
+   */
+  protected readonly savingsPill = computed<(TargetPill & { neutral: boolean }) | null>(() => {
+    const target = this.savingsTarget();
+    if (target) {
+      const p = targetPill(target, this.shown()?.savingsTarget);
+      return p && { ...p, neutral: false };
+    }
+    if (!this.result()) { return { tone: 'pending', percent: null, missed: false, neutral: true }; }
+    const percent = this.result()!.surplusPercent;
+    return percent === null ? null : { tone: 'ok', percent, missed: false, neutral: true };
+  });
+
+  /** What the savings share is of: the target's base, else net after taxes. */
+  protected savingsOfText(): string {
+    return this.tr('target.of' + (this.savingsTarget()?.base ?? 'NET_AFTER_TAX'));
   }
 
   /** The message under the Sparen heading, where the pill only shows the share. */
-  protected targetMissedText(): string {
-    return this.translate.instant('calc.belowTargetNoPercent', { threshold: this.thresholdText() });
+  protected savingsMissedText(): string {
+    const t = this.savingsTarget();
+    return t ? this.tr('target.savingsMissed', { rule: ruleText(t, this.tr) }) : '';
   }
 
-  private thresholdText(): string {
-    return new PctPipe().transform(this.scenario()!.savingsThreshold, 0);
+  /** The red pill where there is room for it (Sparen group hidden): the share and that the target is missed. */
+  protected savingsLongText(p: TargetPill): string {
+    const text = this.savingsMissedText();
+    return p.percent === null ? text : this.percentText(p.percent, this.savingsTarget()) + ' %: ' + text;
+  }
+
+  protected targetSubject(g: Group): TargetSubject {
+    return g.kind === 'SAVINGS' ? 'SAVINGS' : 'GROUP';
+  }
+
+  protected targetCheck(g: Group): ShareCheck | null {
+    const c = this.shown();
+    return (g.kind === 'SAVINGS' ? c?.savingsTarget : c?.groupTargets?.[g.id]) ?? null;
+  }
+
+  protected async saveGroupTarget(g: Group, body: ShareTargetBody | null): Promise<void> {
+    this.targetGroup.set(null);
+    await this.run(async () => {
+      await firstValueFrom(this.api.saveShareTarget('groups', g.id, body));
+      await this.loadSelected();
+    });
   }
 
   protected readonly savingsHidden = computed(() => this.savingsGroup()?.group.hidden ?? false);

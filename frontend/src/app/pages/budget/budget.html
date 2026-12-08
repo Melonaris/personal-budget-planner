@@ -130,13 +130,17 @@
           <!-- the share belongs to the Sparen card; without that card it stays here, so the warning is not lost -->
           @if (savingsHidden()) {
             <p class="row">
-              @if (!full) {
-                <span class="chip"><ng-container *ngTemplateOutlet="pending" /> % {{ 'calc.ofDisposable' | translate }}</span>
-              } @else if (r.lowSavings) {
-                <span class="chip bad">{{ lowText(r.surplusPercent) }}</span>
-              } @else if (r.surplusPercent !== null) {
-                <span class="chip ok">{{ percentText(r.surplusPercent) }} % {{ 'calc.ofDisposable' | translate }}</span>
+              @if (savingsPill(); as p) {
+                @if (p.tone === 'pending') {
+                  <span class="chip"><ng-container *ngTemplateOutlet="pending" /> % {{ savingsOfText() }}</span>
+                } @else if (p.missed) {
+                  <span class="chip bad">{{ savingsLongText(p) }}</span>
+                } @else if (p.percent !== null) {
+                  <span class="chip" [class.ok]="!p.neutral">{{ percentText(p.percent, savingsTarget()) }} % {{ savingsOfText() }}</span>
+                }
               }
+              <!-- without the Sparen card its "⋯" menu is gone: the savings target is changed from here -->
+              <button type="button" class="link small" (click)="targetGroup.set(savingsGroup()!.group)">{{ 'target.editSavings' | translate }}</button>
             </p>
           }
           @if (!full && !taxLoading()) {
@@ -144,7 +148,7 @@
           }
           @for (w of shown()!.warnings; track w) {
             <!-- while loading, the note at the tax row already says that the taxes are an estimate -->
-            @if (w !== 'LOW_SAVINGS' && !(taxLoading() && w.startsWith('TAX_ESTIMATED'))) { @let p = warningParts(w); <div class="banner warn small" role="alert">{{ p.key | translate: p.params }}</div> }
+            @if (!(taxLoading() && w.startsWith('TAX_ESTIMATED'))) { @let p = warningParts(w); <div class="banner warn small" role="alert">{{ p.key | translate: p.params }}</div> }
           }
         </section>
 
@@ -153,19 +157,22 @@
         <section class="card" aria-labelledby="sav-h">
           <h2 id="sav-h" class="row sav-title">
             <span>{{ 'savings.title' | translate }}</span>
-            @if (!full) {
-              <span class="chip" [title]="'% ' + ('calc.ofDisposable' | translate)"><ng-container *ngTemplateOutlet="pending" /> %</span>
-            } @else if (r.lowSavings) {
-              @if (r.surplusPercent !== null) { <span class="chip bad" [title]="percentText(r.surplusPercent) + ' % ' + ('calc.ofDisposable' | translate)">{{ percentText(r.surplusPercent) }} %</span> }
-            } @else if (r.surplusPercent !== null) {
-              <span class="chip ok" [title]="percentText(r.surplusPercent) + ' % ' + ('calc.ofDisposable' | translate)">{{ percentText(r.surplusPercent) }} %</span>
+            @if (savingsPill(); as p) {
+              @if (p.tone === 'pending') {
+                <span class="chip" [title]="'% ' + savingsOfText()"><ng-container *ngTemplateOutlet="pending" /> %</span>
+              } @else if (p.percent !== null) {
+                <!-- without a savings target the share is neutral -->
+                <span class="chip" [class.ok]="p.tone === 'ok' && !p.neutral" [class.bad]="p.tone === 'bad'"
+                      [title]="percentText(p.percent, savingsTarget()) + ' % ' + savingsOfText()">{{ percentText(p.percent, savingsTarget()) }} %</span>
+              }
             }
             <span class="grow num">@if (full) { {{ r.surplus | chf }} } @else { <ng-container *ngTemplateOutlet="pending" /> }</span>
           </h2>
           <!-- touch screens have no tooltip: say what the percentage is of -->
           <!-- the pill stays short so the total keeps its place; the full message sits under the heading -->
-          @if (full && r.lowSavings) { <p class="low-note small">{{ targetMissedText() }}</p> }
-          @if (r.surplusPercent !== null) { <p class="of-note muted small">{{ percentText(r.surplusPercent) }} % {{ 'calc.ofDisposable' | translate }}</p> }
+          @if (savingsPill()?.missed) { <p class="low-note small">{{ savingsMissedText() }}</p> }
+          @let sp = savingsPill();
+          @if (sp && sp.percent !== null) { <p class="of-note muted small">{{ percentText(sp.percent, savingsTarget()) }} % {{ savingsOfText() }}</p> }
           <table class="kv">
             <tbody>
               @for (t of primaryRows(); track t.id) {
@@ -293,12 +300,17 @@
           <span class="chev" aria-hidden="true">{{ isCollapsed(gv.group.id) ? '▸' : '▾' }}</span>{{ gv.group.name }}
         </button>
       </h2>
+      @if (groupPill(gv.group); as p) {
+        <ng-container *ngTemplateOutlet="targetChip; context: { $implicit: p, target: groupTarget(gv.group.id) }" />
+      }
       <span class="total num">
         @if (gv.group.kind !== 'SAVINGS') { {{ shown()?.result?.groupTotals?.[gv.group.name] | chf }} }
         @else if (result()) { {{ savingsTotal() | chf }} }
         @else { <ng-container *ngTemplateOutlet="pending" /> }
       </span>
     </header>
+    <!-- the pill stays short; the message sits under the heading -->
+    @if (groupPill(gv.group)?.missed) { <p class="target-note group-note small">{{ missedText(groupTarget(gv.group.id)) }}</p> }
     @if (!isCollapsed(gv.group.id)) {
       @if (gv.group.kind === 'SAVINGS') {
         <!-- primary: Säule 3a first, then own positions -->
@@ -337,6 +349,7 @@
               @if (gv.group.kind === 'SAVINGS') {
                 <button type="button" role="menuitem" class="menu-item" (click)="openMenu.set(null); savingsOpen.set(true)">{{ 'savingsDialog.edit' | translate }}</button>
               }
+              <button type="button" role="menuitem" class="menu-item" (click)="openMenu.set(null); targetGroup.set(gv.group)">{{ (gv.group.kind === 'SAVINGS' ? 'target.editSavings' : 'target.edit') | translate }}</button>
               <button type="button" role="menuitem" class="menu-item" (click)="openMenu.set(null); nameAction.set({ kind: 'renameGroup', group: gv.group })">{{ 'group.rename' | translate }}</button>
               @if (gv.group.kind !== 'SAVINGS') {
                 <button type="button" role="menuitem" class="menu-item danger-text" (click)="openMenu.set(null); deleteGroup(gv.group)">{{ 'common.delete' | translate }}</button>
@@ -397,21 +410,40 @@
         </button>
         }
         <button type="button" class="item-main" (click)="itemDialog.set({ item: i, groupId: gv.group.id, savings: gv.group.kind === 'SAVINGS' })">
-          <span class="name">{{ i.name }}</span>
+          <!-- on a phone the pill sits on the name line, so name and message keep the width of the row -->
+          <span class="name-line"><span class="name">{{ i.name }}</span>
+            @if (gv.group.active && itemPill(i); as p) {
+              <span class="pill-inline"><ng-container *ngTemplateOutlet="targetChip; context: { $implicit: p, target: itemTarget(i.id) }" /></span>
+            }
+          </span>
           <span class="meta muted small">{{ intervalKey(i) | translate: { n: i.timesPerYear } }}
             <!-- a formula stays in the dialog; the list shows what it comes to -->
             · {{ (i.formula ? shown()?.formulaResults?.[i.id] : i.amount) | chf }}{{ i.sharedBy > 1 ? ' ÷ ' + i.sharedBy : '' }}
             @if (gv.group.kind === 'SAVINGS') { · {{ (i.free ? 'savings.free' : 'savings.bound') | translate }} }</span>
+          @if (gv.group.active && itemPill(i)?.missed) { <span class="target-note small">{{ missedText(itemTarget(i.id)) }}</span> }
         </button>
         <app-note-icon class="note" [note]="i.note" />
         @if (shown()?.formulaProblems?.[i.id]; as problem) {
           <span class="formula-problem" role="img" [attr.title]="'formulaProblem.' + problem | translate"
                 [attr.aria-label]="'formulaProblem.' + problem | translate">⚠</span>
         }
+        @if (gv.group.active && itemPill(i); as p) {
+          <span class="pill-side"><ng-container *ngTemplateOutlet="targetChip; context: { $implicit: p, target: itemTarget(i.id) }" /></span>
+        }
         <span class="num amount">{{ shown()?.itemMonthly?.[i.id] | chf }}</span>
       </li>
     }
   </ul>
+</ng-template>
+
+<!-- the short pill of a target share: green when kept, red when missed, a spinner while it waits for the tax -->
+<ng-template #targetChip let-p let-target="target">
+  @if (p.tone === 'pending') {
+    <span class="chip target-chip"><ng-container *ngTemplateOutlet="pending" /> %</span>
+  } @else if (p.percent !== null) {
+    <span class="chip target-chip" [class.ok]="p.tone === 'ok'" [class.bad]="p.tone === 'bad'" [title]="pillTitle(p, target)"
+          [attr.aria-label]="pillTitle(p, target)">{{ percentText(p.percent, target) }} %</span>
+  }
 </ng-template>
 
 <!-- eye = counted in the budget, eye with a slash = not counted -->
@@ -430,7 +462,13 @@
 </ng-template>
 
 @if (itemDialog(); as d) {
-  <app-item-dialog [item]="d.item" [groupId]="d.groupId" [savings]="d.savings" [base]="isBase()" [variables]="formulaVariables()" (saved)="refreshAfterChange()" (closed)="itemDialog.set(null)" />
+  <app-item-dialog [item]="d.item" [groupId]="d.groupId" [savings]="d.savings" [base]="isBase()" [variables]="formulaVariables()"
+                   [target]="d.item ? itemTarget(d.item.id) : null" [targetCheck]="d.item ? shown()?.itemTargets?.[d.item.id] ?? null : null"
+                   (saved)="refreshAfterChange()" (closed)="itemDialog.set(null)" />
+}
+@if (targetGroup(); as g) {
+  <app-target-dialog [initial]="groupTarget(g.id)" [subject]="targetSubject(g)" [name]="g.name" [check]="targetCheck(g)"
+                     (done)="saveGroupTarget(g, $event)" (cancelled)="targetGroup.set(null)" />
 }
 @if (creditPicker()) {
   <app-credit-picker [scenarioId]="selectedId()!" [taken]="creditIds()" (saved)="refreshAfterChange()" (closed)="creditPicker.set(false)" />

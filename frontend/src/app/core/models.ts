@@ -17,7 +17,6 @@ export interface Scenario {
   safetyMargin: number;
   homeofficeDays: number;
   holidayWeeks: number;
-  savingsThreshold: number;
   pillar3aYearly: number;
   emergencyMonths: number;
   emergencyBalance: number;
@@ -116,10 +115,43 @@ export interface GroupView {
   items: Item[];
 }
 
+/** What a target share is a share of: the necessary sum, net after taxes, net or gross income (all monthly). */
+export type ShareBase = 'NECESSARY' | 'NET_AFTER_TAX' | 'NET' | 'GROSS';
+export type ShareMode = 'AT_LEAST' | 'AT_MOST';
+/** ALWAYS: the pill is shown also when met; WARNINGS: only when missed. */
+export type SharePill = 'ALWAYS' | 'WARNINGS';
+
+/** Target share of a group or position (request body of PUT /api/groups|items/{id}/target); percent is whole. */
+export interface ShareTargetBody {
+  percent: number;
+  base: ShareBase;
+  mode: ShareMode;
+  pill: SharePill;
+}
+
+/** A stored target share: of the group groupId (the Sparen group's is the savings target) or the position itemId. */
+export interface ShareTarget extends ShareTargetBody {
+  id: number;
+  groupId: number | null;
+  itemId: number | null;
+}
+
+/**
+ * How a target share stands. PENDING: value or base not known yet (no tax); UNCHECKED: the base is the necessary sum
+ * and there is none. percent: the share as shown (rounded down for "at least", up for "at most"), null when the base
+ * is unknown, zero or negative.
+ */
+export interface ShareCheck {
+  status: 'MET' | 'MISSED' | 'PENDING' | 'UNCHECKED';
+  percent: number | null;
+}
+
 export interface ScenarioDetail {
   scenario: Scenario;
   groups: GroupView[];
   savingsTargets: Target[];
+  /** the target shares of groups and positions */
+  shareTargets: ShareTarget[];
   /** without the ones that are paid off */
   credits: BudgetCredit[];
   /** what a formula can use, groups and positions in page order (Sparen has none); the income ones come on top */
@@ -149,8 +181,8 @@ export interface CalcResult {
   groupTotals: Record<string, number>;
   costsTotal: number;
   surplus: number;
+  /** the surplus as a share of disposable income, rounded down; null without a disposable income */
   surplusPercent: number | null;
-  lowSavings: boolean;
   pillar3aMonthly: number;
   remainingToSplit: number;
   shortfall: boolean;
@@ -182,6 +214,11 @@ export interface Calculation {
   formulaResults: Record<string, number>;
   /** why a formula counts 0, by position id: FORMULA_NEGATIVE, FORMULA_DIVISION_BY_ZERO, FORMULA_CIRCLE, FORMULA_NO_TAX, FORMULA_BROKEN */
   formulaProblems: Record<string, string>;
+  /** the check of the Sparen group's target; null without one */
+  savingsTarget: ShareCheck | null;
+  /** checks of the other targets by group and position id; only of what is counted */
+  groupTargets: Record<string, ShareCheck>;
+  itemTargets: Record<string, ShareCheck>;
 }
 
 /** thirteenthMonths is empty when the 13th salary is spread over all payments, else the months (1 to 12) it is paid in. */

@@ -135,8 +135,8 @@ public final class Model {
         }
     }
 
-    /** Scenario settings used by the amount kinds and the savings check. */
-    public record Params(BigDecimal homeofficeDaysPerWeek, BigDecimal holidayWeeks, BigDecimal savingsThreshold) {
+    /** Scenario settings used by the amount kinds. */
+    public record Params(BigDecimal homeofficeDaysPerWeek, BigDecimal holidayWeeks) {
     }
 
     /**

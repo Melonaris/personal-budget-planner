@@ -16,12 +16,14 @@ import ch.personalbudget.calc.Model.SavingsTarget;
 import ch.personalbudget.calc.Model.TaxRow;
 import ch.personalbudget.calc.Model.TaxTable;
 import ch.personalbudget.calc.Money;
+import ch.personalbudget.calc.ShareTarget;
 import ch.personalbudget.data.LedgerRepo;
 import ch.personalbudget.data.PeopleRepo;
 import ch.personalbudget.data.Rows.TargetRow;
 import ch.personalbudget.data.Rows.GroupRow;
 import ch.personalbudget.data.Rows.ItemRow;
 import ch.personalbudget.data.Rows.ScenarioRow;
+import ch.personalbudget.data.Rows.ShareTargetRow;
 import ch.personalbudget.data.Rows.DeductionRow;
 import ch.personalbudget.data.Rows.EmployerRow;
 import ch.personalbudget.data.Rows.TaxRowEntry;
@@ -69,11 +71,20 @@ public class CalculationService {
      * wealthTaxYearly is the part of the yearly tax that is wealth tax (the rest is income tax); null without tax.
      * formulaResults: the result of every position whose amount is a formula (before "shared by"), formulaProblems:
      * why one of them counts 0 (the codes of {@link Formulas}).
+     * savingsTarget: the check of the Sparen group's target (null without one); groupTargets and itemTargets: the
+     * checks of the other targets by group and position id, only of those that are counted.
      */
     public record Calculation(BudgetCalculator.Result result, List<String> warnings,
                               Map<Long, BigDecimal> itemMonthly, BigDecimal emergencyBalance,
                               boolean emergencyFromLedger, BigDecimal creditsTotal, BigDecimal wealthTaxYearly,
-                              Map<Long, BigDecimal> formulaResults, Map<Long, String> formulaProblems) {
+                              Map<Long, BigDecimal> formulaResults, Map<Long, String> formulaProblems,
+                              ShareTarget.Check savingsTarget, Map<Long, ShareTarget.Check> groupTargets,
+                              Map<Long, ShareTarget.Check> itemTargets) {
+    }
+
+    /** The checks of all target shares of one calculation. */
+    private record TargetChecks(ShareTarget.Check savings, Map<Long, ShareTarget.Check> groups,
+                                Map<Long, ShareTarget.Check> items) {
     }
 
     /** Warning: at least one formula counts 0 (see formulaProblems). */
@@ -139,13 +150,14 @@ public class CalculationService {
         Calculation c = calculate(load(scenarioId, false));
         List<String> warnings = c.warnings().contains(FORMULA_PROBLEMS) ? List.of(FORMULA_PROBLEMS) : List.of();
         return new Calculation(c.result().withoutTax(), warnings, c.itemMonthly(), c.emergencyBalance(),
-                c.emergencyFromLedger(), c.creditsTotal(), null, c.formulaResults(), c.formulaProblems());
+                c.emergencyFromLedger(), c.creditsTotal(), null, c.formulaResults(), c.formulaProblems(),
+                c.savingsTarget(), c.groupTargets(), c.itemTargets());
     }
 
     private Calculation calculate(Input in) {
         ScenarioRow s = in.scenario();
 
-        Params params = new Params(s.homeofficeDays(), s.holidayWeeks(), s.savingsThreshold());
+        Params params = new Params(s.homeofficeDays(), s.holidayWeeks());
         List<TargetRow> targetRows = scenarios.targets(s.id());
         List<SavingsTarget> targets = targetRows.stream()
                 .map(t -> toTarget(t, ledger.balance(t.name()).orElse(orZero(t.startBalance())))).toList();
@@ -170,9 +182,6 @@ public class CalculationService {
         if (r.shortfall()) {
             warnings.add("SHORTFALL");
         }
-        if (r.lowSavings()) {
-            warnings.add("LOW_SAVINGS");
-        }
         if (!resolved.problems().isEmpty()) {
             warnings.add(FORMULA_PROBLEMS);
         }
@@ -188,10 +197,86 @@ public class CalculationService {
         }
         Map<Long, BigDecimal> formulaResults = new LinkedHashMap<>();
         resolved.results().forEach((id, v) -> formulaResults.put(id, Money.round(v, API_SCALE)));
+        TargetChecks checks = checkTargets(in, resolved, r, params, targets);
         return new Calculation(r.rounded(API_SCALE), warnings, itemMonthly, Money.round(emergency.amount(), API_SCALE),
                 emergency.fromLedger(), in.credits().stream().filter(BudgetCredit::countsNow)
                 .map(c -> c.summary().monthlyPayment()).reduce(BigDecimal.ZERO, BigDecimal::add),
-                Money.round(wealthTax.tax(), API_SCALE), formulaResults, resolved.problems());
+                Money.round(wealthTax.tax(), API_SCALE), formulaResults, resolved.problems(),
+                checks.savings(), checks.groups(), checks.items());
+    }
+
+    /**
+     * Checks every target share. The Sparen group is measured by the surplus and is always checked (also when it is
+     * switched off or hidden, as the savings check always was); another group by the sum of its positions, a
+     * position by its monthly amount, both only while they are counted. Without tax, net after taxes and the
+     * surplus are not known yet.
+     */
+    private TargetChecks checkTargets(Input in, Formulas.Resolved resolved, BudgetCalculator.Result r,
+                                      Params params, List<SavingsTarget> savingsTargets) {
+        List<ShareTargetRow> rows = scenarios.shareTargets(in.scenario().id());
+        Map<Long, ShareTargetRow> byGroup = new LinkedHashMap<>();
+        Map<Long, ShareTargetRow> byItem = new LinkedHashMap<>();
+        for (ShareTargetRow t : rows) {
+            if (t.groupId() != null) {
+                byGroup.put(t.groupId(), t);
+            } else {
+                byItem.put(t.itemId(), t);
+            }
+        }
+        Map<ShareTarget.Base, BigDecimal> bases = new java.util.EnumMap<>(ShareTarget.Base.class);
+        bases.put(ShareTarget.Base.GROSS, r.grossMonthly());
+        bases.put(ShareTarget.Base.NET, r.net());
+        bases.put(ShareTarget.Base.NET_AFTER_TAX, in.withTax() ? r.disposable() : null);
+        bases.put(ShareTarget.Base.NECESSARY, necessarySum(r, savingsTargets));
+
+        ShareTarget.Check savings = null;
+        Map<Long, ShareTarget.Check> groups = new LinkedHashMap<>();
+        Map<Long, ShareTarget.Check> items = new LinkedHashMap<>();
+        for (int g = 0; g < in.blocks().size(); g++) {
+            Block block = in.blocks().get(g);
+            ShareTargetRow groupTarget = byGroup.get(block.id());
+            if (block.savings()) {
+                if (groupTarget != null) {
+                    savings = check(groupTarget, in.withTax() ? r.surplus() : null, bases);
+                }
+                continue; // positions inside Sparen have no targets
+            }
+            if (!block.active()) {
+                continue;
+            }
+            Group group = resolved.groups().get(g);
+            if (groupTarget != null) {
+                groups.put(block.id(), check(groupTarget, r.groupTotals().get(group.name()), bases));
+            }
+            for (int i = 0; i < block.positions().size(); i++) {
+                ShareTargetRow itemTarget = byItem.get(block.positions().get(i).id());
+                Item item = group.items().get(i);
+                if (itemTarget != null && item.active()) {
+                    items.put(block.positions().get(i).id(),
+                            check(itemTarget, BudgetCalculator.monthlyAmount(item, params), bases));
+                }
+            }
+        }
+        return new TargetChecks(savings, groups, items);
+    }
+
+    private static ShareTarget.Check check(ShareTargetRow t, BigDecimal value, Map<ShareTarget.Base, BigDecimal> bases) {
+        ShareTarget.Base base = ShareTarget.Base.valueOf(t.base());
+        return ShareTarget.check(value, bases.get(base), t.percent(), base, ShareTarget.Mode.valueOf(t.mode()));
+    }
+
+    /**
+     * The necessary sum: everything the "Notwendige" view lights up, so the positions and credits marked notwendig
+     * and the Fixbetrag savings positions marked notwendig (at their planned amount).
+     */
+    private static BigDecimal necessarySum(BudgetCalculator.Result r, List<SavingsTarget> savingsTargets) {
+        BigDecimal sum = r.essentialMonthly();
+        for (SavingsTarget t : savingsTargets) {
+            if (t.rule() == Rule.PRIMARY && t.essential()) {
+                sum = sum.add(Money.ceilTo(t.monthly(), Money.RAPPEN));
+            }
+        }
+        return sum;
     }
 
     /**
@@ -230,7 +315,7 @@ public class CalculationService {
         Input in = load(scenarioId, true);
         ScenarioRow s = in.scenario();
         Salary salary = in.salary();
-        Params params = new Params(s.homeofficeDays(), s.holidayWeeks(), s.savingsThreshold());
+        Params params = new Params(s.homeofficeDays(), s.holidayWeeks());
         List<TargetRow> targetRows = scenarios.targets(s.id());
         String emergencyName = targetRows.stream().filter(TargetRow::emergencyFund).map(TargetRow::name)
                 .findFirst().orElse(null);

@@ -201,7 +201,7 @@ class TaskApiTest {
         String body = """
                 {"name":"Laufend","settings":{"name":"Laufend","year":2020,"yearFollowsCurrent":true,
                  "taxCivilStatus":"LEDIG","taxDenomination":"KONFESSIONSLOS","taxChildren":0,"safetyMargin":0.03,
-                 "homeofficeDays":0,"holidayWeeks":5,"savingsThreshold":0.2,"pillar3aYearly":0,"emergencyMonths":6,
+                 "homeofficeDays":0,"holidayWeeks":5,"pillar3aYearly":0,"emergencyMonths":6,
                  "emergencyBalance":0}}""";
         String created = mvc.perform(post("/api/scenarios").cookie(s).with(csrf())
                         .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content(body))
