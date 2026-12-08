@@ -172,6 +172,20 @@ export class ApiService {
   wealth(taxYear: number): Observable<WealthView> { return this.http.get<WealthView>(`/api/wealth/${taxYear}`); }
 }
 
+/**
+ * Values for the message of an error code, e.g. the chain of FORMULA_CIRCLE. A list (the formulas that block a
+ * delete) becomes one text.
+ */
+export function errorParams(err: unknown): Record<string, string> {
+  const params = err instanceof HttpErrorResponse ? err.error?.params : undefined;
+  if (!params || typeof params !== 'object') { return {}; }
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(params as Record<string, unknown>)) {
+    out[k] = Array.isArray(v) ? v.join('; ') : String(v);
+  }
+  return out;
+}
+
 /** The backend sends a short code in "detail" (e.g. NO_TAX_TABLE). */
 export function errorCode(err: unknown): string {
   if (err instanceof HttpErrorResponse) {

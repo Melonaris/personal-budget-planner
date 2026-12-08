@@ -1,6 +1,8 @@
 package ch.personalbudget.service;
 
 import ch.personalbudget.calc.BudgetCalculator;
+import ch.personalbudget.calc.Formulas;
+import ch.personalbudget.calc.Formulas.Block;
 import ch.personalbudget.calc.Model;
 import ch.personalbudget.calc.Model.AmountKind;
 import ch.personalbudget.calc.Model.Group;
@@ -65,11 +67,17 @@ public class CalculationService {
      * savings ledger has one, else the value saved on the scenario. emergencyFromLedger tells which.
      * creditsTotal is the sum of the credit payments that count today.
      * wealthTaxYearly is the part of the yearly tax that is wealth tax (the rest is income tax); null without tax.
+     * formulaResults: the result of every position whose amount is a formula (before "shared by"), formulaProblems:
+     * why one of them counts 0 (the codes of {@link Formulas}).
      */
     public record Calculation(BudgetCalculator.Result result, List<String> warnings,
                               Map<Long, BigDecimal> itemMonthly, BigDecimal emergencyBalance,
-                              boolean emergencyFromLedger, BigDecimal creditsTotal, BigDecimal wealthTaxYearly) {
+                              boolean emergencyFromLedger, BigDecimal creditsTotal, BigDecimal wealthTaxYearly,
+                              Map<Long, BigDecimal> formulaResults, Map<Long, String> formulaProblems) {
     }
+
+    /** Warning: at least one formula counts 0 (see formulaProblems). */
+    public static final String FORMULA_PROBLEMS = "FORMULA_PROBLEMS";
 
     /**
      * Warning: the wealth tax is not a value of the wealth table, because the wealth is above its last step. Followed
@@ -94,8 +102,8 @@ public class CalculationService {
 
     /** estimatedFrom is the year of the table that stands in for a missing one, else null. */
     private record Input(ScenarioRow scenario, Salary salary, TaxTable table, Integer estimatedFrom,
-                         WealthTaxTable wealthTable, List<Group> groups, List<Group> plainGroups,
-                         List<BudgetCredit> credits) {
+                         WealthTaxTable wealthTable, List<Block> blocks, List<BudgetCredit> credits,
+                         boolean withTax) {
     }
 
     private final ScenarioRepo scenarios;
@@ -106,10 +114,12 @@ public class CalculationService {
     private final WealthService wealthService;
     private final SalaryChangeRepo salaryChanges;
     private final Clock clock;
+    private final FormulaService formulas;
 
     public CalculationService(ScenarioRepo scenarios, PeopleRepo people, CreditService credits, LedgerRepo ledger,
                               TaxProfileService taxProfiles, WealthService wealthService, SalaryChangeRepo salaryChanges,
-                              Clock clock) {
+                              Clock clock, FormulaService formulas) {
+        this.formulas = formulas;
         this.wealthService = wealthService;
         this.salaryChanges = salaryChanges;
         this.clock = clock;
@@ -127,8 +137,9 @@ public class CalculationService {
     /** Everything that does not depend on the tax, for as long as the tax table (or municipality) is missing. */
     public Calculation calculateWithoutTax(long scenarioId) {
         Calculation c = calculate(load(scenarioId, false));
-        return new Calculation(c.result().withoutTax(), List.of(), c.itemMonthly(), c.emergencyBalance(),
-                c.emergencyFromLedger(), c.creditsTotal(), null);
+        List<String> warnings = c.warnings().contains(FORMULA_PROBLEMS) ? List.of(FORMULA_PROBLEMS) : List.of();
+        return new Calculation(c.result().withoutTax(), warnings, c.itemMonthly(), c.emergencyBalance(),
+                c.emergencyFromLedger(), c.creditsTotal(), null, c.formulaResults(), c.formulaProblems());
     }
 
     private Calculation calculate(Input in) {
@@ -143,8 +154,10 @@ public class CalculationService {
 
         // the tax is the income tax of the income table plus the wealth tax of the wealth at the end of last year
         WealthTax wealthTax = wealthTax(in, s.year(), wealthService.wealth(s.year(), s.taxWealth()).amount());
-        BudgetCalculator.Result r = BudgetCalculator.calculate(in.salary(), in.table().plus(wealthTax.tax()),
-                in.groups(), params, plan);
+        TaxTable table = in.table().plus(wealthTax.tax());
+        Formulas.Resolved resolved = resolve(in, table, params);
+        List<Group> groups = withCredits(resolved.groups(), in.credits(), BudgetCredit::countsNow);
+        BudgetCalculator.Result r = BudgetCalculator.calculate(in.salary(), table, groups, params, plan);
 
         List<String> warnings = new ArrayList<>();
         warnings.addAll(wealthTax.warnings());
@@ -160,17 +173,33 @@ public class CalculationService {
         if (r.lowSavings()) {
             warnings.add("LOW_SAVINGS");
         }
-        // monthly amount of every single item, so the UI never has to repeat the formulas
+        if (!resolved.problems().isEmpty()) {
+            warnings.add(FORMULA_PROBLEMS);
+        }
+        // monthly amount of every single item (formulas worked out), so the UI never has to repeat the formulas
         Map<Long, BigDecimal> itemMonthly = new LinkedHashMap<>();
-        for (GroupRow g : scenarios.groups(s.id())) {
-            for (ItemRow i : scenarios.items(g.id())) {
-                itemMonthly.put(i.id(), Money.round(BudgetCalculator.monthlyAmount(toItem(i), params), API_SCALE));
+        for (int g = 0; g < in.blocks().size(); g++) {
+            List<Formulas.Position> positions = in.blocks().get(g).positions();
+            List<Item> items = resolved.groups().get(g).items();
+            for (int i = 0; i < positions.size(); i++) {
+                itemMonthly.put(positions.get(i).id(),
+                        Money.round(BudgetCalculator.monthlyAmount(items.get(i), params), API_SCALE));
             }
         }
+        Map<Long, BigDecimal> formulaResults = new LinkedHashMap<>();
+        resolved.results().forEach((id, v) -> formulaResults.put(id, Money.round(v, API_SCALE)));
         return new Calculation(r.rounded(API_SCALE), warnings, itemMonthly, Money.round(emergency.amount(), API_SCALE),
                 emergency.fromLedger(), in.credits().stream().filter(BudgetCredit::countsNow)
                 .map(c -> c.summary().monthlyPayment()).reduce(BigDecimal.ZERO, BigDecimal::add),
-                Money.round(wealthTax.tax(), API_SCALE));
+                Money.round(wealthTax.tax(), API_SCALE), formulaResults, resolved.problems());
+    }
+
+    /**
+     * The budget with every formula worked out on the income of this tax table: formulas come after the tax and
+     * before the costs. Without a tax netto_nach_steuern is unknown.
+     */
+    private static Formulas.Resolved resolve(Input in, TaxTable table, Params params) {
+        return Formulas.resolve(in.blocks(), BudgetCalculator.income(in.salary(), table, in.withTax()), params);
     }
 
     private static BigDecimal orZero(BigDecimal v) {
@@ -243,11 +272,13 @@ public class CalculationService {
             BigDecimal emergency = emergencyName == null ? BigDecimal.ZERO : balance.get(emergencyName);
             // credits count from the month their repayment starts, so look at the date of the projected month
             java.time.LocalDate monthEnd = first.plusMonths(m).atEndOfMonth();
-            List<Group> groups = withCredits(in.plainGroups(), in.credits(),
+            // the wealth tax of the year changes netto_nach_steuern, so the formulas are worked out every month
+            TaxTable table = in.table().plus(taxOfYear[0].tax());
+            List<Group> groups = withCredits(resolve(in, table, params).groups(), in.credits(),
                     c -> CreditService.countsOn(c.credit(), c.active(), monthEnd));
             final Map<String, BigDecimal> now = balance;
             List<SavingsTarget> targets = targetRows.stream().map(t -> toTarget(t, now.get(t.name()))).toList();
-            BudgetCalculator.Result r = BudgetCalculator.calculate(salary, in.table().plus(taxOfYear[0].tax()), groups,
+            BudgetCalculator.Result r = BudgetCalculator.calculate(salary, table, groups,
                     params, new SavingsPlan(BigDecimal.ZERO, s.emergencyMonths(), emergency, targets));
             target = r.emergencyTarget();
             r.allocations().forEach((name, amount) -> balance.merge(name, amount, BigDecimal::add));
@@ -276,12 +307,9 @@ public class CalculationService {
         Tax tax = withTax ? taxOf(s)
                 : new Tax(new TaxTable(List.of(new TaxRow(BigDecimal.ZERO, BigDecimal.ZERO))), null, null);
 
-        List<Group> groups = scenarios.groups(s.id()).stream().map(g -> new Group(g.name(), g.active(),
-                scenarios.items(g.id()).stream().map(CalculationService::toItem).toList(),
-                "SAVINGS".equals(g.kind()))).toList();
         List<BudgetCredit> budgetCredits = credits.ofScenario(s.id());
         return new Input(s, salary, tax.table(), tax.estimatedFrom(), tax.wealthTable(),
-                withCredits(groups, budgetCredits, BudgetCredit::countsNow), groups, budgetCredits);
+                formulas.budget(s.id()).blocks(), budgetCredits, withTax);
     }
 
     private record Tax(TaxTable table, Integer estimatedFrom, WealthTaxTable wealthTable) {
@@ -378,7 +406,7 @@ public class CalculationService {
                 d.pkMonthly(), bonus);
     }
 
-    private static Item toItem(ItemRow i) {
+    static Item toItem(ItemRow i) {
         return new Model.Item(i.name(), i.amount(), new Interval(i.timesPerYear()), AmountKind.valueOf(i.kind()),
                 i.sharedBy(), i.active(), i.essential(),
                 i.savingsSlot() == null ? null : Model.Slot.valueOf(i.savingsSlot()), i.free());

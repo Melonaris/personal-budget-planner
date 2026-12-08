@@ -55,6 +55,8 @@ export interface Item {
   savingsSlot: 'PRIMARY' | 'SECONDARY' | null;
   /** Sparen group only: true = Freiverfügbar, false = Gebunden. */
   free: boolean;
+  /** The amount as a formula with today's variables ("200 - abos"); null for a plain amount. */
+  formula: string | null;
 }
 
 export interface ItemBody {
@@ -69,6 +71,8 @@ export interface ItemBody {
   accountId: number | null;
   savingsSlot?: 'PRIMARY' | 'SECONDARY' | null;
   free?: boolean;
+  /** A formula such as "200 - abos" (amount is then ignored); '' = a plain amount; left out keeps the stored one. */
+  formula?: string;
 }
 
 export interface Target {
@@ -118,6 +122,8 @@ export interface ScenarioDetail {
   savingsTargets: Target[];
   /** without the ones that are paid off */
   credits: BudgetCredit[];
+  /** what a formula can use, groups and positions in page order (Sparen has none); the income ones come on top */
+  variables: { variable: string; type: 'GROUP' | 'ITEM'; id: number; groupId: number }[];
 }
 
 /** Where one savings position stands; calculated by the backend. */
@@ -172,6 +178,10 @@ export interface Calculation {
   creditsTotal: number;
   /** the part of the yearly tax that is wealth tax; the rest is income tax. Null while there is no tax. */
   wealthTaxYearly: number | null;
+  /** result of every formula by position id (before "shared by") */
+  formulaResults: Record<string, number>;
+  /** why a formula counts 0, by position id: FORMULA_NEGATIVE, FORMULA_DIVISION_BY_ZERO, FORMULA_CIRCLE, FORMULA_NO_TAX, FORMULA_BROKEN */
+  formulaProblems: Record<string, string>;
 }
 
 /** thirteenthMonths is empty when the 13th salary is spread over all payments, else the months (1 to 12) it is paid in. */

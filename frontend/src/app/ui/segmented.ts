@@ -43,6 +43,9 @@ export interface SegmentedOption { value: string; labelKey: string; icon?: 'list
     }
     button:hover:not(:disabled) { color: var(--primary-dark); }
     button.on, button.on:hover:not(:disabled) { color: #fff; }
+    /* class "fill": as wide and as high as the place it is given, e.g. next to an input of the same size */
+    :host(.fill) .seg { display: grid; box-sizing: border-box; width: 100%; height: 100%; }
+    :host(.fill) button, :host(.fill) button:hover:not(:disabled) { min-height: 0; }
     svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   `,
 })

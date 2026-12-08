@@ -4,7 +4,7 @@ import { Component, DestroyRef, HostListener, Injector, afterNextRender, compute
 import { RouterLink } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Observable, firstValueFrom } from 'rxjs';
-import { ApiService, errorCode } from '../../core/api.service';
+import { ApiService, errorCode, errorParams } from '../../core/api.service';
 import { ChfPipe, PctPipe } from '../../core/chf.pipe';
 import { BudgetCredit, Calculation, Group, GroupView, Item, ItemBody, Scenario, ScenarioDetail, Target, TaxStatus } from '../../core/models';
 import { NameDialog } from '../../ui/name-dialog';
@@ -22,6 +22,7 @@ import { SavingsDialog } from './savings-dialog';
 import { ScenarioDialog } from './scenario-dialog';
 import { toBody } from './tax-dialog';
 import { warningParts } from '../../core/warnings';
+import { FormulaVariable } from '../../core/formula-suggest';
 import { TaxQueue } from './tax-queue';
 
 type NameAction = { kind: 'newGroup' } | { kind: 'renameGroup'; group: Group };
@@ -54,6 +55,8 @@ export class BudgetPage {
   protected readonly calc = signal<Calculation | null>(null);
   protected readonly calcError = signal<string | null>(null);
   protected readonly actionError = signal<string | null>(null);
+  /** Values for the message of actionError, e.g. the formulas that block a delete. */
+  protected readonly actionParams = signal<Record<string, string>>({});
   /** The calculation failed because there is nothing to calculate the taxes with. */
   protected readonly taxDataMissing = computed(() => ['NO_TAX_TABLE', 'NO_MUNICIPALITY'].includes(this.calcError() ?? ''));
 
@@ -113,6 +116,23 @@ export class BudgetPage {
   private readonly partial = signal<Calculation | null>(null);
   /** What can be shown: the full calculation (`result()` is set), else the part without tax. */
   protected readonly shown = computed(() => this.calc() ?? this.partial());
+
+  /** What a formula can use, with the monthly values of the budget as shown (null while unknown, e.g. without tax). */
+  protected readonly formulaVariables = computed<FormulaVariable[]>(() => {
+    const d = this.detail();
+    if (!d) { return []; }
+    const c = this.shown();
+    const groups = new Map(d.groups.map((g) => [g.group.id, g.group.name]));
+    const items = new Map(d.groups.flatMap((g) => g.items.map((i) => [i.id, i.name] as const)));
+    const value = (v: number | null | undefined) => (v === undefined || v === null ? null : v);
+    const own: FormulaVariable[] = (d.variables ?? []).map((v) => v.type === 'GROUP'
+      ? { ...v, label: groups.get(v.id) ?? '', value: value(c?.result?.groupTotals?.[groups.get(v.id) ?? '']) }
+      : { ...v, label: items.get(v.id) ?? '', value: value(c?.itemMonthly?.[v.id]) });
+    const income = (variable: string, v: number | null | undefined): FormulaVariable =>
+      ({ variable, type: 'INCOME', label: 'item.variable.' + variable, id: null, groupId: null, value: value(v) });
+    return [...own, income('brutto', c?.result?.grossMonthly), income('netto', c?.result?.net),
+      income('netto_nach_steuern', c?.result?.disposable)];
+  });
   /** The Sparen group of this scenario; hidden = also no Sparen card. */
   protected readonly savingsGroup = computed(() => this.detail()?.groups.find((g) => g.group.kind === 'SAVINGS') ?? null);
   /** The share as shown: below 1 % it reads "<1" (the value itself is already rounded down). */
@@ -246,7 +266,7 @@ export class BudgetPage {
         await this.loadSelected();
       }
     } catch (e) {
-      this.nameError.set(this.translate.instant('error.' + errorCode(e)));
+      this.nameError.set(this.translate.instant('error.' + errorCode(e), errorParams(e)));
     }
   }
 
@@ -427,9 +447,11 @@ export class BudgetPage {
   /** Runs a change and shows a readable message if the server refuses it. */
   private async run(action: () => Promise<void>): Promise<void> {
     this.actionError.set(null);
+    this.actionParams.set({});
     try {
       await action();
     } catch (e) {
+      this.actionParams.set(errorParams(e));
       this.actionError.set(errorCode(e));
     }
   }
