@@ -44,6 +44,19 @@ table.kv tr.tax-loading td { text-align: left; padding: .2rem 0; }
 .banner.no-tax { margin: .5rem 0; }
 .low-note { margin: -.25rem 0 .5rem; color: var(--danger); }
 .of-note { display: none; margin: -.25rem 0 .5rem; }
+/* target shares: a short pill next to the sum or amount, the message under the group heading or the position name */
+.target-chip { flex: none; white-space: nowrap; }
+.card header .target-chip { margin-right: .25rem; }
+.target-note { display: block; color: var(--danger); line-height: 1.3; }
+/* under the heading, from where the group name starts (after handle and eye) */
+.group-note { margin: -.25rem 0 .5rem; padding-left: calc(30px + .5rem); }
+.item-main .name-line { display: flex; align-items: center; gap: .5rem; min-width: 0; }
+.pill-side { flex: none; }
+.pill-inline { display: none; }
+@media (max-width: 599px) {
+  .pill-side { display: none; }
+  .pill-inline { display: inline-flex; }
+}
 @media (hover: none) { .of-note { display: block; } }
 
 /* icon toggle "counted in the budget" (eye) / "not counted" (eye with slash), small and quiet, left of the name */

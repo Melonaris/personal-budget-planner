@@ -52,7 +52,7 @@ public class FirstStart implements ApplicationRunner {
         // neutral defaults; employer, municipality, tax table and costs come from the UI
         long base = scenarios.insert(true, new ScenarioSettings("Monatsbudget", null, LocalDate.now(clock).getYear(),
                 true, null, "LEDIG", "KONFESSIONSLOS", 0, null, new BigDecimal("0.03"), BigDecimal.ZERO,
-                new BigDecimal("5"), new BigDecimal("0.2"), BigDecimal.ZERO, 6, BigDecimal.ZERO));
+                new BigDecimal("5"), BigDecimal.ZERO, 6, BigDecimal.ZERO));
         scenarios.insertGroup(base, "Sparen", true, 1000, "SAVINGS");
         log.info("Empty database: the base scenario was created.");
     }

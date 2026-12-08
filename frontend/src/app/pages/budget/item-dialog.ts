@@ -5,7 +5,9 @@ import { firstValueFrom } from 'rxjs';
 import { ApiService, errorCode, errorParams } from '../../core/api.service';
 import { ChfPipe } from '../../core/chf.pipe';
 import { FormulaVariable, formulaLines, insertVariable, suggest, wordAt } from '../../core/formula-suggest';
-import { Account, Item, ItemBody, Kind } from '../../core/models';
+import { Account, Item, ItemBody, Kind, ShareCheck, ShareTargetBody } from '../../core/models';
+import { ruleText } from '../../core/share-target';
+import { TargetDialog } from './target-dialog';
 import { Modal } from '../../ui/modal';
 import { Segmented, SegmentedOption } from '../../ui/segmented';
 
@@ -25,7 +27,7 @@ const FORMULA_KINDS: Kind[] = ['FIXED', 'SHARED'];
 /** Create or edit one budget item. */
 @Component({
   selector: 'app-item-dialog',
-  imports: [ChfPipe, Modal, ReactiveFormsModule, Segmented, TranslatePipe],
+  imports: [ChfPipe, Modal, ReactiveFormsModule, Segmented, TargetDialog, TranslatePipe],
   template: `
     <app-modal [title]="(item() ? 'item.edit' : 'item.new') | translate" (closed)="closed.emit()">
       <form class="stack" [formGroup]="form" (ngSubmit)="save()">
@@ -166,6 +168,17 @@ const FORMULA_KINDS: Kind[] = ['FIXED', 'SHARED'];
         </div>
         <p class="muted small">{{ 'item.essentialHelp' | translate }}</p>
 
+        <!-- positions inside Sparen have no target share: only the savings as a whole have one -->
+        @if (!savings()) {
+          <div class="row target-row">
+            <span class="grow target-text">
+              <span class="label">{{ 'target.title' | translate }}</span>
+              <span class="muted small">{{ targetText() }}</span>
+            </span>
+            <button type="button" class="secondary" (click)="targetOpen.set(true)">{{ (targetDraft() ? 'target.change' : 'target.set') | translate }}</button>
+          </div>
+        }
+
         @if (error()) { <div class="banner error" role="alert">{{ error() }}</div> }
         <div class="row">
           <button type="submit" [disabled]="form.invalid || busy()">{{ 'common.save' | translate }}</button>
@@ -175,10 +188,16 @@ const FORMULA_KINDS: Kind[] = ['FIXED', 'SHARED'];
           }
         </div>
       </form>
+      @if (targetOpen()) {
+        <app-target-dialog [initial]="targetDraft()" subject="ITEM" [name]="form.controls.name.value" [check]="targetCheck()"
+                           (done)="setTarget($event)" (cancelled)="targetOpen.set(false)" />
+      }
     </app-modal>
   `,
   styles: `
     .amount { display: flex; flex-direction: column; gap: .25rem; }
+    .target-text { display: flex; flex-direction: column; min-width: 0; }
+    .target-text .label { font-size: .9rem; font-weight: 600; }
     .amount > label { font-size: .9rem; font-weight: 600; }
     /* slider and field in the same columns as Art der Berechnung and Zahlung below (form-grid), equally high */
     .amount-row { position: relative; align-items: stretch; min-height: var(--tap); }
@@ -236,6 +255,9 @@ export class ItemDialog implements OnInit {
   readonly savings = input(false);
   /** True in the base scenario, where positions are not switched on and off. */
   readonly base = input(false);
+  /** The position's target share, and how it stands now. */
+  readonly target = input<ShareTargetBody | null>(null);
+  readonly targetCheck = input<ShareCheck | null>(null);
   readonly saved = output<void>();
   readonly closed = output<void>();
 
@@ -255,6 +277,10 @@ export class ItemDialog implements OnInit {
   /** Where the word that a suggestion replaces starts and ends. */
   private word = { start: 0, end: 0 };
   protected readonly accounts = signal<Account[]>([]);
+  /** The target as it will be saved with the position; changed only in the target dialog. */
+  protected readonly targetDraft = signal<ShareTargetBody | null>(null);
+  private readonly targetChanged = signal(false);
+  protected readonly targetOpen = signal(false);
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
 
@@ -276,6 +302,7 @@ export class ItemDialog implements OnInit {
   });
 
   async ngOnInit(): Promise<void> {
+    this.targetDraft.set(this.target());
     const i = this.item();
     if (i) {
       const known = (Object.keys(TIMES) as (keyof typeof TIMES)[]).find((k) => TIMES[k] === i.timesPerYear);
@@ -404,6 +431,18 @@ export class ItemDialog implements OnInit {
     return k === 'PER_WEEK' ? 'item.amountPerWeek' : k === 'PER_WORKDAY' ? 'item.amountPerWorkday' : 'item.amount';
   }
 
+  protected targetText(): string {
+    const t = this.targetDraft();
+    const tr = (key: string, params?: Record<string, unknown>) => this.translate.instant(key, params);
+    return t ? ruleText(t, tr) : tr('target.none');
+  }
+
+  protected setTarget(t: ShareTargetBody | null): void {
+    this.targetDraft.set(t);
+    this.targetChanged.set(true);
+    this.targetOpen.set(false);
+  }
+
   async save(): Promise<void> {
     const v = this.form.getRawValue();
     const formula = this.formula();
@@ -422,9 +461,13 @@ export class ItemDialog implements OnInit {
       savingsSlot: this.savings() ? v.savingsSlot : null,
       free: this.savings() ? v.free : false,
     };
-    await this.run(() => {
+    await this.run(async () => {
       const i = this.item();
-      return i ? firstValueFrom(this.api.updateItem(i.id, body)) : firstValueFrom(this.api.addItem(this.groupId(), body));
+      const saved = i ? await firstValueFrom(this.api.updateItem(i.id, body)) : await firstValueFrom(this.api.addItem(this.groupId(), body));
+      // the target goes with the position: a new one only gets it once it exists
+      if (this.targetChanged() && !this.savings() && (i || this.targetDraft())) {
+        await firstValueFrom(this.api.saveShareTarget('items', saved.id, this.targetDraft()));
+      }
     });
   }
 

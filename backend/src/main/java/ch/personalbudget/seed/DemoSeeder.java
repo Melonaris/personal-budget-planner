@@ -118,7 +118,7 @@ public class DemoSeeder implements ApplicationRunner {
         people.insertMunicipality("Hasle b. B.", "BE");
 
         ScenarioSettings scenarioSettings = new ScenarioSettings("Monatsbudget", employer, 2026, false, mels, "LEDIG",
-                "KONFESSIONSLOS", 0, null, bd("0.03"), bd(2), bd(5), bd("0.2"), bd(0), 6, bd(5000));
+                "KONFESSIONSLOS", 0, null, bd("0.03"), bd(2), bd(5), bd(0), 6, bd(5000));
         long scenario = scenarios.insert(true, scenarioSettings);
         scenarios.insertGroup(scenario, "Sparen", true, 1000, "SAVINGS");
         var row = scenarios.find(scenario).orElseThrow();
@@ -154,7 +154,7 @@ public class DemoSeeder implements ApplicationRunner {
         start(EMPTY);
         long base = scenarios.insert(true, new ScenarioSettings("Monatsbudget", null, Year.now(clock).getValue(), true,
                 null, "LEDIG",
-                "KONFESSIONSLOS", 0, null, bd("0.03"), bd(0), bd(5), bd("0.2"), bd(0), 6, bd(0)));
+                "KONFESSIONSLOS", 0, null, bd("0.03"), bd(0), bd(5), bd(0), 6, bd(0)));
         scenarios.insertGroup(base, "Sparen", true, 1000, "SAVINGS");
     }
 

@@ -3,9 +3,10 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService, errorCode } from '../core/api.service';
 import { ChfPipe } from '../core/chf.pipe';
-import { CalcResult, Scenario } from '../core/models';
+import { CalcResult, Scenario, ShareCheck } from '../core/models';
 
-interface Column { scenario: Scenario; result: CalcResult | null; error: string | null }
+/** savings: how the savings target stands (null without one). */
+interface Column { scenario: Scenario; result: CalcResult | null; savings: ShareCheck | null; error: string | null }
 interface Metric { key: string; get: (r: CalcResult) => number | null; strong?: boolean; sign?: -1 | 1 }
 
 /** Side-by-side comparison of scenarios (each with its own salary, tax profile and costs). */
@@ -58,7 +59,8 @@ interface Metric { key: string; get: (r: CalcResult) => number | null; strong?: 
             }
             <tr>
               <th scope="row">{{ 'compare.savingsShare' | translate }}</th>
-              @for (c of columns(); track c.scenario.id) { <td>{{ c.result && c.result.surplusPercent !== null ? c.result.surplusPercent + ' %' : '–' }}</td> }
+              <!-- red when the budget misses its savings target -->
+              @for (c of columns(); track c.scenario.id) { <td [class.neg]="c.savings?.status === 'MISSED'">{{ c.result && c.result.surplusPercent !== null ? c.result.surplusPercent + ' %' : '–' }}</td> }
               @if (columns().length === 2) { <td></td> }
             </tr>
           </tbody>
@@ -124,9 +126,9 @@ export class ComparePage {
     this.columns.set(await Promise.all(chosen.map(async (scenario): Promise<Column> => {
       try {
         const calc = await firstValueFrom(this.api.calculation(scenario.id));
-        return { scenario, result: calc.result, error: null };
+        return { scenario, result: calc.result, savings: calc.savingsTarget, error: null };
       } catch (e) {
-        return { scenario, result: null, error: errorCode(e) };
+        return { scenario, result: null, savings: null, error: errorCode(e) };
       }
     })));
   }

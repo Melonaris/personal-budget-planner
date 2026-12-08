@@ -52,7 +52,8 @@ public final class BudgetCalculator {
             BigDecimal taxYearly, BigDecimal taxMonthly, boolean taxAboveTable,
             BigDecimal disposable,
             Map<String, BigDecimal> groupTotals, BigDecimal costsTotal,
-            BigDecimal surplus, BigDecimal surplusPercent, boolean lowSavings,
+            /** surplusPercent: surplus as a share of disposable income, rounded down; null without a disposable income. */
+            BigDecimal surplus, BigDecimal surplusPercent,
             BigDecimal pillar3aMonthly, BigDecimal remainingToSplit, boolean shortfall,
             BigDecimal essentialMonthly, BigDecimal emergencyTarget, boolean emergencyReached,
             BigDecimal monthsToEmergencyTarget,
@@ -66,7 +67,7 @@ public final class BudgetCalculator {
          */
         public Result withoutTax() {
             return new Result(grossYearly, grossMonthly, ahv, alv, nbu, pk, net, null, null, false, null,
-                    groupTotals, costsTotal, null, null, false, pillar3aMonthly, null, false, essentialMonthly,
+                    groupTotals, costsTotal, null, null, pillar3aMonthly, null, false, essentialMonthly,
                     emergencyTarget, emergencyReached, null, Map.of(), null, primaryAmounts, null, Map.of());
         }
 
@@ -84,7 +85,7 @@ public final class BudgetCalculator {
             return new Result(r(grossYearly, scale), r(grossMonthly, scale), r(ahv, scale), r(alv, scale),
                     r(nbu, scale), r(pk, scale), r(net, scale), r(taxYearly, scale), r(taxMonthly, scale),
                     taxAboveTable, r(disposable, scale), totals, r(costsTotal, scale), r(surplus, scale),
-                    surplusPercent, lowSavings, r(pillar3aMonthly, scale), r(remainingToSplit, scale), shortfall,
+                    surplusPercent, r(pillar3aMonthly, scale), r(remainingToSplit, scale), shortfall,
                     r(essentialMonthly, scale), r(emergencyTarget, scale), emergencyReached,
                     r(monthsToEmergencyTarget, scale), alloc, r(unallocated, scale), prim, r(savingsTotal, scale), pos);
         }
@@ -214,12 +215,11 @@ public final class BudgetCalculator {
             costs = costs.add(total);
         }
 
-        // 4. surplus and the "is it at least 20 %?" check (on disposable income)
+        // 4. surplus and its share of disposable income (the savings target is checked by ShareTarget)
         BigDecimal surplus = disposable.subtract(costs);
-        // shown rounded down, so 19.9 % never reads as the target of 20 % while the check below says it is missed
+        // rounded down like a share with an "at least" target
         BigDecimal percent = disposable.signum() > 0
                 ? div(surplus, disposable).multiply(HUNDRED).setScale(0, java.math.RoundingMode.FLOOR) : null;
-        boolean low = surplus.compareTo(params.savingsThreshold().multiply(disposable)) < 0;
 
         // 5. savings: pillar 3a first, then the user-defined split
         // primary positions (and the old single pillar 3a amount) are paid in full, whatever the income;
@@ -304,7 +304,7 @@ public final class BudgetCalculator {
 
         return new Result(grossYearly, gross, ahv, alv, nbu, salary.pkMonthly(), net,
                 lookup.tax(), taxMonthly, lookup.aboveTable(), disposable,
-                groupTotals, costs, surplus, percent, low,
+                groupTotals, costs, surplus, percent,
                 primaryPaid, remaining, shortfall,
                 essential, emergencyTarget, reached, months,
                 allocations, remaining.subtract(allocated), primaryAmounts, savingsTotal, positions);

@@ -25,7 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /** The formulas of a whole budget: values of the variables, circles and what counts as 0. */
 class FormulasTest {
 
-    private static final Params PARAMS = new Params(bd(0), bd(5), bd("0.2"));
+    private static final Params PARAMS = new Params(bd(0), bd(5));
     private static final Income INCOME = new Income(bd(8000), bd(7000), bd(6000));
 
     /** Builds a budget; variables are the names of the groups and positions. */

@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
   Account, AccountBody, AccountTransfer, Calculation, CreditBody, CreditCurve, CreditView, Horizon, LedgerEntry, LedgerEntryBody, LedgerView, SavingsChart, SalaryChange, SalaryChangeBody, SalaryChangeView, Employer, EmployerView, Group, Item, ItemBody, Municipality, Scenario,
-  ScenarioBody, ScenarioDetail, Target, TargetBody, TaxStatus, TaxPreview, TaxPreviewBody, PersonalSettings, Task, TaskOverview, EstvLocation, WealthView, DeductionBody, EmployerBody,
+  ScenarioBody, ScenarioDetail, ShareTarget, ShareTargetBody, Target, TargetBody, TaxStatus, TaxPreview, TaxPreviewBody, PersonalSettings, Task, TaskOverview, EstvLocation, WealthView, DeductionBody, EmployerBody,
 } from './models';
 
 /** One place for every backend call. */
@@ -55,6 +55,12 @@ export class ApiService {
   addItem(groupId: number, body: ItemBody): Observable<Item> { return this.http.post<Item>(`/api/groups/${groupId}/items`, body); }
   updateItem(id: number, body: ItemBody): Observable<Item> { return this.http.put<Item>(`/api/items/${id}`, body); }
   deleteItem(id: number): Observable<void> { return this.http.delete<void>(`/api/items/${id}`); }
+  /** Sets (body) or removes (null) the target share of a group or a position. */
+  saveShareTarget(owner: 'groups' | 'items', id: number, body: ShareTargetBody | null): Observable<unknown> {
+    return body === null
+      ? this.http.delete<void>(`/api/${owner}/${id}/target`)
+      : this.http.put<ShareTarget>(`/api/${owner}/${id}/target`, body);
+  }
 
   // order: all ids of the list, in their new order
   orderGroups(scenarioId: number, ids: number[]): Observable<void> {

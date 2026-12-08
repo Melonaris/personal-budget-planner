@@ -5,6 +5,18 @@ New entries go under "Unreleased"; the release script gives them the version and
 
 ## [Unreleased]
 
+## [3.13.0] - 2026-12-08
+
+### Added
+- Every group and every position outside Sparen can have a target share: a whole percentage of the necessary costs, net after taxes, net or gross income, either at least or at most. Set it in the group's "⋯" menu (Zielanteil …) or in the position's window.
+- A target shows a short pill with the share next to the sum or amount: green when it is kept and red when it is missed, with the message under the group heading or position name. With "Nur Warnungen" it shows only when the target is missed. Exactly on target counts as kept.
+- Switched-off groups and positions keep their target but are not checked. Without any positions marked Notwendig, a target on the necessary costs is not checked.
+
+### Changed
+- The savings target is set in the Sparen group's "⋯" menu (Sparziel …) instead of the budget settings, and works like the other targets: at least or at most, of any of the four bases, pill always or only on warnings. It can also be removed; the Sparen card then shows the share in grey. Every budget keeps its savings target (default at least 20 % of net after taxes).
+- The share is rounded down for "at least" and up for "at most", so it never reads as the target while the target is missed.
+- In "Vergleich", the savings share is red when the budget misses its savings target.
+
 ## [3.12.0] - 2026-12-08
 
 ### Added
