@@ -96,7 +96,7 @@ class ApiIntegrationTest {
         return """
                 {"name":"%s","employerId":null,"year":2026,"municipalityId":null,"taxCivilStatus":"LEDIG",
                  "taxDenomination":"KONFESSIONSLOS","taxChildren":%d,"safetyMargin":0.03,"homeofficeDays":2,
-                 "holidayWeeks":5,"savingsThreshold":0.2,"pillar3aYearly":1260,"emergencyMonths":6,
+                 "holidayWeeks":5,"pillar3aYearly":1260,"emergencyMonths":6,
                  "emergencyBalance":5000}""".formatted(name, children);
     }
 

@@ -9,6 +9,7 @@ import ch.personalbudget.data.Rows.GroupRow;
 import ch.personalbudget.data.Rows.ItemRow;
 import ch.personalbudget.data.Rows.ScenarioRow;
 import ch.personalbudget.data.Rows.ScenarioSettings;
+import ch.personalbudget.data.Rows.ShareTargetRow;
 import ch.personalbudget.data.Rows.TargetRow;
 import ch.personalbudget.data.ScenarioRepo;
 import ch.personalbudget.service.CalculationService;
@@ -20,6 +21,7 @@ import ch.personalbudget.tax.TaxFetchService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -67,7 +69,6 @@ public class BudgetController {
             @NotNull @DecimalMin("0") @DecimalMax("1") BigDecimal safetyMargin,
             @NotNull @DecimalMin("0") @DecimalMax("5") BigDecimal homeofficeDays,
             @NotNull @DecimalMin("0") @DecimalMax("52") BigDecimal holidayWeeks,
-            @NotNull @DecimalMin("0") @DecimalMax("1") BigDecimal savingsThreshold,
             @NotNull @DecimalMin("0") BigDecimal pillar3aYearly,
             @Min(0) @Max(120) int emergencyMonths,
             @NotNull @DecimalMin("0") BigDecimal emergencyBalance) {
@@ -77,7 +78,7 @@ public class BudgetController {
                     yearFollowsCurrent == null ? storedFollowsCurrent : yearFollowsCurrent, municipalityId,
                     taxCivilStatus,
                     taxDenomination, taxChildren, taxWealth, safetyMargin, homeofficeDays,
-                    holidayWeeks, savingsThreshold, pillar3aYearly, emergencyMonths, emergencyBalance);
+                    holidayWeeks, pillar3aYearly, emergencyMonths, emergencyBalance);
         }
     }
 
@@ -133,6 +134,20 @@ public class BudgetController {
                              Boolean essential) {
     }
 
+    /**
+     * Target share of a group or position: percent (a whole number) of base, at least or at most; pill ALWAYS shows
+     * it also when met, WARNINGS only when missed.
+     */
+    public record ShareTargetBody(@NotNull @DecimalMin("0") @DecimalMax("999") @Digits(integer = 3, fraction = 0) BigDecimal percent,
+                                  @NotNull @Pattern(regexp = "NECESSARY|NET_AFTER_TAX|NET|GROSS") String base,
+                                  @NotNull @Pattern(regexp = "AT_LEAST|AT_MOST") String mode,
+                                  @NotNull @Pattern(regexp = "ALWAYS|WARNINGS") String pill) {
+
+        ShareTargetRow toRow(Long groupId, Long itemId) {
+            return new ShareTargetRow(0, groupId, itemId, percent.intValueExact(), base, mode, pill);
+        }
+    }
+
     public record GroupView(GroupRow group, List<ItemRow> items) {
     }
 
@@ -140,8 +155,10 @@ public class BudgetController {
      * credits: the ones added to this scenario that are not paid off yet. variables: what a formula can use (the
      * income variables brutto, netto and netto_nach_steuern come on top).
      */
+    /** shareTargets: the target shares of the groups (the Sparen group's is the savings target) and positions. */
     public record ScenarioDetail(ScenarioRow scenario, List<GroupView> groups, List<TargetRow> savingsTargets,
-                                 List<BudgetCredit> credits, List<FormulaService.Variable> variables) {
+                                 List<BudgetCredit> credits, List<FormulaService.Variable> variables,
+                                 List<ShareTargetRow> shareTargets) {
     }
 
     private final ScenarioRepo scenarios;
@@ -179,7 +196,8 @@ public class BudgetController {
         FormulaService.Budget budget = formulas.budget(id);
         List<GroupView> groups = scenarios.groups(id).stream()
                 .map(g -> new GroupView(g, scenarios.items(g.id()).stream().map(budget::shown).toList())).toList();
-        return new ScenarioDetail(s, groups, scenarios.targets(id), credits.ofScenario(id), budget.list());
+        return new ScenarioDetail(s, groups, scenarios.targets(id), credits.ofScenario(id), budget.list(),
+                scenarios.shareTargets(id));
     }
 
     /** Creates a scenario as a full copy of another one (default: the base scenario "Monatsbudget"). */
@@ -359,6 +377,49 @@ public class BudgetController {
         inside.forEach(i -> deleted.add(new ItemRef(i)));
         formulas.checkUnused(g.scenarioId(), deleted, inside);
         scenarios.deleteGroup(id);
+    }
+
+    // ---- target shares ----
+
+    /** Sets the target of a group; the Sparen group's target is the savings target. */
+    @PutMapping("/groups/{id}/target")
+    public ShareTargetRow setGroupTarget(@PathVariable long id, @Valid @RequestBody ShareTargetBody body) {
+        group(id);
+        scenarios.saveShareTarget(body.toRow(id, null));
+        return groupTarget(id);
+    }
+
+    /** Removes the target of a group (also the savings target: then the savings are not checked). */
+    @DeleteMapping("/groups/{id}/target")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteGroupTarget(@PathVariable long id) {
+        group(id);
+        scenarios.deleteGroupTarget(id);
+    }
+
+    /** Sets the target of a position. Positions inside the Sparen group have none. */
+    @PutMapping("/items/{id}/target")
+    public ShareTargetRow setItemTarget(@PathVariable long id, @Valid @RequestBody ShareTargetBody body) {
+        ItemRow i = item(id);
+        GroupRow g = group(i.groupId());
+        if ("SAVINGS".equals(g.kind())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "NO_TARGET_IN_SAVINGS");
+        }
+        scenarios.saveShareTarget(body.toRow(null, id));
+        return scenarios.shareTargets(g.scenarioId()).stream().filter(t -> Long.valueOf(id).equals(t.itemId()))
+                .findFirst().orElseThrow();
+    }
+
+    @DeleteMapping("/items/{id}/target")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteItemTarget(@PathVariable long id) {
+        item(id);
+        scenarios.deleteItemTarget(id);
+    }
+
+    private ShareTargetRow groupTarget(long groupId) {
+        return scenarios.shareTargets(group(groupId).scenarioId()).stream()
+                .filter(t -> Long.valueOf(groupId).equals(t.groupId())).findFirst().orElseThrow();
     }
 
     // ---- items ----

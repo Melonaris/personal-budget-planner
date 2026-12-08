@@ -59,10 +59,6 @@ import { TaxSection, toBody } from './tax-dialog';
         </div>
         <div class="form-grid">
           <label>
-            {{ 'scenario.threshold' | translate }}
-            <input type="number" min="0" max="100" step="1" formControlName="thresholdPercent" />
-          </label>
-          <label>
             {{ 'scenario.margin' | translate }}
             <input type="number" min="0" max="100" step="0.5" formControlName="marginPercent" />
           </label>
@@ -118,7 +114,6 @@ export class ScenarioDialog implements OnInit {
     year: [new Date().getFullYear(), [Validators.required, Validators.min(2000), Validators.max(2200)]],
     homeofficeDays: [0, [Validators.required, Validators.min(0), Validators.max(5)]],
     holidayWeeks: [5, [Validators.required, Validators.min(0), Validators.max(52)]],
-    thresholdPercent: [20, [Validators.required, Validators.min(0), Validators.max(100)]],
     marginPercent: [3, [Validators.required, Validators.min(0), Validators.max(100)]],
   });
 
@@ -128,7 +123,7 @@ export class ScenarioDialog implements OnInit {
     this.form.patchValue({
       name: this.create() ? this.translate.instant('scenario.copyName', { name: s.name }) : s.name,
       employerId: s.employerId, yearFollowsCurrent: s.yearFollowsCurrent, year: s.year, homeofficeDays: s.homeofficeDays,
-      holidayWeeks: s.holidayWeeks, thresholdPercent: round2(s.savingsThreshold * 100),
+      holidayWeeks: s.holidayWeeks,
       marginPercent: round2(s.safetyMargin * 100),
     });
     // the number of a fixed year only counts (and is only checked) while "fixed" is chosen
@@ -160,7 +155,6 @@ export class ScenarioDialog implements OnInit {
       yearFollowsCurrent: v.yearFollowsCurrent ?? true,
       homeofficeDays: v.homeofficeDays ?? 0,
       holidayWeeks: v.holidayWeeks ?? 0,
-      savingsThreshold: (v.thresholdPercent ?? 20) / 100,
       safetyMargin: (v.marginPercent ?? 3) / 100,
     };
     this.busy.set(true);

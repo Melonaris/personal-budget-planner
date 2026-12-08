@@ -163,7 +163,6 @@ class BudgetCalculatorTest {
         assertThat(r.costsTotal()).isCloseTo(bd("2478.34"), within(bd("0.0001")));
         assertThat(r.surplus()).isCloseTo(bd("2288.11"), within(bd("0.0001")));
         assertThat(r.surplusPercent()).isEqualByComparingTo("48");
-        assertThat(r.lowSavings()).isFalse();
     }
 
     @Test
@@ -180,21 +179,29 @@ class BudgetCalculatorTest {
     }
 
     @Test
-    void lowSavingsFlagWhenSurplusBelowThreshold() {
+    void theSavingsTargetChecksTheSurplusOnDisposableIncomeAsTheOldThresholdDid() {
         List<Group> groups = List.of(new Group("Teuer", true,
                 List.of(Item.fixed("Miete", "3500", Interval.MONTHLY, true))));
         var r = BudgetCalculator.calculate(DemoData.salary(), DemoData.taxTable(), groups,
                 DemoData.params(), DemoData.plan("0"));
-        // disposable 4766.45, surplus 1266.45 = 26.6 %  -> not low at 20 %
-        assertThat(r.lowSavings()).isFalse();
+        // disposable 4766.45, surplus 1266.45 = 26.6 %  -> met at 20 %
+        assertThat(savingsCheck(r).status()).isEqualTo(ShareTarget.Status.MET);
+        assertThat(savingsCheck(r).percent()).isEqualTo(26);
         List<Group> tooExpensive = List.of(new Group("Teuer", true,
                 List.of(Item.fixed("Miete", "3900", Interval.MONTHLY, true))));
         var r2 = BudgetCalculator.calculate(DemoData.salary(), DemoData.taxTable(), tooExpensive,
                 DemoData.params(), DemoData.plan("0"));
-        // surplus 866.45 = 18.2 % -> low
-        assertThat(r2.lowSavings()).isTrue();
+        // surplus 866.45 = 18.2 % -> missed
+        assertThat(savingsCheck(r2).status()).isEqualTo(ShareTarget.Status.MISSED);
         // shown rounded down: 18.2 % reads 18, never 19 or 20 while the target is missed
+        assertThat(savingsCheck(r2).percent()).isEqualTo(18);
         assertThat(r2.surplusPercent()).isEqualByComparingTo("18");
+    }
+
+    /** The default savings target, as the service checks it: at least 20 % of net after taxes, on the surplus. */
+    private static ShareTarget.Check savingsCheck(BudgetCalculator.Result r) {
+        return ShareTarget.check(r.surplus(), r.disposable(), 20, ShareTarget.Base.NET_AFTER_TAX,
+                ShareTarget.Mode.AT_LEAST);
     }
 
     // ---- savings split ----

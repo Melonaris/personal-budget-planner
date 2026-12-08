@@ -337,7 +337,7 @@ class TaxFetchServiceTest {
         ScenarioRow r = base;
         scenarios.update(r.id(), new ScenarioSettings(r.name(), r.employerId(), r.year(), r.yearFollowsCurrent(), r.municipalityId(),
                 r.taxCivilStatus(), r.taxDenomination(), 2, r.taxWealth(), r.safetyMargin(),
-                r.homeofficeDays(), r.holidayWeeks(), r.savingsThreshold(), r.pillar3aYearly(), r.emergencyMonths(),
+                r.homeofficeDays(), r.holidayWeeks(), r.pillar3aYearly(), r.emergencyMonths(),
                 r.emergencyBalance()));
         try {
             assertThatThrownBy(() -> calculation.calculate(r.id()))
@@ -346,7 +346,7 @@ class TaxFetchServiceTest {
             scenarios.update(r.id(), new ScenarioSettings(r.name(), r.employerId(), r.year(), r.yearFollowsCurrent(),
                     r.municipalityId(), r.taxCivilStatus(), r.taxDenomination(), r.taxChildren(),
                     r.taxWealth(), r.safetyMargin(), r.homeofficeDays(), r.holidayWeeks(),
-                    r.savingsThreshold(), r.pillar3aYearly(), r.emergencyMonths(), r.emergencyBalance()));
+                    r.pillar3aYearly(), r.emergencyMonths(), r.emergencyBalance()));
         }
     }
 
@@ -607,7 +607,7 @@ class TaxFetchServiceTest {
     private long otherScenario(String name, int year, int children) {
         return scenarios.insert(false, new ScenarioSettings(name, base.employerId(), year, false, base.municipalityId(),
                 base.taxCivilStatus(), base.taxDenomination(), children, base.taxWealth(), base.safetyMargin(),
-                base.homeofficeDays(), base.holidayWeeks(), base.savingsThreshold(), base.pillar3aYearly(),
+                base.homeofficeDays(), base.holidayWeeks(), base.pillar3aYearly(),
                 base.emergencyMonths(), base.emergencyBalance()));
     }
 

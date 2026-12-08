@@ -8,7 +8,7 @@ import { CalcResult, Calculation, SavingsChart, Scenario, ScenarioDetail, Target
 import { BudgetPage } from './budget';
 
 const scenario = {
-  id: 1, isBase: true, name: 'Monatsbudget', year: 2026, yearFollowsCurrent: true, savingsThreshold: 0.2,
+  id: 1, isBase: true, name: 'Monatsbudget', year: 2026, yearFollowsCurrent: true,
 } as Scenario;
 const sparkonto = { id: 5, scenarioId: 1, name: 'Sparkonto', kind: 'FIXED', amount: 200 } as Target;
 const sparen = { id: 9, scenarioId: 1, name: 'Sparen', active: true, sortOrder: 99, kind: 'SAVINGS', hidden: false };
@@ -22,6 +22,7 @@ const calculation = {
   } as unknown as CalcResult,
   warnings: [], itemMonthly: {}, emergencyBalance: 0, emergencyFromLedger: false, creditsTotal: 0, wealthTaxYearly: 0,
   formulaResults: { 2: 20 }, formulaProblems: { 2: 'FORMULA_NEGATIVE' },
+  savingsTarget: null, groupTargets: {}, itemTargets: {},
 } as Calculation;
 const chart: SavingsChart = {
   started: true, startedOn: '2026-01-01', funds: ['Sparkonto'], history: [], projection: [],

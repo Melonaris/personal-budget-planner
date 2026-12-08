@@ -42,13 +42,13 @@ public final class Rows {
     public record ScenarioRow(long id, boolean isBase, String name, Long employerId, int year,
                               boolean yearFollowsCurrent, Long municipalityId, String taxCivilStatus, String taxDenomination, int taxChildren,
                               BigDecimal taxWealth, BigDecimal safetyMargin,
-                              BigDecimal homeofficeDays, BigDecimal holidayWeeks, BigDecimal savingsThreshold,
+                              BigDecimal homeofficeDays, BigDecimal holidayWeeks,
                               BigDecimal pillar3aYearly, int emergencyMonths, BigDecimal emergencyBalance) {
 
         public ScenarioRow withYear(int newYear) {
             return new ScenarioRow(id, isBase, name, employerId, newYear, yearFollowsCurrent, municipalityId,
                     taxCivilStatus, taxDenomination, taxChildren, taxWealth, safetyMargin,
-                    homeofficeDays, holidayWeeks, savingsThreshold, pillar3aYearly, emergencyMonths, emergencyBalance);
+                    homeofficeDays, holidayWeeks, pillar3aYearly, emergencyMonths, emergencyBalance);
         }
     }
 
@@ -60,13 +60,13 @@ public final class Rows {
                                    Long municipalityId,
                                    String taxCivilStatus, String taxDenomination, int taxChildren,
                                    BigDecimal taxWealth, BigDecimal safetyMargin,
-                                   BigDecimal homeofficeDays, BigDecimal holidayWeeks, BigDecimal savingsThreshold,
+                                   BigDecimal homeofficeDays, BigDecimal holidayWeeks,
                                    BigDecimal pillar3aYearly, int emergencyMonths, BigDecimal emergencyBalance) {
 
         public ScenarioSettings withName(String newName) {
             return new ScenarioSettings(newName, employerId, year, yearFollowsCurrent, municipalityId, taxCivilStatus, taxDenomination,
                     taxChildren, taxWealth, safetyMargin, homeofficeDays, holidayWeeks,
-                    savingsThreshold, pillar3aYearly, emergencyMonths, emergencyBalance);
+                    pillar3aYearly, emergencyMonths, emergencyBalance);
         }
     }
 
@@ -95,6 +95,15 @@ public final class Rows {
                             int sortOrder, Long accountId, String kind, BigDecimal amount, int timesPerYear,
                             BigDecimal limitAmount, Integer limitMonths, BigDecimal startBalance,
                             boolean roundingSink, String note, boolean essential) {
+    }
+
+    /**
+     * Target share of a group (groupId) or of one position (itemId): percent (whole number) of base, at least or at
+     * most. base: NECESSARY, NET_AFTER_TAX, NET or GROSS. mode: AT_LEAST or AT_MOST. pill: ALWAYS (also when met)
+     * or WARNINGS (only when missed). The Sparen group's target is the savings target.
+     */
+    public record ShareTargetRow(long id, Long groupId, Long itemId, int percent, String base, String mode,
+                                 String pill) {
     }
 
     /** employmentPercent is only set on a Pensum change: the Pensum from effectiveOn on. Null = unchanged. */

@@ -40,7 +40,7 @@ final class DemoData {
     }
 
     static Params params() {
-        return new Params(bd(2), bd(5), bd("0.2"));
+        return new Params(bd(2), bd(5));
     }
 
     /** Groups: Fixkosten 1855, Leben 603.33, Weiteres 20 (+ one inactive item) = 2478.33 per month. */
