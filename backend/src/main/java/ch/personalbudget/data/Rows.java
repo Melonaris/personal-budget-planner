@@ -75,10 +75,19 @@ public final class Rows {
                            boolean hidden) {
     }
 
-    /** savingsSlot and free are only set in the Sparen group (PRIMARY / SECONDARY, free = Freiverfügbar). */
+    /**
+     * savingsSlot and free are only set in the Sparen group (PRIMARY / SECONDARY, free = Freiverfügbar).
+     * formula: null when the amount is a plain number. Read from the database it is in its stored form (groups and
+     * positions by id, see {@link ch.personalbudget.calc.Formula}); the API shows it with today's variables.
+     */
     public record ItemRow(long id, long groupId, String name, BigDecimal amount, int timesPerYear, String kind,
                           int sharedBy, boolean active, boolean essential, String note, int sortOrder,
-                          Long accountId, String savingsSlot, boolean free) {
+                          Long accountId, String savingsSlot, boolean free, String formula) {
+
+        public ItemRow withFormula(String value) {
+            return new ItemRow(id, groupId, name, amount, timesPerYear, kind, sharedBy, active, essential, note,
+                    sortOrder, accountId, savingsSlot, free, value);
+        }
     }
 
     /** kind = FIXED (up to amount (x timesPerYear / 12), served first) or PERCENT (share of the rest). Limits and start balance are optional. */

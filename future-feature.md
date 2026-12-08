@@ -167,39 +167,13 @@ Proposed, not confirmed:
 - New targets on other groups and positions start with "only warnings".
 - Group and position targets are checked independently of each other.
 
-## Formulas in budget amounts
-
-Goal: an amount can be a number or a formula, for example `200 - abos`.
-
-- Every group and position has a variable: its name in lowercase with `_` between words (`Handy Abo` → `handy_abo`).
-- A group's variable is the sum of its positions, a position's variable its own amount.
-- Income is available too: `brutto`, `netto` and `netto_nach_steuern`.
-- Only budget positions: savings positions and Sparen have no variables and take no formulas (using the surplus would
-  go in a circle).
-- Variables belong to one budget. A duplicated budget keeps the same variable names, and its formulas use the copy's
-  own groups and positions.
-- Renaming updates the variable in every formula; the results do not change. A formula therefore has to remember the
-  group or position it means, not the typed word.
-
-Needed for this: names must be unique within a budget. Today only budget names are checked, not group or position names.
-
-Proposed, not confirmed:
-
-- Unique means unique variable: across all groups and positions of a budget, also in different groups, and `Handy Abo`
-  equals `handy_abo`. Existing duplicates get a number once at the update ("Abos 2").
-- Values are monthly (a yearly 120 counts as 10); inactive groups and positions count as 0.
-- Operators `+ - * /` and brackets.
-- Unknown names and circles are refused when saving. Deleting something a formula uses is blocked, with a list of the
-  formulas.
-- A negative result counts as 0 and shows a warning.
-- The field keeps the formula, the list shows the calculated amount.
-
 ## "⋯" menu on the budget page
 
 Goal: a menu in the top bar of the budget page with:
 
 - Settings, delete, duplicate and new (empty budget).
-- Show variables: swaps the names on the page for their variables, to see what is what (needs the formulas above).
+- Show variables: swaps the names on the page for their variables, to see what is what (formulas in amounts
+  are built; see `calc/Formula.java` for how a name becomes a variable).
 
 Proposed, not confirmed:
 

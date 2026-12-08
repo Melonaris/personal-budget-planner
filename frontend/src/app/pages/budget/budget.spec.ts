@@ -21,6 +21,7 @@ const calculation = {
     positions: { Sparkonto: { balance: 1000, limit: null, percent: 0, reached: false, months: null } },
   } as unknown as CalcResult,
   warnings: [], itemMonthly: {}, emergencyBalance: 0, emergencyFromLedger: false, creditsTotal: 0, wealthTaxYearly: 0,
+  formulaResults: { 2: 20 }, formulaProblems: { 2: 'FORMULA_NEGATIVE' },
 } as Calculation;
 const chart: SavingsChart = {
   started: true, startedOn: '2026-01-01', funds: ['Sparkonto'], history: [], projection: [],
@@ -271,7 +272,7 @@ describe('BudgetPage "Notwendige" highlight', () => {
   let fixture: ComponentFixture<BudgetPage>;
   const el = () => fixture.nativeElement as HTMLElement;
   const rent = { id: 1, groupId: 2, name: 'Miete', amount: 1800, timesPerYear: 12, kind: 'EXPENSE', sharedBy: 1, active: true, essential: true, note: null, sortOrder: 1, accountId: null, savingsSlot: null };
-  const streaming = { ...rent, id: 2, name: 'Streaming', amount: 20, essential: false, sortOrder: 2 };
+  const streaming = { ...rent, id: 2, name: 'Streaming', amount: 0, essential: false, sortOrder: 2, formula: 'netto / 100' };
   const wohnen = { id: 2, scenarioId: 1, name: 'Wohnen', active: true, sortOrder: 1, kind: 'NORMAL', hidden: false };
   const withItems = {
     scenario, groups: [{ group: wohnen, items: [rent, streaming] }, { group: sparen, items: [] }], savingsTargets: [], credits: [],
@@ -308,6 +309,14 @@ describe('BudgetPage "Notwendige" highlight', () => {
 
   const rows = () => Array.from(el().querySelectorAll<HTMLElement>('.items li'));
   const button = () => el().querySelector<HTMLButtonElement>('.picker button.highlight')!;
+
+  it('shows the result of a formula, not the formula, and marks one that counts 0', () => {
+    const [plain, formula] = rows();
+    expect(plain.querySelector('.formula-problem')).toBeNull();
+    expect(formula.textContent).not.toContain('netto / 100');
+    expect(formula.querySelector('.meta')!.textContent).toContain('20.00');
+    expect(formula.querySelector('.formula-problem')!.getAttribute('title')).toBe('formulaProblem.FORMULA_NEGATIVE');
+  });
 
   it('is off at first and marks no row', () => {
     expect(button().getAttribute('aria-pressed')).toBe('false');

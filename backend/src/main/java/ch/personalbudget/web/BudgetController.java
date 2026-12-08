@@ -1,5 +1,8 @@
 package ch.personalbudget.web;
 
+import ch.personalbudget.calc.Formula.GroupRef;
+import ch.personalbudget.calc.Formula.ItemRef;
+import ch.personalbudget.calc.Formula.Ref;
 import ch.personalbudget.data.AccountRepo;
 import ch.personalbudget.data.PeopleRepo;
 import ch.personalbudget.data.Rows.GroupRow;
@@ -11,6 +14,7 @@ import ch.personalbudget.data.ScenarioRepo;
 import ch.personalbudget.service.CalculationService;
 import ch.personalbudget.service.CreditService;
 import ch.personalbudget.service.CreditService.BudgetCredit;
+import ch.personalbudget.service.FormulaService;
 import ch.personalbudget.service.LedgerService;
 import ch.personalbudget.tax.TaxFetchService;
 import jakarta.validation.Valid;
@@ -36,8 +40,10 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /** Scenarios, budget groups, budget items, savings targets and the calculation. */
@@ -102,7 +108,12 @@ public class BudgetController {
             /** Sparen group only: PRIMARY or SECONDARY; null keeps the stored value. */
             @Pattern(regexp = "PRIMARY|SECONDARY") String savingsSlot,
             /** Sparen group only: true = Freiverfügbar, false = Gebunden; null keeps the stored value. */
-            Boolean free) {
+            Boolean free,
+            /**
+             * The amount as a formula, such as "200 - abos" (then amount is ignored); empty = a plain amount,
+             * null keeps the stored formula. Formulas are monthly only, Fester or Geteilter Betrag only.
+             */
+            @Size(max = 2000) String formula) {
     }
 
     /**
@@ -125,9 +136,12 @@ public class BudgetController {
     public record GroupView(GroupRow group, List<ItemRow> items) {
     }
 
-    /** credits: the ones added to this scenario that are not paid off yet. */
+    /**
+     * credits: the ones added to this scenario that are not paid off yet. variables: what a formula can use (the
+     * income variables brutto, netto and netto_nach_steuern come on top).
+     */
     public record ScenarioDetail(ScenarioRow scenario, List<GroupView> groups, List<TargetRow> savingsTargets,
-                                 List<BudgetCredit> credits) {
+                                 List<BudgetCredit> credits, List<FormulaService.Variable> variables) {
     }
 
     private final ScenarioRepo scenarios;
@@ -137,11 +151,13 @@ public class BudgetController {
     private final TaxFetchService fetch;
     private final LedgerService ledger;
     private final CreditService credits;
+    private final FormulaService formulas;
 
     public BudgetController(ScenarioRepo scenarios, PeopleRepo people, CalculationService calculation,
                             AccountRepo accounts, TaxFetchService fetch, LedgerService ledger,
-                            CreditService credits) {
+                            CreditService credits, FormulaService formulas) {
         this.credits = credits;
+        this.formulas = formulas;
         this.fetch = fetch;
         this.ledger = ledger;
         this.scenarios = scenarios;
@@ -160,9 +176,10 @@ public class BudgetController {
     @GetMapping("/scenarios/{id}")
     public ScenarioDetail detail(@PathVariable long id) {
         ScenarioRow s = scenario(id);
+        FormulaService.Budget budget = formulas.budget(id);
         List<GroupView> groups = scenarios.groups(id).stream()
-                .map(g -> new GroupView(g, scenarios.items(g.id()))).toList();
-        return new ScenarioDetail(s, groups, scenarios.targets(id), credits.ofScenario(id));
+                .map(g -> new GroupView(g, scenarios.items(g.id()).stream().map(budget::shown).toList())).toList();
+        return new ScenarioDetail(s, groups, scenarios.targets(id), credits.ofScenario(id), budget.list());
     }
 
     /** Creates a scenario as a full copy of another one (default: the base scenario "Monatsbudget"). */
@@ -299,6 +316,7 @@ public class BudgetController {
                              @Valid @RequestBody GroupBody body) {
         scenario(id);
         checkSwitch(id, true, body.active());
+        formulas.checkName(id, body.name().trim(), null);
         int order = body.sortOrder() != null ? body.sortOrder() : scenarios.nextGroupOrder(id);
         long gid = scenarios.insertGroup(id, body.name().trim(), body.active() == null || body.active(), order);
         return group(gid);
@@ -309,6 +327,9 @@ public class BudgetController {
                                 @Valid @RequestBody GroupBody body) {
         GroupRow g = group(id);
         checkSwitch(g.scenarioId(), g.active(), body.active());
+        if (!"SAVINGS".equals(g.kind()) && !body.name().trim().equals(g.name())) {
+            formulas.checkName(g.scenarioId(), body.name().trim(), new GroupRef(id));
+        }
         scenarios.updateGroup(id, body.name().trim(), body.active() == null ? g.active() : body.active(),
                 body.sortOrder() == null ? g.sortOrder() : body.sortOrder());
         if (body.hidden() != null && body.hidden() != g.hidden()) {
@@ -326,10 +347,17 @@ public class BudgetController {
     @DeleteMapping("/groups/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteGroup(@PathVariable long id) {
-        if ("SAVINGS".equals(group(id).kind())) {
+        GroupRow g = group(id);
+        if ("SAVINGS".equals(g.kind())) {
             // the Sparen group always exists; it can only be hidden in the scenario settings
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "SAVINGS_GROUP_REQUIRED");
         }
+        // its positions go with it: formulas inside the group do not count, those outside that use it or them do
+        Set<Long> inside = scenarios.items(id).stream().map(ItemRow::id).collect(Collectors.toSet());
+        Set<Ref> deleted = new HashSet<>();
+        deleted.add(new GroupRef(id));
+        inside.forEach(i -> deleted.add(new ItemRef(i)));
+        formulas.checkUnused(g.scenarioId(), deleted, inside);
         scenarios.deleteGroup(id);
     }
 
@@ -339,33 +367,60 @@ public class BudgetController {
     @ResponseStatus(HttpStatus.CREATED)
     public ItemRow addItem(@PathVariable long id,
                            @Valid @RequestBody ItemBody b) {
-        checkSwitch(group(id).scenarioId(), true, b.active());
+        GroupRow g = group(id);
+        checkSwitch(g.scenarioId(), true, b.active());
         checkAccount(b.accountId());
+        String name = b.name().trim();
+        if (!"SAVINGS".equals(g.kind())) {
+            formulas.checkName(g.scenarioId(), name, null);
+        }
+        int times = orElse(b.timesPerYear(), 12);
+        String kind = b.kind() == null ? "FIXED" : b.kind();
+        String formula = formulas.prepare(g, null, name, b.formula(), times, kind);
         int order = b.sortOrder() != null ? b.sortOrder() : scenarios.nextItemOrder(id);
-        long iid = scenarios.insertItem(id, b.name().trim(), b.amount(), orElse(b.timesPerYear(), 12),
-                b.kind() == null ? "FIXED" : b.kind(), orElse(b.sharedBy(), 1), flag(b.active(), true),
-                flag(b.essential(), false), b.note(), order, b.accountId(), b.savingsSlot(), flag(b.free(), false));
-        return item(iid);
+        long iid = scenarios.insertItem(id, name, formula == null ? b.amount() : BigDecimal.ZERO, times,
+                kind, orElse(b.sharedBy(), 1), flag(b.active(), true),
+                flag(b.essential(), false), b.note(), order, b.accountId(), b.savingsSlot(), flag(b.free(), false),
+                formula);
+        return shownItem(iid);
     }
 
     @PutMapping("/items/{id}")
     public ItemRow updateItem(@PathVariable long id,
                               @Valid @RequestBody ItemBody b) {
         ItemRow i = item(id);
-        checkSwitch(group(i.groupId()).scenarioId(), i.active(), b.active());
+        GroupRow g = group(i.groupId());
+        checkSwitch(g.scenarioId(), i.active(), b.active());
         checkAccount(b.accountId());
-        scenarios.updateItem(id, b.name().trim(), b.amount(), orElse(b.timesPerYear(), i.timesPerYear()),
-                b.kind() == null ? i.kind() : b.kind(), orElse(b.sharedBy(), i.sharedBy()),
+        String name = b.name().trim();
+        if (!"SAVINGS".equals(g.kind()) && !name.equals(i.name())) {
+            formulas.checkName(g.scenarioId(), name, new ItemRef(id));
+        }
+        int times = orElse(b.timesPerYear(), i.timesPerYear());
+        String kind = b.kind() == null ? i.kind() : b.kind();
+        String formula;
+        if (b.formula() == null) {
+            // the stored formula stays: renaming and switching cannot make a circle, but it stays monthly
+            formula = i.formula();
+            if (formula != null) {
+                FormulaService.checkMonthly(times, kind);
+            }
+        } else {
+            formula = formulas.prepare(g, id, name, b.formula(), times, kind);
+        }
+        scenarios.updateItem(id, name, formula == null ? b.amount() : BigDecimal.ZERO, times,
+                kind, orElse(b.sharedBy(), i.sharedBy()),
                 flag(b.active(), i.active()), flag(b.essential(), i.essential()),
                 b.note() == null ? i.note() : b.note(), orElse(b.sortOrder(), i.sortOrder()), b.accountId(),
-                b.savingsSlot() == null ? i.savingsSlot() : b.savingsSlot(), flag(b.free(), i.free()));
-        return item(id);
+                b.savingsSlot() == null ? i.savingsSlot() : b.savingsSlot(), flag(b.free(), i.free()), formula);
+        return shownItem(id);
     }
 
     @DeleteMapping("/items/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteItem(@PathVariable long id) {
-        item(id);
+        ItemRow i = item(id);
+        formulas.checkUnused(group(i.groupId()).scenarioId(), Set.of(new ItemRef(id)), Set.of(id));
         scenarios.deleteItem(id);
     }
 
@@ -437,6 +492,12 @@ public class BudgetController {
     private GroupRow group(long id) {
         return scenarios.findGroup(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "NOT_FOUND"));
+    }
+
+    /** A position as the API shows it: its formula with today's variables. */
+    private ItemRow shownItem(long id) {
+        ItemRow i = item(id);
+        return formulas.budget(group(i.groupId()).scenarioId()).shown(i);
     }
 
     private ItemRow item(long id) {

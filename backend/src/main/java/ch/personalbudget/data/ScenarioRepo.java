@@ -1,5 +1,6 @@
 package ch.personalbudget.data;
 
+import ch.personalbudget.calc.Formula;
 import ch.personalbudget.data.Rows.GroupRow;
 import ch.personalbudget.data.Rows.ItemRow;
 import ch.personalbudget.data.Rows.ScenarioRow;
@@ -14,8 +15,10 @@ import java.text.Collator;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 
 /** Scenarios with their groups, items and savings targets. */
@@ -124,13 +127,23 @@ public class ScenarioRepo {
         for (TargetRow t : targets(source.id())) {
             insertTarget(newId, t, t.sortOrder());
         }
+        // formulas point at groups and positions by id: the copy's point at the copy's own
+        Map<Long, Long> groupIds = new HashMap<>();
+        Map<Long, Long> itemIds = new HashMap<>();
+        Map<Long, String> formulas = new HashMap<>();
         for (GroupRow g : groups(source.id())) {
             long gid = insertGroup(newId, g.name(), g.active(), g.sortOrder(), g.kind(), g.hidden());
+            groupIds.put(g.id(), gid);
             for (ItemRow i : items(g.id())) {
-                insertItem(gid, i.name(), i.amount(), i.timesPerYear(), i.kind(), i.sharedBy(), i.active(),
-                        i.essential(), i.note(), i.sortOrder(), i.accountId(), i.savingsSlot(), i.free());
+                long iid = insertItem(gid, i.name(), i.amount(), i.timesPerYear(), i.kind(), i.sharedBy(), i.active(),
+                        i.essential(), i.note(), i.sortOrder(), i.accountId(), i.savingsSlot(), i.free(), null);
+                itemIds.put(i.id(), iid);
+                if (i.formula() != null) {
+                    formulas.put(iid, i.formula());
+                }
             }
         }
+        formulas.forEach((iid, stored) -> setFormula(iid, Formula.stored(stored).remap(groupIds, itemIds).stored()));
         jdbc.sql("""
                 insert into scenario_credit (scenario_id, credit_id, active)
                 select :n, credit_id, active from scenario_credit where scenario_id=:s""")
@@ -263,31 +276,37 @@ public class ScenarioRepo {
     public long insertItem(long groupId, String name, BigDecimal amount, int timesPerYear, String kind, int sharedBy,
                            boolean active, boolean essential, String note, int order, Long accountId) {
         return insertItem(groupId, name, amount, timesPerYear, kind, sharedBy, active, essential, note, order,
-                accountId, null, false);
+                accountId, null, false, null);
     }
 
     public long insertItem(long groupId, String name, BigDecimal amount, int timesPerYear, String kind, int sharedBy,
                            boolean active, boolean essential, String note, int order, Long accountId,
-                           String savingsSlot, boolean free) {
+                           String savingsSlot, boolean free, String formula) {
         return jdbc.sql("""
-                insert into budget_item (group_id, name, amount, times_per_year, kind, shared_by, active, essential, note, sort_order, account_id, savings_slot, free)
-                values (:g,:n,:a,:t,:k,:sb,:ac,:e,:note,:o,:acct,:slot,:free) returning id""")
+                insert into budget_item (group_id, name, amount, times_per_year, kind, shared_by, active, essential, note, sort_order, account_id, savings_slot, free, formula)
+                values (:g,:n,:a,:t,:k,:sb,:ac,:e,:note,:o,:acct,:slot,:free,:f) returning id""")
                 .param("g", groupId).param("n", name).param("a", amount).param("t", timesPerYear).param("k", kind)
                 .param("sb", sharedBy).param("ac", active).param("e", essential).param("note", note)
                 .param("o", order).param("acct", accountId).param("slot", savingsSlot).param("free", free)
-                .query(Long.class).single();
+                .param("f", formula).query(Long.class).single();
     }
 
     public boolean updateItem(long id, String name, BigDecimal amount, int timesPerYear, String kind, int sharedBy,
                               boolean active, boolean essential, String note, int order, Long accountId,
-                              String savingsSlot, boolean free) {
+                              String savingsSlot, boolean free, String formula) {
         return jdbc.sql("""
                 update budget_item set name=:n, amount=:a, times_per_year=:t, kind=:k, shared_by=:sb, active=:ac,
-                  essential=:e, note=:note, sort_order=:o, account_id=:acct, savings_slot=:slot, free=:free where id=:id""")
+                  essential=:e, note=:note, sort_order=:o, account_id=:acct, savings_slot=:slot, free=:free,
+                  formula=:f where id=:id""")
                 .param("n", name).param("a", amount).param("t", timesPerYear).param("k", kind).param("sb", sharedBy)
                 .param("ac", active).param("e", essential).param("note", note).param("o", order).param("acct", accountId)
-                .param("slot", savingsSlot).param("free", free).param("id", id)
+                .param("slot", savingsSlot).param("free", free).param("f", formula).param("id", id)
                 .update() > 0;
+    }
+
+    /** formula in its stored form, or null for a plain amount. */
+    public void setFormula(long id, String formula) {
+        jdbc.sql("update budget_item set formula=:f where id=:id").param("f", formula).param("id", id).update();
     }
 
     public boolean deleteItem(long id) {
