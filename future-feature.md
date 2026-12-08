@@ -138,6 +138,74 @@ Open points before building it:
 - The frontend image only sees `frontend/`, but `CHANGELOG.md` is in the repository root: the build setup has to
   make the file available.
 
+## Target shares for groups and positions
+
+Goal: give any group and any single position a target share (optional for both) and see whether it is kept.
+
+A target has:
+
+- A percentage.
+- What it is a share of: the necessary sum (total of the positions marked «Notwendig»), net after taxes, net income or
+  gross income.
+- A mode: **at least** or **at most**. Exactly on target counts as met.
+- A pill setting, per target: **always** (green when met, red with the percentage and message when missed) or
+  **only warnings** (nothing when met).
+
+What is measured: a group counts the sum of its positions, a position its own amount. **Sparen is different:** it
+counts the surplus left after all costs and deductions, as today.
+
+Sparen uses the same mechanic and its target is editable. Default: at least 20 % of net after taxes, pill always shown.
+It replaces today's savings target setting; existing budgets keep their percentage.
+
+Today: only the savings share is checked, as a minimum share of net after taxes (`BudgetCalculator`, "surplus and the
+check").
+
+Proposed, not confirmed:
+
+- The shown value is rounded down for "at least" and up for "at most", so it never reads as the target while the check
+  says it is missed.
+- New targets on other groups and positions start with "only warnings".
+- Group and position targets are checked independently of each other.
+
+## Formulas in budget amounts
+
+Goal: an amount can be a number or a formula, for example `200 - abos`.
+
+- Every group and position has a variable: its name in lowercase with `_` between words (`Handy Abo` → `handy_abo`).
+- A group's variable is the sum of its positions, a position's variable its own amount.
+- Income is available too: `brutto`, `netto` and `netto_nach_steuern`.
+- Only budget positions: savings positions and Sparen have no variables and take no formulas (using the surplus would
+  go in a circle).
+- Variables belong to one budget. A duplicated budget keeps the same variable names, and its formulas use the copy's
+  own groups and positions.
+- Renaming updates the variable in every formula; the results do not change. A formula therefore has to remember the
+  group or position it means, not the typed word.
+
+Needed for this: names must be unique within a budget. Today only budget names are checked, not group or position names.
+
+Proposed, not confirmed:
+
+- Unique means unique variable: across all groups and positions of a budget, also in different groups, and `Handy Abo`
+  equals `handy_abo`. Existing duplicates get a number once at the update ("Abos 2").
+- Values are monthly (a yearly 120 counts as 10); inactive groups and positions count as 0.
+- Operators `+ - * /` and brackets.
+- Unknown names and circles are refused when saving. Deleting something a formula uses is blocked, with a list of the
+  formulas.
+- A negative result counts as 0 and shows a warning.
+- The field keeps the formula, the list shows the calculated amount.
+
+## "⋯" menu on the budget page
+
+Goal: a menu in the top bar of the budget page with:
+
+- Settings, delete, duplicate and new (empty budget).
+- Show variables: swaps the names on the page for their variables, to see what is what (needs the formulas above).
+
+Proposed, not confirmed:
+
+- Settings means those of the shown budget. Delete comes last and is not available for the Monatsbudget.
+- Show variables is a toggle: choosing it again brings the names back.
+
 ## Other ideas
 
 - Login throttling (slow down repeated wrong passwords).
