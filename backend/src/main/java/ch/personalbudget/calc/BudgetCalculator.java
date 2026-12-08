@@ -143,12 +143,13 @@ public final class BudgetCalculator {
         return base.add(thirteenth).add(Money.floorTo(salary.monthlyBonus(), RAPPEN));
     }
 
-    public static Result calculate(Salary salary, TaxTable taxTable, List<Group> groups,
-                                   Params params, SavingsPlan plan) {
-        validateShares(plan);
+    /** Steps 1 and 2 of the budget: what is paid and what is left after deductions and tax, per month. */
+    private record Pay(BigDecimal gross, BigDecimal ahv, BigDecimal alv, BigDecimal nbu, BigDecimal net,
+                       TaxLookup lookup, BigDecimal taxMonthly, BigDecimal disposable) {
+    }
 
+    private static Pay pay(Salary salary, TaxTable taxTable) {
         // 1. gross -> net
-        BigDecimal grossYearly = grossYearly(salary);
         BigDecimal gross = grossMonthly(salary);
         BigDecimal ahv = deduction(gross, salary.ahvRate());
         BigDecimal alv = deduction(gross, salary.alvRate());
@@ -159,7 +160,33 @@ public final class BudgetCalculator {
         TaxLookup lookup = taxTable.lookup(net.multiply(TWELVE));
         // rounded up to 5 Rappen: better to put a little too much aside than too little
         BigDecimal taxMonthly = Money.ceilTo(div(lookup.tax(), TWELVE), RAPPEN_STEP);
-        BigDecimal disposable = net.subtract(taxMonthly);
+        return new Pay(gross, ahv, alv, nbu, net, lookup, taxMonthly, net.subtract(taxMonthly));
+    }
+
+    /**
+     * The income variables of the formulas (brutto, netto, netto_nach_steuern), monthly, as the budget shows them.
+     * withTax false: there is no tax yet, so netto_nach_steuern is unknown.
+     */
+    public static Formulas.Income income(Salary salary, TaxTable taxTable, boolean withTax) {
+        Pay pay = pay(salary, taxTable);
+        return new Formulas.Income(pay.gross(), pay.net(), withTax ? pay.disposable() : null);
+    }
+
+    public static Result calculate(Salary salary, TaxTable taxTable, List<Group> groups,
+                                   Params params, SavingsPlan plan) {
+        validateShares(plan);
+
+        // 1. gross -> net, 2. tax and disposable income
+        BigDecimal grossYearly = grossYearly(salary);
+        Pay pay = pay(salary, taxTable);
+        BigDecimal gross = pay.gross();
+        BigDecimal ahv = pay.ahv();
+        BigDecimal alv = pay.alv();
+        BigDecimal nbu = pay.nbu();
+        BigDecimal net = pay.net();
+        TaxLookup lookup = pay.lookup();
+        BigDecimal taxMonthly = pay.taxMonthly();
+        BigDecimal disposable = pay.disposable();
 
         // 3. costs: only active items in active groups
         Map<String, BigDecimal> groupTotals = new LinkedHashMap<>();

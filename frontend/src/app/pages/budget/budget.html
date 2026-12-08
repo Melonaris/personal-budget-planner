@@ -35,7 +35,7 @@
   </div>
 
   @if (actionError()) {
-    <div class="banner error" role="alert">{{ 'error.' + actionError() | translate }}</div>
+    <div class="banner error" role="alert">{{ 'error.' + actionError() | translate: actionParams() }}</div>
   }
 
   @if (forecastMonth()) {
@@ -399,10 +399,15 @@
         <button type="button" class="item-main" (click)="itemDialog.set({ item: i, groupId: gv.group.id, savings: gv.group.kind === 'SAVINGS' })">
           <span class="name">{{ i.name }}</span>
           <span class="meta muted small">{{ intervalKey(i) | translate: { n: i.timesPerYear } }}
-            · {{ i.amount | chf }}{{ i.sharedBy > 1 ? ' ÷ ' + i.sharedBy : '' }}
+            <!-- a formula stays in the dialog; the list shows what it comes to -->
+            · {{ (i.formula ? shown()?.formulaResults?.[i.id] : i.amount) | chf }}{{ i.sharedBy > 1 ? ' ÷ ' + i.sharedBy : '' }}
             @if (gv.group.kind === 'SAVINGS') { · {{ (i.free ? 'savings.free' : 'savings.bound') | translate }} }</span>
         </button>
         <app-note-icon class="note" [note]="i.note" />
+        @if (shown()?.formulaProblems?.[i.id]; as problem) {
+          <span class="formula-problem" role="img" [attr.title]="'formulaProblem.' + problem | translate"
+                [attr.aria-label]="'formulaProblem.' + problem | translate">⚠</span>
+        }
         <span class="num amount">{{ shown()?.itemMonthly?.[i.id] | chf }}</span>
       </li>
     }
@@ -425,7 +430,7 @@
 </ng-template>
 
 @if (itemDialog(); as d) {
-  <app-item-dialog [item]="d.item" [groupId]="d.groupId" [savings]="d.savings" [base]="isBase()" (saved)="refreshAfterChange()" (closed)="itemDialog.set(null)" />
+  <app-item-dialog [item]="d.item" [groupId]="d.groupId" [savings]="d.savings" [base]="isBase()" [variables]="formulaVariables()" (saved)="refreshAfterChange()" (closed)="itemDialog.set(null)" />
 }
 @if (creditPicker()) {
   <app-credit-picker [scenarioId]="selectedId()!" [taken]="creditIds()" (saved)="refreshAfterChange()" (closed)="creditPicker.set(false)" />

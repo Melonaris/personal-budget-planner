@@ -115,3 +115,6 @@ table.kv tr.tax-loading td { text-align: left; padding: .2rem 0; }
 .tax-tip:hover .tax-card, .tax-tip:focus .tax-card, .tax-tip:focus-within .tax-card { display: block; }
 .tax-card .line { display: flex; justify-content: space-between; gap: 1rem; padding: .1rem 0; }
 .tax-card .line.total { margin-top: .25rem; padding-top: .3rem; border-top: 1px solid var(--line); font-weight: 600; }
+
+/* a formula that counts 0 */
+.formula-problem { color: var(--warn); font-size: 1.1rem; cursor: help; }

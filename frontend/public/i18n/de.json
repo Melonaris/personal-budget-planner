@@ -130,7 +130,21 @@
     "countOff": "Wird nicht gezählt – klicken, um die Position wieder zu zählen",
     "confirmDelete": "Position «{{name}}» löschen?",
     "account": "Konto (wohin das Geld geht)",
-    "noAccount": "– kein Konto –"
+    "noAccount": "– kein Konto –",
+    "amountMode": "Betrag oder Formel",
+    "modeAmount": "Betrag",
+    "modeFormula": "Formel",
+    "formula": "Formel (CHF)",
+    "formulaHelp": "Beim Tippen erscheinen passende Namen, Strg+Leertaste zeigt alle.",
+    "suggestions": "Passende Variablen",
+    "variableGroup": "Gruppe «{{name}}»",
+    "variableItem": "Position «{{name}}»",
+    "variable": {
+      "brutto": "Bruttolohn",
+      "netto": "Netto",
+      "netto_nach_steuern": "Netto nach Steuern"
+    },
+    "formulaMonthly": "Formeln gelten immer pro Monat."
   },
   "kind": {
     "FIXED": "Fester Betrag",
@@ -181,6 +195,7 @@
     "lessThanOne": "<1"
   },
   "warning": {
+    "FORMULA_PROBLEMS": "Mindestens eine Formel zählt als 0. Die Positionen sind mit ⚠ markiert.",
     "TAX_ABOVE_TABLE": "Das Einkommen liegt über der obersten Stufe der Steuertabelle. Es wird die letzte Stufe verwendet, die Steuern sind vermutlich zu tief.",
     "SHORTFALL": "Der Überschuss reicht nicht für die Säule 3a. Es wird nichts auf die Konten verteilt.",
     "WEALTH_TAX_CALCULATED": "Vermögenssteuer berechnet, kein Tabellenwert: Das Vermögen liegt über CHF {{value}}, der höchsten Stufe der Steuertabelle. Die Steuer wird mit dem Anstieg der letzten Stufen weitergerechnet.",
@@ -308,7 +323,25 @@
     "emergencyTarget": "Ziel Notgroschen",
     "savingsShare": "Sparanteil"
   },
+  "formulaProblem": {
+    "FORMULA_NEGATIVE": "Die Formel ergibt weniger als 0 und zählt als 0.",
+    "FORMULA_DIVISION_BY_ZERO": "Die Formel teilt durch 0 und zählt als 0.",
+    "FORMULA_CIRCLE": "Die Formel dreht sich im Kreis und zählt als 0.",
+    "FORMULA_NO_TAX": "netto_nach_steuern ist erst mit einer Steuertabelle bekannt: Die Formel zählt so lange als 0.",
+    "FORMULA_BROKEN": "Die Formel verwendet etwas, das es nicht mehr gibt, und zählt als 0."
+  },
   "error": {
+    "FORMULA_SYNTAX": "Die Formel kann nicht gelesen werden. Erlaubt sind Zahlen, Namen von Gruppen und Positionen, + − * / und Klammern.",
+    "FORMULA_UNKNOWN_NAME": "«{{word}}» ist keine Gruppe und keine Position dieses Budgets (Sparen hat keine Variablen).",
+    "FORMULA_DIVISION_BY_ZERO": "Die Formel teilt durch 0.",
+    "FORMULA_CIRCLE": "Die Formel dreht sich im Kreis: {{chain}}.",
+    "FORMULA_MONTHLY_ONLY": "Formeln gelten immer pro Monat: Die Zahlung muss monatlich sein.",
+    "FORMULA_KIND": "Eine Formel geht nur mit «Fester Betrag» oder «Geteilter Betrag».",
+    "FORMULA_NOT_IN_SAVINGS": "Positionen im Sparen nehmen keine Formeln, nur Beträge.",
+    "NAME_TAKEN": "Diesen Namen gibt es in diesem Budget schon: «{{name}}» (Variable {{variable}}). Gruppen und Positionen brauchen je einen eigenen Namen.",
+    "NAME_RESERVED": "Dieser Name ist für das Einkommen reserviert (Variable {{variable}}).",
+    "NAME_NEEDS_LETTER": "Der Name braucht mindestens einen Buchstaben.",
+    "IN_USE_BY_FORMULA": "Kann nicht gelöscht werden, weil eine Formel es verwendet: {{formulas}}",
     "START_BALANCE_LOCKED": "Der Startbetrag einer Position kann nach dem Speichern nicht mehr geändert werden.",
     "INVALID_ROUNDING_SINK": "Den Rundungsrest kann nur ein Prozentanteil ohne Limite erhalten.",
     "NO_EMPLOYER": "Diesem Szenario ist noch kein Arbeitgeber zugeordnet. Öffne die Szenario-Einstellungen und wähle einen.",

@@ -5,6 +5,18 @@ New entries go under "Unreleased"; the release script gives them the version and
 
 ## [Unreleased]
 
+## [3.12.0] - 2026-12-08
+
+### Added
+- The amount of a budget position can be a formula: switch the position's amount from Betrag to Formel and type, for example, `200 - abos`. In it every group and position can be used by its name in lowercase with `_` (Handy Abo → `handy_abo`), together with `brutto`, `netto` and `netto_nach_steuern`, with `+ - * /` and brackets. A group counts the sum of its positions, a position its monthly amount; switched-off ones count 0.
+- While you type a formula, a list suggests the groups, positions and income that fit the word at the cursor, with their monthly amounts; arrow keys and Enter or Tab take one, Ctrl+Space shows all.
+- The list shows what a formula comes to, the formula itself only in the position's window; a formula that comes out below 0, divides by 0 or cannot be worked out counts as 0 and is marked with ⚠.
+- Renaming a group or position updates every formula that uses it, and a duplicated budget's formulas use the copy's own groups and positions.
+
+### Changed
+- Groups and positions in one budget need names of their own (`Handy Abo` and `handy_abo` count as the same). Existing duplicates were numbered once ("Abos 2"), as were names that clash with `brutto`, `netto` or `netto_nach_steuern`; names without a letter got "Gruppe" or "Position" in front. Sparen is not affected.
+- A formula is always per month and only possible with Fester or Geteilter Betrag. Formulas that use an unknown name, divide by 0 or go in a circle are refused, and a group or position that a formula uses cannot be deleted; the message names the formulas.
+
 ## [3.11.0] - 2026-12-07
 
 ### Added

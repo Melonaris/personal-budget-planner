@@ -22,6 +22,10 @@ public class ApiExceptionHandler {
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<ProblemDetail> status(ResponseStatusException e) {
         String code = e.getReason() == null ? "" : e.getReason();
-        return ResponseEntity.status(e.getStatusCode()).body(ProblemDetail.forStatusAndDetail(e.getStatusCode(), code));
+        ProblemDetail body = ProblemDetail.forStatusAndDetail(e.getStatusCode(), code);
+        if (e instanceof ApiError error && !error.params().isEmpty()) {
+            body.setProperty("params", error.params());
+        }
+        return ResponseEntity.status(e.getStatusCode()).body(body);
     }
 }
