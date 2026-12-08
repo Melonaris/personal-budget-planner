@@ -5,6 +5,8 @@ New entries go under "Unreleased"; the release script gives them the version and
 
 ## [Unreleased]
 
+## [3.13.0] - 2026-12-08
+
 ### Added
 - Every group and every position outside Sparen can have a target share: a whole percentage of the necessary costs, net after taxes, net or gross income, either at least or at most. Set it in the group's "⋯" menu (Zielanteil …) or in the position's window.
 - A target shows a short pill with the share next to the sum or amount: green when it is kept and red when it is missed, with the message under the group heading or position name. With "Nur Warnungen" it shows only when the target is missed. Exactly on target counts as kept.
