@@ -231,8 +231,23 @@ export class PositionDetail {
   /** where the shown past begins on the month axis */
   private readonly from = computed(() => this.todayX - RANGES[this.range()]);
 
-  /** one and six months span the whole period, however short the history is */
-  protected readonly axisStart = computed(() => (this.forecastMonth() || !isFinite(this.from()) ? null : this.from()));
+  /** Today's past, every booking a step; without bookings of its own (e.g. a new position) the month-end balances. */
+  private readonly past = computed(() => {
+    const booked = this.steps().points;
+    if (booked.length > 0) { return booked; }
+    const name = this.target().name;
+    return this.history().map((p) => ({ x: historyX(p.month, p.partial, this.now), y: p.balances[name] ?? 0 }));
+  });
+
+  /**
+   * One and six months span the whole period if the history goes back that far; a shorter history starts the axis
+   * at its first point, so the chart shows no empty time before it.
+   */
+  protected readonly axisStart = computed(() => {
+    if (this.forecastMonth() || !isFinite(this.from())) { return null; }
+    const first = this.past()[0]?.x ?? this.from();
+    return Math.max(this.from(), first);
+  });
 
   /**
    * Today: the past of the chosen range, every booking a step (solid). A future month: from today's balance to that
@@ -246,11 +261,7 @@ export class PositionDetail {
       // today's balance sits on the previous month-end, so every month step of the forecast is equally wide
       part = { points: proj.length > 0 ? [{ x: forecastStartX(this.now), y: this.balance() }, ...proj] : [], dashed: true };
     } else {
-      const booked = this.steps().points;
-      // without bookings of its own (e.g. a new position) the month-end balances are all there is
-      const past = booked.length > 0 ? booked
-        : this.history().map((p) => ({ x: historyX(p.month, p.partial, this.now), y: p.balances[name] ?? 0 }));
-      part = { points: since(past, this.from()), dashed: false };
+      part = { points: since(this.past(), this.from()), dashed: false };
     }
     return [{ name: this.translate.instant('detail.balance'), color: '#1f4e79', parts: [part] }];
   });

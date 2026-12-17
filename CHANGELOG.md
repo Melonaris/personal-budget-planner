@@ -5,6 +5,9 @@ New entries go under "Unreleased"; the release script gives them the version and
 
 ## [Unreleased]
 
+### Changed
+- In a savings position's chart, "1 Monat" and "6 Monate" start at the first booking when the position is younger than that, instead of showing empty time before it.
+
 ## [3.13.0] - 2026-12-08
 
 ### Added
