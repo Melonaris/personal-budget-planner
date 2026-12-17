@@ -178,6 +178,39 @@ describe('PositionDetail', () => {
     expect(buttons(f).filter((b) => b.textContent?.includes('detail.ranges.'))).toHaveLength(3);
   });
 
+  it('starts the axis at the first booking when the history is shorter than the range', async () => {
+    const d = new Date();
+    d.setDate(d.getDate() - 10);
+    const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const entries = [{ id: 1, fund: 'Sparkonto', kind: 'OPENING', entryDate: date, amount: 100 }];
+    TestBed.overrideProvider(ApiService, { useValue: { ledger: () => of({ state: { started: true }, entries }), savingsChart } });
+    const f = await open(true, null);
+    const view = f.componentInstance as unknown as { chartSeries(): LineSeries[]; axisStart(): number | null; range: { set(v: string): void } };
+    const firstX = () => view.chartSeries()[0].parts[0].points[0].x;
+    for (const r of ['month', 'half']) {
+      view.range.set(r);
+      f.detectChanges();
+      expect(view.axisStart()).toBe(firstX());
+    }
+  });
+
+  it('spans the whole range when the history goes back further', async () => {
+    const d = new Date();
+    d.setMonth(d.getMonth() - 3, 1);
+    const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
+    const entries = [{ id: 1, fund: 'Sparkonto', kind: 'OPENING', entryDate: date, amount: 100 }];
+    TestBed.overrideProvider(ApiService, { useValue: { ledger: () => of({ state: { started: true }, entries }), savingsChart } });
+    const f = await open(true, null);
+    const view = f.componentInstance as unknown as { chartSeries(): LineSeries[]; axisStart(): number | null; range: { set(v: string): void } };
+    view.range.set('month');
+    f.detectChanges();
+    expect(view.axisStart()).toBe(view.chartSeries()[0].parts[0].points[0].x);  // cut at one month ago
+    view.range.set('half');
+    f.detectChanges();
+    expect(view.axisStart()).toBe(view.chartSeries()[0].parts[0].points[0].x);  // the first booking, three months ago
+    expect(view.axisStart()).toBeGreaterThan(view.chartSeries()[0].parts[0].points.at(-1)!.x - 6);
+  });
+
   it('offers no range in a forecast, which starts at the balance of today', async () => {
     const f = await open(true, '2031-03');
     expect(buttons(f).some((b) => b.textContent?.includes('detail.ranges.'))).toBe(false);
