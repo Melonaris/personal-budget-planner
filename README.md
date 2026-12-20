@@ -13,7 +13,7 @@ Stack: Java 21 + Spring Boot 4 (backend), Angular 22 (frontend), PostgreSQL. `do
 | `develop` | The integration branch. It takes finished `feature/*` branches, no commits. |
 | `feature/<name>` | One piece of work, started from `develop`. Tests must pass before it is finished. |
 
-Once per clone: `sh scripts/setup-git-flow.sh` (git flow config, `merge.ff=false` and the hooks in `.githooks/`:
+Once per clone: `sh scripts/setup-git-flow.sh` (git flow config, `merge.ff=false` and the hooks of release-tools:
 `pre-commit` refuses commits on `main` / `develop`, `pre-merge-commit` refuses merging anything but `release/*`,
 `hotfix/*` or `origin/main` into `main`, `pre-push` refuses a tag whose commit is not on `main`). Hooks work only in
 a set-up clone, can be skipped with `--no-verify` and do not see a fast-forward (`git merge --ff` / `--ff-only`).
@@ -27,6 +27,9 @@ Run `./mvnw test` (backend) and `npx ng test --watch=false` (frontend) before fi
 A feature or fix the user can notice also adds a line to [CHANGELOG.md](CHANGELOG.md) under `Unreleased`, on its own
 branch (`### Added`, `### Changed` or `### Fixed`; see CLAUDE.md).
 Versions are only made by `scripts/release.sh` (see "Release"). Never tag by hand.
+The branching rules, the hooks and the release script are shared with my other projects and live in
+`~/dev/git/tools/release-tools` (set `RELEASE_TOOLS` if it is elsewhere); `scripts/release.sh` and
+`scripts/setup-git-flow.sh` only call it, and `release.conf` holds what is budget's own (the three images).
 Never committed (see `.gitignore`): `.env`, the original spreadsheet, logs, backups and build output.
 
 ## Status

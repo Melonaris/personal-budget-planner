@@ -2,7 +2,8 @@
 * text=auto
 backend/mvnw text eol=lf
 *.sh text eol=lf
-.githooks/* text eol=lf
+release.conf text eol=lf
 backend/mvnw.cmd text eol=crlf
 # Two branches adding entries merge without a conflict (both lines are kept).
 CHANGELOG.md text eol=lf merge=union
+CHANGELOG.full.md text eol=lf merge=union

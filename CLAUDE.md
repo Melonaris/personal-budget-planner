@@ -4,7 +4,7 @@ Angular frontend (`frontend/`, served by nginx), Spring Boot backend (`backend/`
 
 ## Branches and releases (git flow)
 - `main` and `develop` take merges only, never commits. Work goes on `feature/*` branches from `develop` (`git flow feature start <name>`, `git flow feature finish <name>`). Once per clone: `sh scripts/setup-git-flow.sh`.
-- Versions are made only by `scripts/release.sh`; never tag by hand. Don't push, publish or release without the user asking.
+- Versions are made only by `scripts/release.sh`, which calls the shared release-tools (`~/dev/git/tools/release-tools`; settings in `release.conf`); never tag by hand and don't copy its logic back here. Don't push, publish or release without the user asking.
 - Before finishing a feature: `./mvnw test` in `backend/`, `npx ng test --watch=false` in `frontend/`.
 
 ## Changelog
