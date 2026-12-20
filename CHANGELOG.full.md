@@ -6,5 +6,7 @@ script gives them the version and date, together with CHANGELOG.md.
 
 ## [Unreleased]
 
+## [4.0.0] - 2026-12-20
+
 ### Added
 - "Vollzugriff beenden" in the header ends full access and shows the same page again in normal mode.
