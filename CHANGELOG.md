@@ -5,6 +5,8 @@ New entries go under "Unreleased"; the release script gives them the version and
 
 ## [Unreleased]
 
+## [4.0.1] - 2026-12-20
+
 ### Changed
 - Data of the old login is removed from the database.
 
