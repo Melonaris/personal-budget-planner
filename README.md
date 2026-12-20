@@ -64,36 +64,34 @@ Needs only a running Docker: no `.env`, Java or Node. In this folder:
 docker compose up -d
 ```
 
-Open `http://localhost:8091` and click "Demo (leer)" or "Demo (Testdaten)". The password `demo-Password-2026`
-(invented) can also be typed; it opens the demo with data.
-
-There is one set of demo data. "Demo (leer)" replaces it with an empty budget each time; "Demo (Testdaten)" brings the
-filled demo back if the empty one is there and otherwise keeps it with your changes. A demo started before 3.0.0 has to
-be stopped first (`docker compose down`).
+Open `http://localhost:8091` and log in with `demo-normal` or `demo-full` (the dev login, see "Single sign-on"). With
+`demo-full` the header also has "Vollzugriff beenden", which switches the session to normal mode and reloads the page.
 
 - This is the **only** thing `docker compose up` starts. It uses invented data in a database held in memory (`tmpfs`),
   its own Compose project (`budget-demo`), and never the real data.
+- The images are dev builds: the backend with `-Pdev` (dev login, demo data, SSO off), both frontends with the login
+  page. `dev/proxy.conf` stands in for the gitops nginx: it asks the backend for the session's mode and serves the
+  normal or the full frontend.
 - Every `up` rebuilds from the current files; `--build` is not needed.
 - Stop: `docker compose down` (the demo data goes with it).
 - The footer shows `development-SNAPSHOT`.
-- Everything is bound to `127.0.0.1`, because the demo logs in without a password. `DEMO_PORT` (8091) and
-  `DEMO_DB_PORT` (5434) change the ports.
+- Everything is bound to `127.0.0.1`, because the dev passwords are public. `DEMO_PORT` (8091) and `DEMO_DB_PORT`
+  (5434) change the ports.
 
-### Backend or frontend from source
+### Backend or frontend from source, SSO off
 
 ```powershell
-docker compose up -d db
+docker compose up -d --wait db
 ```
 
 ```powershell
 cd backend
-.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=dev"
+.\mvnw.cmd spring-boot:run -Pdev "-Dspring-boot.run.profiles=dev"
 ```
 
-The API runs on `http://127.0.0.1:8080` against the demo database (`127.0.0.1:5434`); the `dev` profile creates the
-invented demo data; the demo password's hash is in `backend/src/main/resources/application-dev.yml`. It refuses to
-start with any other `APP_PASSWORD_HASH`, and on a database that holds data it did not put there.
-Never use the `dev` profile when the app is reachable from outside.
+The API runs on `http://127.0.0.1:8080` against the demo database (`127.0.0.1:5434`). `-Pdev` builds in `src/dev` (the
+dev login and the demo data); the `dev` profile switches the SSO service off and creates the invented demo data. It
+refuses a database that holds data it did not put there. Never run a dev build where it is reachable from outside.
 
 ```powershell
 cd frontend
@@ -101,7 +99,33 @@ npm install
 npm start
 ```
 
-Open `http://localhost:4200` (`/api` is proxied to the backend). Frontend tests: `npx ng test --watch=false`.
+```powershell
+cd frontend
+npm run start:full
+```
+
+`npm start` is the normal build on `http://localhost:4200`, `npm run start:full` the full build on
+`http://localhost:4201` (`/api` is proxied to the backend). `ng serve` cannot pick the build by the login, so open the
+port of the build you work on; on 4201 the full build stays after "Vollzugriff beenden" (production would serve the
+normal one). Frontend tests: `npx ng test --watch=false`.
+
+### From source, SSO on, through the dev gateway
+
+The SSO service's repository (`sso-service`) has a dev gateway that does what the gitops nginx does, with the SSO
+service's dev passwords (`dev-normal`, `dev-full`):
+
+```powershell
+cd ~/dev/git/sso-service
+$env:APP_FRONTEND_FULL = "host.docker.internal:4201"; docker compose --profile gateway up -d --build
+```
+
+```powershell
+cd backend
+.\mvnw.cmd spring-boot:run -Pdev "-Dspring-boot.run.profiles=dev" "-Dspring-boot.run.arguments=--app.sso.enabled=true --app.sso.issuer=http://localhost:8094 --app.sso.jwks-uri=http://localhost:8095/.well-known/jwks.json --app.sso.audience=localhost"
+```
+
+Then `npm start -- --host 127.0.0.1` and `npm run start:full -- --host 127.0.0.1` (Docker cannot reach `[::1]`), and
+open `http://localhost:8090`.
 
 ## Run the tests
 
@@ -120,14 +144,15 @@ One command, from a clean `develop`, in Git Bash:
 sh scripts/release.sh all 1.0.0
 ```
 
-It does the git flow release (`develop` into `main`, tag `v1.0.0` on `main`, merge back into `develop`), builds both
-images from the tag's files (not the working tree), and pushes `main`, `develop`, the tag and the images
-`ghcr.io/melonaris/budget-planner-backend` and `ghcr.io/melonaris/budget-planner-frontend` (`:1.0.0` and `:1.0`).
+It does the git flow release (`develop` into `main`, tag `v1.0.0` on `main`, merge back into `develop`), builds the
+three images from the tag's files (not the working tree), and pushes `main`, `develop`, the tag and the images
+`ghcr.io/melonaris/budget-planner-backend`, `-frontend` and `-frontend-full` (`:1.0.0` and `:1.0`).
 Last it creates the GitHub release page of the tag. It refuses uncommitted changes, a version that already exists and
 an empty `Unreleased` section in [CHANGELOG.md](CHANGELOG.md). It does not run the tests.
 
-The changelog is the only file a release edits: on the release branch the `Unreleased` entries get the heading
-`## [1.1.0] - <date>` (one commit), below a new empty `Unreleased`. Those entries are the text of the release page.
+The changelogs are the only files a release edits: on the release branch the `Unreleased` entries of `CHANGELOG.md`
+(and of `CHANGELOG.full.md`, when it has some) get the heading `## [1.1.0] - <date>` (one commit), below a new empty
+`Unreleased`. The entries of `CHANGELOG.md` are the text of the release page; those of `CHANGELOG.full.md` never are.
 If a feature is merged into `develop` while a release branch is open, `finish` warns when its line landed under the
 released heading; move it back to `Unreleased` on a feature branch.
 
@@ -154,55 +179,45 @@ released images. To run another version, change `APP_VERSION` in `apps/budget/.e
 `docker compose up -d`. Its README has the details, including the first start, which replaces the old stack that used to be in
 this folder.
 
-- **Login:** see below. The backend does not start without `APP_PASSWORD_HASH`, and the frontend needs
-  `TRUSTED_PROXY`.
+- **Login:** the SSO service, see below. The nginx in front (gitops) checks the session, serves `-frontend` or
+  `-frontend-full` by its mode and sends `/api/` to the backend with the token.
 - Time zone: `TZ` decides when a month ends for the savings ledger.
 
-## Login
+## Single sign-on
 
-One password, no user name. The backend checks it against the bcrypt hash in the setting `APP_PASSWORD_HASH`; no
-password is stored in the database or accepted as a setting. The app has one person: there are no users and there is
-no sign-up page. What belongs to no other table (birthday, first use) is in `app_settings`, one row per key.
+The app has no login of its own: the SSO service (`sso.schwiede.ch`, repository `sso-service`) logs you in once for all
+apps. The app has one person: there are no users and there is no sign-up page. What belongs to no other table
+(birthday, first use) is in `app_settings`, one row per key.
 
-**Create the hash** (it asks twice, without showing the input; at least 12 characters, at most 72 bytes):
+**How a request gets in.** The gitops nginx asks the SSO service (`auth_request`) for every request. Without a session
+it sends the browser to the SSO login, which brings it back to the same page. With one, it knows the mode (`normal` or
+`full`, decided by the password used at the SSO login), serves the normal or the full frontend image, and passes the
+SSO service's short-lived token to the backend as `Authorization: Bearer`. The backend checks the token (ES256, the
+SSO service's key set, `iss`, `aud`, `exp`, and a `mode` of `normal` or `full`) and answers 401 otherwise. Changes still
+need the CSRF token (cookie `XSRF-TOKEN`, header `X-XSRF-TOKEN`).
 
-```powershell
-docker run --rm -it ghcr.io/melonaris/budget-planner-backend:<version> hash-password
-```
+| Setting | Default | |
+|---|---|---|
+| `APP_SSO_ENABLED` | `true` | `false` only in the dev build (`-Pdev`); a release refuses to start with it |
+| `APP_SSO_ISSUER` | `https://sso.schwiede.ch` | the token's `iss` |
+| `APP_SSO_JWKS_URI` | `http://proxy:8082/.well-known/jwks.json` | the SSO service's public keys |
+| `APP_SSO_AUDIENCE` | `budget.schwiede.ch` | must be in the token's `aud` |
 
-From source: `.\mvnw.cmd -DskipTests package`, then `java -jar target\budget-backend-0.2.0-SNAPSHOT.jar hash-password`.
+**Two frontend builds.** The normal build has nothing of full mode in its files: no button, text, style or header
+name. Full-only code lives only in `frontend/src/app/sso/*.full.ts`, which the `full` configuration puts in place of the
+`*.ts` files of the same name (`angular.json`, `fileReplacements`). The frontend Dockerfile fails the release build if
+the normal bundle names anything of full mode, if either bundle has the dev login, or if the full bundle lacks
+"Vollzugriff beenden". Entries about full mode go into `CHANGELOG.full.md`, which only the full image contains.
 
-It prints one line for the `.env` file:
+**Buttons.** "Abmelden" is a plain form post to `/_sso/logout`, "Vollzugriff beenden" (full build only) one to
+`/_sso/leave-full`; the SSO service answers both. Leaving full mode, the fallback to normal after a while without use,
+or a normal login in another tab reload a page of the full build, so nginx serves the normal one (`X-Sso-Mode`). When
+the session ends, any API call answers 401 and the page reloads into the SSO login. If reloading does not help (three
+times within 30 seconds, e.g. a wrong `APP_SSO_AUDIENCE`), the app shows a message instead of reloading forever.
 
-```text
-APP_PASSWORD_HASH='$2a$10$...'
-```
-
-**Keep the single quotes.** A bcrypt hash contains `$`, and compose would otherwise replace parts of it with (empty)
-variables; the backend then refuses to start. In a compose file's `environment:` write every `$` as `$$`. In
-PowerShell use single quotes too (`$env:APP_PASSWORD_HASH = '...'`). `docker run --env-file` takes quotes literally:
-there, leave them out. To change the password, replace the hash and recreate the backend container. Sessions already
-open stay valid until they expire; `delete from auth_session` ends them at once.
-
-**Sessions** are rows in `auth_session`: the cookie `budget_session` holds a random token, the table only its SHA-256.
-A session ends 8 hours after the login (use does not extend it) or at logout; expired rows are deleted hourly. The
-cookie is `HttpOnly`, `Secure` and `SameSite=Strict`. Over plain HTTP it works on `localhost` / `127.0.0.1` in Chrome,
-Edge and Firefox (they treat it as secure); any other host needs HTTPS.
-
-**Rate limit:** after 5 failed logins within a minute from one address, further attempts from it get 429 for the rest
-of that minute. It is kept in memory (a restart clears it). Settings: `app.auth.login-max-failures` and
-`app.auth.login-failure-window`.
-
-**The client's address** passes two proxies:
-
-1. The reverse proxy must **overwrite** `X-Forwarded-For` with the address it sees (not append to it).
-2. The frontend's nginx accepts that header only from `TRUSTED_PROXY` (an address or subnet, default: nobody) and
-   passes on exactly one address.
-3. The backend takes it because the request comes from a private address (`server.forward-headers-strategy: native`).
-   Never publish the backend's port: whoever reaches it directly from a private address can name any client.
-
-Without `TRUSTED_PROXY` nothing can be forged, but all visitors share one limit. Everything on a trusted subnet can
-name any address, so keep it to the proxy's network.
+**The dev login** (`backend/src/dev`, only in a build with `-Pdev`): `app.sso.enabled=false` (profile `dev`) logs in
+with `demo-normal` or `demo-full` at `/login`, as the demo stack does. The backend Dockerfile checks that a release jar
+has none of it. The tests have `src/dev` on their classpath (Maven profile `dev-in-tests`), so they keep using it.
 
 ## Backup and restore
 
@@ -224,7 +239,7 @@ the upgrade is lost then.
    `docker exec budget-db psql -U budget -d budget -c "select id, username from app_user"`
 2. `scripts/backup.sh`, and keep the file.
 3. Set the new `APP_VERSION` and `docker compose up -d` in the deployment project. Coming from 1.x, set
-   `APP_PASSWORD_HASH` first (see "Login").
+   `APP_PASSWORD_HASH` first (that version's README, "Login"; 4.0.0 replaced it with the SSO service).
 
 The user ID, user name, old password hash and the unused split-items setting are not carried over.
 
@@ -237,13 +252,13 @@ data; `backups/` is git-ignored.
 
 ## API overview
 
-All calls under `/api` need a login except `POST /api/auth/login`, `/logout`, `GET /api/auth/mode` and the demo login
-(demo mode only). Changing calls (POST/PUT/DELETE), login and logout included, need the CSRF
-header: read the `XSRF-TOKEN` cookie and send its value as `X-XSRF-TOKEN`.
+All calls under `/api` need the SSO service's token (`Authorization: Bearer`, which the nginx in front adds), or in a
+dev build the dev login's cookie. Changing calls (POST/PUT/DELETE) need the CSRF header: read the `XSRF-TOKEN` cookie
+and send its value as `X-XSRF-TOKEN`.
 
 | Call | What |
 |---|---|
-| `POST /api/auth/login` `{"password": "..."}`, `POST /api/auth/logout`, `GET /api/auth/session` | 204 on success; 401 wrong password or no session; 429 too many failed logins |
+| `GET /api/auth/session` | 204 with a valid token, else 401 |
 | `GET/POST /api/scenarios`, `GET/PUT/DELETE /api/scenarios/{id}` | Scenarios. POST copies the base scenario "Monatsbudget" (or `copyFromId`). |
 | `PUT /api/scenarios/{id}/savings-targets` | Savings split (shares must add up to 100 %) |
 | `POST /api/scenarios/{id}/groups`, `PUT/DELETE /api/groups/{id}` | Budget groups (can be switched off, except in the base scenario) |

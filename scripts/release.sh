@@ -1,5 +1,5 @@
 #!/bin/sh
-# Releases with git flow, and the two Docker images of a version (README -> "Release").
+# Releases with git flow, and the three Docker images of a version (README -> "Release").
 #   sh scripts/release.sh all     <x.y.z>   the whole release: start, finish, push main + develop + tag, push the images, GitHub release page
 #   sh scripts/release.sh start   <x.y.z>   release/x.y.z from develop (needs a clean tree)
 #   sh scripts/release.sh finish  <x.y.z>   merge into main, tag vX.Y.Z on main, merge back into develop, build the images
@@ -8,18 +8,21 @@
 #   sh scripts/release.sh notes   <x.y.z>   only the GitHub release page of a pushed tag (if that last step failed)
 # `all`, `start` and `finish` refuse a version that already exists (local tag, tag on origin, image in the registry);
 # `all` and `start` refuse a tree with uncommitted changes; `publish` never overwrites a published image.
-# The release edits no files for the version (the app shows the container's APP_VERSION), only CHANGELOG.md: on
-# release/x.y.z the "Unreleased" entries get the version and date (one commit). Those entries become the text of the
-# GitHub release page; `all`, `start`, `finish` and `publish` refuse a version without any.
-# Both images are built from the tag's own files (git archive), not from the working tree, as
-# budget-planner-backend / budget-planner-frontend :x.y.z and :x.y (plus the same tags under $REGISTRY) with the labels
-# org.opencontainers.image.version / .revision.
+# The release edits no files for the version (the app shows the container's APP_VERSION), only CHANGELOG.md and
+# CHANGELOG.full.md: on release/x.y.z their "Unreleased" entries get the version and date (one commit; CHANGELOG.full.md
+# only when it has entries). The entries of CHANGELOG.md become the text of the GitHub release page (never those of
+# CHANGELOG.full.md, which only the full image shows); `all`, `start`, `finish` and `publish` refuse a version without
+# any.
+# All images are built from the tag's own files (git archive), not from the working tree, as
+# budget-planner-backend / -frontend / -frontend-full :x.y.z and :x.y (plus the same tags under $REGISTRY) with the
+# labels org.opencontainers.image.version / .revision. Both frontends come from frontend/Dockerfile (targets runtime
+# and runtime-full).
 # Only `all` and `publish` push anything (`notes` creates only the release page). They need `gh` signed in with the write:packages scope (README -> "Release").
 set -e
 
 REGISTRY=${REGISTRY:-ghcr.io/melonaris}
 REGISTRY_HOST=${REGISTRY%%/*}
-PARTS="backend frontend"   # the folders with a Dockerfile; image name budget-planner-<part>
+PARTS="backend frontend frontend-full"   # image name budget-planner-<part>; the frontends share frontend/Dockerfile
 
 cmd=$1
 version=$2
@@ -96,9 +99,14 @@ build_images() {
     name="budget-planner-$part"
     echo "Building $name:$version from $tag ($revision) ..."
     # the files as committed (no CRLF conversion on Windows)
-    # the frontend is built from the whole tag (its context is the repository root: the app shows CHANGELOG.md)
-    if [ "$part" = frontend ]; then tree="$tag"; dockerfile="frontend/Dockerfile"; else tree="$tag:$part"; dockerfile="Dockerfile"; fi
+    # the frontends are built from the whole tag (their context is the repository root: the app shows CHANGELOG.md)
+    case "$part" in
+      frontend) tree="$tag"; dockerfile="frontend/Dockerfile"; target="runtime" ;;
+      frontend-full) tree="$tag"; dockerfile="frontend/Dockerfile"; target="runtime-full" ;;
+      *) tree="$tag:$part"; dockerfile="Dockerfile"; target="" ;;
+    esac
     git -c core.autocrlf=false -c core.eol=lf archive --format=tar "$tree" | docker build -f "$dockerfile" \
+      ${target:+--target "$target"} \
       -t "$name:$version" -t "$name:$minor" \
       -t "$REGISTRY/$name:$version" -t "$REGISTRY/$name:$minor" \
       --label "org.opencontainers.image.version=$version" \
@@ -134,13 +142,21 @@ need_version_notes() {
   fi
 }
 
-# On release/x.y.z: what was "Unreleased" becomes this version, below a new empty "Unreleased".
+# On release/x.y.z: what was "Unreleased" becomes this version, below a new empty "Unreleased". In CHANGELOG.md always,
+# in CHANGELOG.full.md (entries about full mode) only when it has entries there.
 date_changelog() {
-  changelog="$(git rev-parse --show-toplevel)/CHANGELOG.md"
-  awk -v h="## [$version] - $(date +%Y-%m-%d)" '{ print } /^## \[Unreleased\]/ && !done { print ""; print h; done = 1 }' \
-    "$changelog" > "$changelog.tmp"
-  mv "$changelog.tmp" "$changelog"
-  git commit -q -m "Changelog for $version" -- "$changelog"
+  root="$(git rev-parse --show-toplevel)"
+  files="CHANGELOG.md"
+  if git show "HEAD:CHANGELOG.full.md" 2>/dev/null | changelog_section Unreleased | grep '^- ' >/dev/null; then
+    files="$files CHANGELOG.full.md"
+  fi
+  heading="## [$version] - $(date +%Y-%m-%d)"
+  for file in $files; do
+    awk -v h="$heading" '{ print } /^## \[Unreleased\]/ && !done { print ""; print h; done = 1 }' \
+      "$root/$file" > "$root/$file.tmp"
+    mv "$root/$file.tmp" "$root/$file"
+  done
+  (cd "$root" && git commit -q -m "Changelog for $version" -- $files)
 }
 
 # The release page on GitHub, with the version's changelog entries as the tag has them. An existing page stays as it is.

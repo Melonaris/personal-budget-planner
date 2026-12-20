@@ -1,57 +1,123 @@
-import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AuthService } from './auth.service';
+import { firstValueFrom } from 'rxjs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEV_LOGIN, DevLogin } from '../sso/dev-login.token';
+import { AuthService, MAX_RELOADS, PAGE, RELOAD_KEY, RELOAD_WINDOW_MS } from './auth.service';
 import { unauthorizedInterceptor } from './unauthorized.interceptor';
 
-describe('login', () => {
-  const navigate = vi.fn(async () => true);
+describe('the SSO session', () => {
+  const page = { reload: vi.fn(), assign: vi.fn() };
   let auth: AuthService;
   let http: HttpTestingController;
 
-  beforeEach(() => {
-    navigate.mockClear();
-    document.cookie = 'XSRF-TOKEN=test';
+  function setUp(devLogin: DevLogin | null = null): void {
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(withInterceptors([unauthorizedInterceptor])),
         provideHttpClientTesting(),
-        { provide: Router, useValue: { navigate } },
+        { provide: PAGE, useValue: page },
+        { provide: DEV_LOGIN, useValue: devLogin },
       ],
     });
     auth = TestBed.inject(AuthService);
     http = TestBed.inject(HttpTestingController);
+  }
+
+  beforeEach(() => {
+    page.reload.mockClear();
+    page.assign.mockClear();
+    sessionStorage.clear();
   });
 
-  async function answer(status: number): Promise<string> {
-    const result = auth.login('a-test-password');
-    await Promise.resolve();
-    const request = http.expectOne('/api/auth/login');
-    expect(request.request.body).toEqual({ password: 'a-test-password' });
-    request.flush(null, { status, statusText: 'x' });
+  afterEach(() => vi.useRealTimers());
+
+  async function check(status: number): Promise<boolean> {
+    const result = auth.check();
+    http.expectOne('/api/auth/session').flush(null, { status, statusText: 'x' });
     return result;
   }
 
-  it('sends only the password and is logged in on success', async () => {
-    expect(await answer(204)).toBe('ok');
-    expect(auth.loggedIn()).toBe(true);
-  });
-
-  it('tells a wrong password, too many attempts and other failures apart', async () => {
-    expect(await answer(401)).toBe('wrong');
-    expect(await answer(429)).toBe('limited');
-    expect(await answer(500)).toBe('error');
-    expect(auth.loggedIn()).toBe(false);
-    expect(navigate).not.toHaveBeenCalled();
-  });
-
   it('asks for the session once', async () => {
-    const first = auth.check();
-    http.expectOne('/api/auth/session').flush(null, { status: 204, statusText: 'x' });
-    expect(await first).toBe(true);
+    setUp();
+    expect(await check(204)).toBe(true);
     expect(await auth.check()).toBe(true);
     http.expectNone('/api/auth/session');
+    expect(page.reload).not.toHaveBeenCalled();
+  });
+
+  it('reloads without a session, so nginx sends the browser to the SSO service', async () => {
+    setUp();
+    expect(await check(401)).toBe(false);
+    expect(page.reload).toHaveBeenCalledOnce();
+    expect(auth.ssoBroken()).toBe(false);
+  });
+
+  it('reloads when another call answers 401', async () => {
+    setUp();
+    await check(204);
+    const call = firstValueFrom(TestBed.inject(HttpClient).get('/api/scenarios')).catch(() => undefined);
+    http.expectOne('/api/scenarios').flush(null, { status: 401, statusText: 'x' });
+    await call;
+    expect(page.reload).toHaveBeenCalledOnce();
+  });
+
+  it('stops reloading after a few tries and shows a message instead', () => {
+    setUp();
+    for (let i = 0; i < MAX_RELOADS + 2; i++) auth.guardedReload();
+    expect(page.reload).toHaveBeenCalledTimes(MAX_RELOADS);
+    expect(auth.ssoBroken()).toBe(true);
+  });
+
+  it('counts reloads only within the time window', () => {
+    vi.useFakeTimers();
+    setUp();
+    for (let i = 0; i < MAX_RELOADS; i++) auth.guardedReload();
+    vi.advanceTimersByTime(RELOAD_WINDOW_MS + 1);
+    auth.guardedReload();
+    expect(page.reload).toHaveBeenCalledTimes(MAX_RELOADS + 1);
+    expect(auth.ssoBroken()).toBe(false);
+  });
+
+  it('keeps counting reloads of pages that loaded fine, so a loop after the login stops too', async () => {
+    setUp();
+    for (let i = 0; i < MAX_RELOADS; i++) auth.guardedReload();
+    await check(204);
+    expect(sessionStorage.getItem(RELOAD_KEY)).not.toBeNull();
+    auth.guardedReload();
+    expect(page.reload).toHaveBeenCalledTimes(MAX_RELOADS);
+    expect(auth.ssoBroken()).toBe(true);
+  });
+
+  it('a network error is no logout', async () => {
+    setUp();
+    expect(await check(0)).toBe(false);
+    expect(page.reload).toHaveBeenCalledOnce(); // nothing to show without a session; the reload is guarded
+  });
+
+  describe('with the dev login on', () => {
+    const devLogin: DevLogin = {
+      enabled: async () => true,
+      login: async () => true,
+      logout: vi.fn(async () => undefined),
+      formAction: (name) => `/api/dev/${name}`,
+    };
+
+    it('goes to /login instead of reloading', async () => {
+      setUp(devLogin);
+      expect(await check(401)).toBe(false);
+      expect(auth.devLoginActive()).toBe(true);
+      expect(page.reload).not.toHaveBeenCalled();
+      auth.sessionEnded();
+      expect(page.assign).toHaveBeenCalledWith('/login');
+    });
+
+    it('logs out through the dev login', async () => {
+      setUp(devLogin);
+      await auth.devLogout();
+      expect(devLogin.logout).toHaveBeenCalled();
+      expect(page.assign).toHaveBeenCalledWith('/login');
+    });
   });
 });

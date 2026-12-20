@@ -5,9 +5,10 @@
 #
 # Needs no .env. It is its own Compose project ("budget-demo") and has no volume, so it never touches the real data.
 # The footer shows development-SNAPSHOT (no APP_VERSION here).
-# The demo logs in without a password (or with the typed demo password "demo-Password-2026"): every port is bound to
-# 127.0.0.1 on purpose. Never change that. Its password hash is in backend/src/main/resources/application-dev.yml; do not
-# set APP_PASSWORD_HASH here, demo mode refuses any other one.
+# The images are the dev builds: the backend with the dev login (-Pdev, SSO off) and both frontends with its login page.
+# Log in with "demo-normal" or "demo-full"; the proxy (dev/proxy.conf) serves the frontend of the session's mode, like
+# the gitops nginx does with the SSO service. These passwords are public: every port is bound to 127.0.0.1 on purpose.
+# Never change that.
 # Production runs the released images from generic-reverse-proxy (apps/budget/).
 name: budget-demo
 
@@ -30,7 +31,10 @@ services:
       retries: 10
 
   backend:
-    build: ./backend
+    build:
+      context: ./backend
+      args:
+        MAVEN_PROFILES: dev   # the dev login and the demo data; never in a released image
     image: budget-demo-backend
     pull_policy: build
     depends_on:
@@ -39,6 +43,7 @@ services:
         restart: true   # a new database is empty: start again, so it is migrated and seeded
     environment:
       SPRING_PROFILES_ACTIVE: dev
+      APP_SSO_ENABLED: "false"   # the dev login instead of the SSO service
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/budget_demo
       SPRING_DATASOURCE_USERNAME: budget
       SPRING_DATASOURCE_PASSWORD: demo-db-only
@@ -59,13 +64,47 @@ services:
     build:
       context: .
       dockerfile: frontend/Dockerfile
+      target: runtime
+      args: &frontend-args
+        NG_NORMAL: local          # with the dev login page
+        NG_FULL: local-full
     image: budget-demo-frontend
     pull_policy: build
+    healthcheck: &frontend-health
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/version.json"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  frontend-full:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      target: runtime-full
+      args: *frontend-args
+    image: budget-demo-frontend-full
+    pull_policy: build
+    healthcheck: *frontend-health
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  # what the gitops nginx does in production: login check, picking the frontend, /api to the backend
+  proxy:
+    image: nginxinc/nginx-unprivileged:alpine
     depends_on:
       backend:
         condition: service_healthy
-        restart: true   # nginx looks the backend up once, at start
+      frontend:
+        condition: service_healthy
+      frontend-full:
+        condition: service_healthy
+    volumes:
+      - ./dev/proxy.conf:/etc/nginx/conf.d/default.conf:ro
     ports:
       - "127.0.0.1:${DEMO_PORT:-8091}:8080"
+    read_only: true
+    tmpfs: [/tmp]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]

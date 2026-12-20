@@ -1,0 +1,14 @@
+# DEV BUILD ONLY (-Pdev, src/dev): the release jar has no such file, so the profile "dev" does nothing there.
+# Profile "dev": local development with invented demo data, in its OWN database (budget_demo), so the real database is
+# never touched. It is the demo database of docker-compose.yml:  docker compose up -d db
+# The dev login replaces the SSO service: passwords demo-normal and demo-full (NOT secrets). To try the real SSO
+# service instead, start with APP_SSO_ENABLED=true and the app.sso.* addresses of its dev gateway (README).
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:${DEMO_DB_PORT:5434}/${DEMO_DB:budget_demo}
+    username: budget
+    password: demo-db-only   # invented, the value of docker-compose.yml
+app:
+  seed-demo: true
+  sso:
+    enabled: ${APP_SSO_ENABLED:false}

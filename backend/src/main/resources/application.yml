@@ -12,13 +12,15 @@ spring:
 
 server:
   address: 127.0.0.1   # local only in Phase A
-  # The client address for the login rate limit is taken from X-Forwarded-For, but only when the request comes from a
-  # private address (the frontend's nginx, which sets that header itself; see frontend/nginx.conf).
-  forward-headers-strategy: native
 
 app:
+  # the demo data; only the dev build (-Pdev, src/dev) has it
   seed-demo: false
-  auth:
-    # A bcrypt hash only, never a password: see the "hash-password" command. Empty default, so the startup check can
-    # say clearly that it is missing.
-    password-hash: ${APP_PASSWORD_HASH:}
+  sso:
+    # true: every request needs the SSO service's token (Authorization: Bearer, set by nginx), mode normal or full. The
+    # release build knows nothing else and refuses to start with false. false: the dev login (only in the dev build,
+    # -Pdev).
+    enabled: ${APP_SSO_ENABLED:true}
+    issuer: ${APP_SSO_ISSUER:https://sso.schwiede.ch}
+    jwks-uri: ${APP_SSO_JWKS_URI:http://proxy:8082/.well-known/jwks.json}
+    audience: ${APP_SSO_AUDIENCE:budget.schwiede.ch}

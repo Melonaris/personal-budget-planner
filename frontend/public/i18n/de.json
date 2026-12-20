@@ -25,11 +25,7 @@
     "password": "Passwort",
     "submit": "Anmelden",
     "wrong": "Falsches Passwort.",
-    "limited": "Zu viele Fehlversuche. Bitte in einer Minute erneut versuchen.",
-    "error": "Anmeldung fehlgeschlagen. Bitte später erneut versuchen.",
-    "demoHint": "Demo-Modus: Meldet dich ohne Passwort an, entweder mit leerem Budget oder mit erfundenen Testdaten.",
-    "demoEmpty": "Demo (leer)",
-    "demoData": "Demo (Testdaten)"
+    "error": "Anmeldung fehlgeschlagen. Bitte später erneut versuchen."
   },
   "common": {
     "close": "Schliessen",
@@ -46,7 +42,15 @@
     "invalid": "Kein gültiges Datum (TT.MM.JJJJ)",
     "previousMonth": "Vorheriger Monat",
     "nextMonth": "Nächster Monat",
-    "weekday": { "1": "Mo", "2": "Di", "3": "Mi", "4": "Do", "5": "Fr", "6": "Sa", "7": "So" }
+    "weekday": {
+      "1": "Mo",
+      "2": "Di",
+      "3": "Mi",
+      "4": "Do",
+      "5": "Fr",
+      "6": "Sa",
+      "7": "So"
+    }
   },
   "month": {
     "placeholder": "MM.JJJJ",
@@ -108,7 +112,9 @@
     "handle": "«{{name}}» verschieben: ziehen oder Pfeiltasten",
     "handleFixed": "«{{name}}» verschieben: ziehen oder Pfeiltasten. Fixbeträge werden von oben nach unten bezahlt."
   },
-  "note": { "label": "Notiz" },
+  "note": {
+    "label": "Notiz"
+  },
   "item": {
     "new": "Neue Position",
     "edit": "Position bearbeiten",
@@ -803,5 +809,8 @@
     "earlier": "Frühere Werte ({{count}})",
     "summary": "AHV {{ahv}}, ALV {{alv}}, NBU {{nbu}}, PK {{pk}}",
     "confirmDelete": "Die Abzüge ab {{date}} löschen?"
+  },
+  "sso": {
+    "broken": "Die Anmeldung klappt gerade nicht. Bitte später die Seite neu laden."
   }
 }

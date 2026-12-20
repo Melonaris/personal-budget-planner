@@ -5,13 +5,17 @@ import { provideTranslateService } from '@ngx-translate/core';
 import { provideTranslateHttpLoader } from '@ngx-translate/http-loader';
 import { routes } from './app.routes';
 import { unauthorizedInterceptor } from './core/unauthorized.interceptor';
+import { DEV_PROVIDERS } from './sso/dev-login';
+import { WATCH_INTERCEPTORS, WATCH_PROVIDERS } from './sso/session-watch';
 
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
+    ...DEV_PROVIDERS,
+    ...WATCH_PROVIDERS,
     provideRouter(routes),
     // XSRF: Angular reads the XSRF-TOKEN cookie and sends X-XSRF-TOKEN on changing requests by default.
-    provideHttpClient(withInterceptors([unauthorizedInterceptor])),
+    provideHttpClient(withInterceptors([unauthorizedInterceptor, ...WATCH_INTERCEPTORS])),
     // Texts live in public/i18n/<lang>.json. A second language = one more file.
     provideTranslateService({
       loader: provideTranslateHttpLoader({ prefix: '/i18n/', suffix: '.json' }),

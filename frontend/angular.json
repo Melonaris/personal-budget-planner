@@ -50,14 +50,165 @@
               "outputHashing": "all",
               "optimization": {
                 "scripts": true,
-                "styles": { "minify": true, "inlineCritical": false },
+                "styles": {
+                  "minify": true,
+                  "inlineCritical": false
+                },
                 "fonts": true
               }
             },
             "development": {
               "optimization": false,
               "extractLicenses": false,
-              "sourceMap": true
+              "sourceMap": true,
+              "fileReplacements": [
+                {
+                  "replace": "src/app/sso/dev-login.ts",
+                  "with": "src/app/sso/dev-login.dev.ts"
+                }
+              ]
+            },
+            "full": {
+              "outputPath": "dist/frontend-full",
+              "assets": [
+                {
+                  "glob": "**/*",
+                  "input": "public"
+                },
+                {
+                  "glob": "**/*",
+                  "input": "public-full"
+                }
+              ],
+              "fileReplacements": [
+                {
+                  "replace": "src/app/sso/header-extras.ts",
+                  "with": "src/app/sso/header-extras.full.ts"
+                },
+                {
+                  "replace": "src/app/sso/session-watch.ts",
+                  "with": "src/app/sso/session-watch.full.ts"
+                },
+                {
+                  "replace": "src/app/sso/changelog-extra.ts",
+                  "with": "src/app/sso/changelog-extra.full.ts"
+                }
+              ]
+            },
+            "local": {
+              "budgets": [
+                {
+                  "type": "initial",
+                  "maximumWarning": "500kB",
+                  "maximumError": "1MB"
+                },
+                {
+                  "type": "anyComponentStyle",
+                  "maximumWarning": "4kB",
+                  "maximumError": "8kB"
+                }
+              ],
+              "outputHashing": "all",
+              "optimization": {
+                "scripts": true,
+                "styles": {
+                  "minify": true,
+                  "inlineCritical": false
+                },
+                "fonts": true
+              },
+              "fileReplacements": [
+                {
+                  "replace": "src/app/sso/dev-login.ts",
+                  "with": "src/app/sso/dev-login.dev.ts"
+                }
+              ]
+            },
+            "local-full": {
+              "budgets": [
+                {
+                  "type": "initial",
+                  "maximumWarning": "500kB",
+                  "maximumError": "1MB"
+                },
+                {
+                  "type": "anyComponentStyle",
+                  "maximumWarning": "4kB",
+                  "maximumError": "8kB"
+                }
+              ],
+              "outputHashing": "all",
+              "optimization": {
+                "scripts": true,
+                "styles": {
+                  "minify": true,
+                  "inlineCritical": false
+                },
+                "fonts": true
+              },
+              "outputPath": "dist/frontend-full",
+              "assets": [
+                {
+                  "glob": "**/*",
+                  "input": "public"
+                },
+                {
+                  "glob": "**/*",
+                  "input": "public-full"
+                }
+              ],
+              "fileReplacements": [
+                {
+                  "replace": "src/app/sso/header-extras.ts",
+                  "with": "src/app/sso/header-extras.full.ts"
+                },
+                {
+                  "replace": "src/app/sso/session-watch.ts",
+                  "with": "src/app/sso/session-watch.full.ts"
+                },
+                {
+                  "replace": "src/app/sso/changelog-extra.ts",
+                  "with": "src/app/sso/changelog-extra.full.ts"
+                },
+                {
+                  "replace": "src/app/sso/dev-login.ts",
+                  "with": "src/app/sso/dev-login.dev.ts"
+                }
+              ]
+            },
+            "development-full": {
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true,
+              "fileReplacements": [
+                {
+                  "replace": "src/app/sso/header-extras.ts",
+                  "with": "src/app/sso/header-extras.full.ts"
+                },
+                {
+                  "replace": "src/app/sso/session-watch.ts",
+                  "with": "src/app/sso/session-watch.full.ts"
+                },
+                {
+                  "replace": "src/app/sso/changelog-extra.ts",
+                  "with": "src/app/sso/changelog-extra.full.ts"
+                },
+                {
+                  "replace": "src/app/sso/dev-login.ts",
+                  "with": "src/app/sso/dev-login.dev.ts"
+                }
+              ],
+              "outputPath": "dist/frontend-full",
+              "assets": [
+                {
+                  "glob": "**/*",
+                  "input": "public"
+                },
+                {
+                  "glob": "**/*",
+                  "input": "public-full"
+                }
+              ]
             }
           },
           "defaultConfiguration": "production"
@@ -73,6 +224,9 @@
             },
             "development": {
               "buildTarget": "frontend:build:development"
+            },
+            "full": {
+              "buildTarget": "frontend:build:development-full"
             }
           },
           "defaultConfiguration": "development"

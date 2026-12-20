@@ -29,6 +29,11 @@
       <artifactId>spring-boot-starter-security</artifactId>
     </dependency>
     <dependency>
+      <!-- the SSO service's token (ES256 JWT), checked with its published keys -->
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-security-oauth2-resource-server</artifactId>
+    </dependency>
+    <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-validation</artifactId>
     </dependency>
@@ -100,4 +105,67 @@
       </plugin>
     </plugins>
   </build>
+
+  <profiles>
+    <!-- The dev build (-Pdev): src/dev (the dev login, the demo data, application-dev.yml) becomes part of the app. Never
+         for images that get released: backend/Dockerfile fails if any of it ends up in the jar. -->
+    <profile>
+      <id>dev</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.codehaus.mojo</groupId>
+            <artifactId>build-helper-maven-plugin</artifactId>
+            <version>3.6.0</version>
+            <executions>
+              <execution>
+                <id>dev-sources</id>
+                <phase>generate-sources</phase>
+                <goals><goal>add-source</goal></goals>
+                <configuration><sources><source>src/dev/java</source></sources></configuration>
+              </execution>
+              <execution>
+                <id>dev-resources</id>
+                <phase>generate-resources</phase>
+                <goals><goal>add-resource</goal></goals>
+                <configuration><resources><resource><directory>src/dev/resources</directory></resource></resources></configuration>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+    <!-- Without -Pdev, src/dev is on the TEST classpath only: the tests keep the demo data and log in through the dev
+         login, while the jar never contains it. activeByDefault turns off as soon as any profile is given with -P:
+         a new profile other than "dev" must then name this one too (-Pother,dev-in-tests). -->
+    <profile>
+      <id>dev-in-tests</id>
+      <activation>
+        <activeByDefault>true</activeByDefault>
+      </activation>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.codehaus.mojo</groupId>
+            <artifactId>build-helper-maven-plugin</artifactId>
+            <version>3.6.0</version>
+            <executions>
+              <execution>
+                <id>dev-test-sources</id>
+                <phase>generate-test-sources</phase>
+                <goals><goal>add-test-source</goal></goals>
+                <configuration><sources><source>src/dev/java</source></sources></configuration>
+              </execution>
+              <execution>
+                <id>dev-test-resources</id>
+                <phase>generate-test-resources</phase>
+                <goals><goal>add-test-resource</goal></goals>
+                <configuration><resources><resource><directory>src/dev/resources</directory></resource></resources></configuration>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 </project>

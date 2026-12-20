@@ -18,7 +18,7 @@ import java.time.LocalDate;
 
 /**
  * On an empty database: remembers the first use and creates an empty base scenario "Monatsbudget" that is filled in
- * through the app. Demo mode has its own data ({@link DemoSeeder}).
+ * through the app. Demo mode (the dev build, -Pdev) has its own data: DemoSeeder.
  */
 @Component
 @Order(2)

@@ -1,3 +1,5 @@
+import { CHANGELOG_EXTRA_URL } from '../sso/changelog-extra';
+
 /** One version of CHANGELOG.md: its heading and the bullets under each "###" section. */
 export interface ChangelogVersion {
   version: string;
@@ -36,11 +38,47 @@ export function parseChangelog(text: string): ChangelogVersion[] {
   return versions.map((v) => ({ ...v, sections: v.sections.filter((s) => s.items.length) })).filter((v) => v.sections.length);
 }
 
-/** Loads CHANGELOG.md, which the build serves next to index.html. Rejects if there is none. */
-export async function loadChangelog(load: typeof fetch = fetch): Promise<ChangelogVersion[]> {
-  const response = await load('/CHANGELOG.md', { cache: 'no-store' });
+/**
+ * Puts the entries of a second changelog (same format) under the same versions and sections of the first. A version or
+ * section only the second one has is added, the versions stay newest first.
+ */
+export function mergeChangelogs(main: ChangelogVersion[], extra: ChangelogVersion[]): ChangelogVersion[] {
+  const merged = main.map((v) => ({ ...v, sections: v.sections.map((s) => ({ ...s, items: [...s.items] })) }));
+  for (const ev of extra) {
+    let v = merged.find((m) => m.version === ev.version);
+    if (!v) {
+      v = { ...ev, sections: [] };
+      merged.push(v);
+    }
+    for (const es of ev.sections) {
+      const s = v.sections.find((m) => m.title === es.title);
+      if (s) s.items.push(...es.items);
+      else v.sections.push({ ...es, items: [...es.items] });
+    }
+  }
+  const order = (x: string) => x.split('.').map((n) => n.padStart(6, '0')).join('.');
+  return merged.sort((a, b) => order(b.version).localeCompare(order(a.version)));
+}
+
+/**
+ * Loads CHANGELOG.md, which the build serves next to index.html, and the build's extra changelog if it has one (a
+ * missing extra file is ignored). Rejects if there is no CHANGELOG.md.
+ */
+export async function loadChangelog(load: typeof fetch = fetch, extraUrl: string | null = CHANGELOG_EXTRA_URL):
+  Promise<ChangelogVersion[]> {
+  const main = parseChangelog(await fetchText(load, '/CHANGELOG.md'));
+  if (!extraUrl) return main;
+  try {
+    return mergeChangelogs(main, parseChangelog(await fetchText(load, extraUrl)));
+  } catch {
+    return main;
+  }
+}
+
+async function fetchText(load: typeof fetch, url: string): Promise<string> {
+  const response = await load(url, { cache: 'no-store' });
   const text = await response.text();
   // an unknown path answers index.html (single-page app), which is no changelog
   if (!response.ok || /^\s*<(!doctype|html)/i.test(text)) throw new Error('no changelog');
-  return parseChangelog(text);
+  return text;
 }

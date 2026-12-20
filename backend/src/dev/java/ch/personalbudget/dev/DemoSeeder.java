@@ -1,4 +1,4 @@
-package ch.personalbudget.seed;
+package ch.personalbudget.dev;
 
 import ch.personalbudget.data.PeopleRepo;
 import ch.personalbudget.data.Rows.ScenarioSettings;
@@ -18,17 +18,15 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.Year;
 import java.util.ArrayList;
 import java.util.List;
 
 import static ch.personalbudget.calc.Money.bd;
 
 /**
- * Demo mode (profile "dev") only: invented data, filled or empty. The app has one person, so there is one set of data:
- * "empty" replaces it with an empty budget each time, "data" brings the filled demo back if the empty one is there and
- * otherwise keeps it with its changes. Because this deletes data, demo mode refuses a database that holds data it did
- * not put there. All numbers are made up.
+ * DEV BUILD ONLY (-Pdev, src/dev): invented demo data, created once on an empty database (profile "dev", app.seed-demo).
+ * Demo mode refuses a database that holds data it did not put there. All numbers are made up. The release jar never
+ * contains this class (backend/Dockerfile checks it).
  */
 @Component
 @Order(1)
@@ -38,7 +36,6 @@ public class DemoSeeder implements ApplicationRunner {
     /** Invented. Without a birthday no tax tables are fetched, because the tax depends on the age. */
     private static final LocalDate BIRTHDAY = LocalDate.of(1990, 5, 15);
     private static final String DATA = "data";
-    private static final String EMPTY = "empty";
 
     private final PeopleRepo people;
     private final ScenarioRepo scenarios;
@@ -65,31 +62,9 @@ public class DemoSeeder implements ApplicationRunner {
         }
         if (holdsData()) {
             throw new IllegalStateException("Demo mode refuses to start: the database holds data that is not demo data."
-                    + " Demo mode deletes data; it only runs on an empty database or its own (remove the \"dev\" profile).");
+                    + " Demo mode only runs on an empty database or its own (remove the \"dev\" profile).");
         }
         createData();
-    }
-
-    /** The filled demo, as it is if it is already there. */
-    @Transactional
-    public synchronized void showData() {
-        if (!DATA.equals(ownData())) {
-            clear();
-            createData();
-        }
-    }
-
-    /** The empty demo always starts empty: whatever was entered before is deleted. */
-    @Transactional
-    public synchronized void showEmpty() {
-        ownData();
-        clear();
-        createEmpty();
-    }
-
-    /** What the database holds, only if demo mode put it there: the guard in front of every deletion. */
-    private String ownData() {
-        return settings.demoData().orElseThrow(() -> new IllegalStateException("not a demo database"));
     }
 
     private boolean holdsData() {
@@ -99,13 +74,6 @@ public class DemoSeeder implements ApplicationRunner {
                   or exists (select 1 from credit) or exists (select 1 from salary_change)
                   or exists (select 1 from ledger_entry) or exists (select 1 from app_settings)""")
                 .query(Boolean.class).single();
-    }
-
-    private void clear() {
-        // sessions stay: they belong to the browser, not to the data
-        jdbc.sql("""
-                truncate scenario, employer, municipality, account, credit, salary_change, ledger_entry, task,
-                  tax_table, wealth_table, estv_request, app_settings cascade""").update();
     }
 
     private void createData() {
@@ -147,15 +115,6 @@ public class DemoSeeder implements ApplicationRunner {
         item(life, "Essen auswaerts", "20", 12, "PER_WORKDAY", 1, false, 1);
         long other = scenarios.insertGroup(scenario, "Weiteres", true, 2);
         item(other, "Abo", "60", 4, "FIXED", 1, false, 0);
-    }
-
-    /** An empty budget like a real first start (only the Sparen group), with the demo birthday. */
-    private void createEmpty() {
-        start(EMPTY);
-        long base = scenarios.insert(true, new ScenarioSettings("Monatsbudget", null, Year.now(clock).getValue(), true,
-                null, "LEDIG",
-                "KONFESSIONSLOS", 0, null, bd("0.03"), bd(0), bd(5), bd(0), 6, bd(0)));
-        scenarios.insertGroup(base, "Sparen", true, 1000, "SAVINGS");
     }
 
     private void start(String which) {

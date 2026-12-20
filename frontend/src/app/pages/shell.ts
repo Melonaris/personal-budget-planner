@@ -1,3 +1,4 @@
+import { NgComponentOutlet } from '@angular/common';
 import { Component, HostListener, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
@@ -6,6 +7,7 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { AuthService } from '../core/auth.service';
 import { TaskService } from '../core/tasks';
 import { AppFooter } from '../ui/app-footer';
+import { HEADER_EXTRAS } from '../sso/header-extras';
 
 /**
  * Frame around all pages: top bar on desktop, bottom tab bar on phones.
@@ -13,7 +15,7 @@ import { AppFooter } from '../ui/app-footer';
  */
 @Component({
   selector: 'app-shell',
-  imports: [AppFooter, RouterOutlet, RouterLink, RouterLinkActive, TranslatePipe],
+  imports: [AppFooter, NgComponentOutlet, RouterOutlet, RouterLink, RouterLinkActive, TranslatePipe],
   template: `
     <header class="top">
       <a class="brand" routerLink="/budget">{{ 'app.title' | translate }}</a>
@@ -34,7 +36,12 @@ import { AppFooter } from '../ui/app-footer';
         </div>
       </nav>
       <span class="grow"></span>
-      <button class="secondary" type="button" (click)="auth.logout()">{{ 'nav.logout' | translate }}</button>
+      @if (extras) { <ng-container *ngComponentOutlet="extras" /> }
+      <!-- A plain form post to the SSO service (ngNoForm: Angular must not cancel it); its login then brings you back to
+           this page. The dev login (SSO off) logs out through its own API instead. -->
+      <form ngNoForm class="logout" method="post" action="/_sso/logout" (submit)="logout($event)">
+        <button class="secondary" type="submit">{{ 'nav.logout' | translate }}</button>
+      </form>
     </header>
     <main><router-outlet /></main>
     <app-footer />
@@ -63,6 +70,7 @@ import { AppFooter } from '../ui/app-footer';
     .desktop-nav a { color: #fff; text-decoration: none; padding: .55rem .6rem; border-radius: 8px; white-space: nowrap; font-size: .95rem; min-height: var(--tap); display: inline-flex; align-items: center; }
     .desktop-nav a:hover { background: rgba(255, 255, 255, .12); }
     .desktop-nav a.active { background: rgba(255, 255, 255, .2); font-weight: 600; }
+    .logout { display: contents; }
     .top button { background: transparent; color: #fff; border-color: rgba(255, 255, 255, .7); }
     .top button:hover:not(:disabled) { background: rgba(255, 255, 255, .15); }
     .badge { display: inline-block; min-width: 1.3rem; margin-left: .35rem; padding: 0 .35rem; border-radius: 999px; background: #c0392b; color: #fff; font-size: .75rem; font-weight: 700; line-height: 1.3rem; text-align: center; }
@@ -97,11 +105,21 @@ import { AppFooter } from '../ui/app-footer';
 })
 export class Shell {
   protected readonly auth = inject(AuthService);
+  /** Buttons only some builds have; none in this one means nothing at all in the page. */
+  protected readonly extras = HEADER_EXTRAS;
   protected readonly tasks = inject(TaskService);
 
   protected readonly menuOpen = signal(false);
   protected readonly mobileMenuOpen = signal(false);
   private readonly router = inject(Router);
+
+  /** Behind the SSO service the browser posts the form; only the dev login logs out here. */
+  protected logout(event: Event): void {
+    if (this.auth.devLoginActive()) {
+      event.preventDefault();
+      void this.auth.devLogout();
+    }
+  }
 
   /** The "more" button is highlighted while one of its pages is open. */
   protected moreActive(): boolean {
