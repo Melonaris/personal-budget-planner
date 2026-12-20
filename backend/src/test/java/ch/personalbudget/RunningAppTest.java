@@ -81,6 +81,7 @@ class RunningAppTest {
         assertThat(count("select count(*) from scenario")).isOne();
         assertThat(count("select count(*) from budget_group where kind='SAVINGS'")).isOne();
         assertThat(tableExists("app_user")).isFalse();
+        assertThat(tableExists("auth_session")).isFalse(); // V36: the old login's sessions
     }
 
     @Test

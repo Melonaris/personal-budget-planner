@@ -106,8 +106,9 @@ npm run start:full
 
 `npm start` is the normal build on `http://localhost:4200`, `npm run start:full` the full build on
 `http://localhost:4201` (`/api` is proxied to the backend). `ng serve` cannot pick the build by the login, so open the
-port of the build you work on; on 4201 the full build stays after "Vollzugriff beenden" (production would serve the
-normal one). Frontend tests: `npx ng test --watch=false`.
+port that fits your login (4200 with `demo-normal`, 4201 with `demo-full`). On the other port the page notices that it
+is the wrong build (`X-Build`), reloads a few times and then shows "Die Anmeldung klappt gerade nicht"; production
+would serve the fitting build instead. Frontend tests: `npx ng test --watch=false`.
 
 ### From source, SSO on, through the dev gateway
 
@@ -210,8 +211,13 @@ the normal bundle names anything of full mode, if either bundle has the dev logi
 "Vollzugriff beenden". Entries about full mode go into `CHANGELOG.full.md`, which only the full image contains.
 
 **Buttons.** "Abmelden" is a plain form post to `/_sso/logout`, "Vollzugriff beenden" (full build only) one to
-`/_sso/leave-full`; the SSO service answers both. Leaving full mode, the fallback to normal after a while without use,
-or a normal login in another tab reload a page of the full build, so nginx serves the normal one (`X-Sso-Mode`). When
+`/_sso/leave-full`; the SSO service answers both.
+
+**Switching builds.** nginx never tells the browser the mode. Instead the backend puts `X-Build` on every answer to a
+logged-in request: an opaque id of the frontend build that fits the session (`Mode.buildId()`, the same ids as
+`frontend/src/app/sso/build-id(.full).ts`). A page whose own id differs reloads, and nginx serves the fitting build.
+This covers leaving full mode in another tab or app, the SSO service's fallback to normal, and a login in the other
+mode in another tab; the normal build holds only its own id, so it learns nothing of a second mode. When
 the session ends, any API call answers 401 and the page reloads into the SSO login. If reloading does not help (three
 times within 30 seconds, e.g. a wrong `APP_SSO_AUDIENCE`), the app shows a message instead of reloading forever.
 

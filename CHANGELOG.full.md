@@ -6,6 +6,9 @@ script gives them the version and date, together with CHANGELOG.md.
 
 ## [Unreleased]
 
+### Changed
+- An open page switches by itself when full access ends elsewhere (in another tab or app, or after a while without use), and a normal page switches to full mode after a full login in another tab.
+
 ## [4.0.0] - 2026-12-20
 
 ### Added
