@@ -1,5 +1,6 @@
 package ch.personalbudget.dev;
 
+import ch.personalbudget.security.Mode;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,9 +45,11 @@ class DevLoginTest {
     @Test
     void theTwoPasswordsOpenTheTwoModes() throws Exception {
         mvc.perform(get("/api/auth/session").cookie(login("demo-normal")))
-                .andExpect(status().isNoContent()).andExpect(header().string("X-Sso-Mode", "normal"));
+                .andExpect(status().isNoContent()).andExpect(header().string("X-Build", Mode.NORMAL.buildId()))
+                .andExpect(header().doesNotExist("X-Sso-Mode"));
         mvc.perform(get("/api/auth/session").cookie(login("demo-full")))
-                .andExpect(status().isNoContent()).andExpect(header().string("X-Sso-Mode", "full"));
+                .andExpect(status().isNoContent()).andExpect(header().string("X-Build", Mode.FULL.buildId()))
+                .andExpect(header().doesNotExist("X-Sso-Mode"));
     }
 
     @Test
@@ -62,7 +65,7 @@ class DevLoginTest {
         // no XSRF token: a plain form post, like /_sso/leave-full
         mvc.perform(post("/api/dev/leave-full").cookie(full).header("Referer", "http://localhost:8091/lohn?x=1"))
                 .andExpect(status().isSeeOther()).andExpect(header().string("Location", "/lohn?x=1"));
-        mvc.perform(get("/api/auth/session").cookie(full)).andExpect(header().string("X-Sso-Mode", "normal"));
+        mvc.perform(get("/api/auth/session").cookie(full)).andExpect(header().string("X-Build", Mode.NORMAL.buildId()));
     }
 
     @Test
