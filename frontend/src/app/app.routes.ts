@@ -1,8 +1,10 @@
 import { Routes } from '@angular/router';
 import { authGuard } from './core/auth.service';
+import { DEV_ROUTES } from './sso/dev-login';
 
 export const routes: Routes = [
-  { path: 'login', loadComponent: () => import('./pages/login').then((m) => m.LoginPage) },
+  // the dev build's login page (/login); none in a release, where the SSO service logs you in
+  ...DEV_ROUTES,
   {
     path: '',
     loadComponent: () => import('./pages/shell').then((m) => m.Shell),

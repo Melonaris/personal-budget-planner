@@ -2,8 +2,6 @@ package ch.personalbudget;
 
 import jakarta.servlet.http.Cookie;
 import ch.personalbudget.data.PeopleRepo;
-import ch.personalbudget.security.AuthService;
-import ch.personalbudget.security.SessionCookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -46,8 +44,6 @@ class ApiIntegrationTest {
     ch.personalbudget.data.ScenarioRepo scenarios;
     @Autowired
     ch.personalbudget.tax.TaxProfileService profiles;
-    @Autowired
-    AuthService auth;
 
     // ---- helpers ----
 
@@ -169,38 +165,9 @@ class ApiIntegrationTest {
     // ---- login and protection ----
 
     @Test
-    void demoModeOffersALoginWithoutCredentials() throws Exception {
-        mvc.perform(get("/api/auth/mode")).andExpect(status().isOk()).andExpect(jsonPath("$.demo").value(true));
-        Cookie s = demoLogin("{\"empty\":false}");
-        mvc.perform(get("/api/scenarios").cookie(s)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(org.hamcrest.Matchers.greaterThan(0)));
-
-        // the empty demo has a budget without any group except Sparen
-        Cookie empty = demoLogin("{\"empty\":true}");
-        mvc.perform(get("/api/employers").cookie(empty)).andExpect(jsonPath("$.length()").value(0));
-        // whatever was entered there is gone at the next empty demo login
-        mvc.perform(post("/api/employers").cookie(empty).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                .content(employerBody("Test AG"))).andExpect(status().isCreated());
-        Cookie again = demoLogin("{\"empty\":true}");
-        mvc.perform(get("/api/employers").cookie(again)).andExpect(jsonPath("$.length()").value(0));
-
-        // the filled demo comes back after the empty one, and then keeps what is entered in it
-        Cookie filled = demoLogin("{\"empty\":false}");
-        mvc.perform(get("/api/employers").cookie(filled)).andExpect(jsonPath("$[0].employer.name").value("Demo AG"));
-        mvc.perform(post("/api/accounts").cookie(filled).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"name\":\"Bleibt\"}")).andExpect(status().isCreated());
-        Cookie later = demoLogin("{\"empty\":false}");
-        mvc.perform(get("/api/accounts").cookie(later)).andExpect(jsonPath("$[?(@.name == 'Bleibt')]").isNotEmpty());
-        demoLogin("{\"empty\":true}");
-        Cookie fresh = demoLogin("{\"empty\":false}");
-        mvc.perform(get("/api/accounts").cookie(fresh)).andExpect(jsonPath("$[?(@.name == 'Bleibt')]").isEmpty());
-    }
-
-    private Cookie demoLogin(String body) throws Exception {
-        return mvc.perform(post("/api/auth/demo-login").with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                        .content(body))
-                .andExpect(status().isNoContent())
-                .andReturn().getResponse().getCookie(SessionCookie.NAME);
+    void theDemoDataIsThereAfterTheLogin() throws Exception {
+        mvc.perform(get("/api/employers").cookie(demo()))
+                .andExpect(jsonPath("$[?(@.employer.name == 'Demo AG')]").isNotEmpty());
     }
 
     @Test
@@ -219,7 +186,7 @@ class ApiIntegrationTest {
 
     @Test
     void wrongPasswordIsRejectedAndRightPasswordWorks() throws Exception {
-        mvc.perform(post("/api/auth/login").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/api/dev/login").with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"password\":\"wrong\"}")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/auth/session").cookie(demo())).andExpect(status().isNoContent());
     }

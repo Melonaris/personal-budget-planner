@@ -5,6 +5,10 @@ New entries go under "Unreleased"; the release script gives them the version and
 
 ## [Unreleased]
 
+### Changed
+- You log in once at the SSO service (sso.schwiede.ch) for all apps; the budget's own login page and password are gone.
+- "Abmelden" logs you out at the SSO service; after the next login you are back on the page you were on.
+
 ## [3.14.0] - 2026-12-17
 
 ### Changed

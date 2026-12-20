@@ -1,0 +1,10 @@
+# Changelog (full mode)
+
+Entries about what only full mode has. Only the full build contains this file and shows its entries on the changelog
+page, merged with CHANGELOG.md; nothing in CHANGELOG.md may hint at them. New entries go under "Unreleased"; the release
+script gives them the version and date, together with CHANGELOG.md.
+
+## [Unreleased]
+
+### Added
+- "Vollzugriff beenden" in the header ends full access and shows the same page again in normal mode.

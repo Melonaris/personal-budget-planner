@@ -1,6 +1,6 @@
 package ch.personalbudget;
 
-import ch.personalbudget.security.SessionCookie;
+import ch.personalbudget.dev.DevLogin;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -8,7 +8,6 @@ import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -24,13 +23,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * The whole application, started and stopped like in production, over real HTTP: the start (what it refuses and what it
- * creates), a session across a restart, and what the server does with forwarded headers. Test values only.
+ * creates) and CSRF with a logged-in browser. Test values only.
  */
 @Testcontainers
 class RunningAppTest {
-
-    private static final String PASSWORD = "test-only-pass-123";
-    private static final String HASH = new BCryptPasswordEncoder(4).encode(PASSWORD);
 
     @Container
     static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17");
@@ -55,10 +51,6 @@ class RunningAppTest {
         return new SpringApplicationBuilder(PersonalBudgetApplication.class).run(args.toArray(String[]::new));
     }
 
-    private ConfigurableApplicationContext startWithPassword() {
-        return start("--app.auth.password-hash=" + HASH);
-    }
-
     private boolean tableExists(String name) {
         return jdbc.sql("select to_regclass('public.' || :n) is not null").param("n", name).query(Boolean.class).single();
     }
@@ -80,35 +72,10 @@ class RunningAppTest {
     // ---- the start ----
 
     @Test
-    void itRefusesToStartWithoutAHashBeforeTouchingTheDatabase() {
-        assertThatThrownBy(() -> start("--app.auth.password-hash=")).hasStackTraceContaining("APP_PASSWORD_HASH is missing");
-        assertThat(migrated()).isFalse();
-    }
-
-    @Test
-    void itRefusesAPlaintextPasswordAndNeverRepeatsIt() {
-        assertThatThrownBy(() -> start("--app.auth.password-hash=my-plaintext-secret"))
-                .hasStackTraceContaining("APP_PASSWORD_HASH is not a valid bcrypt hash")
-                .satisfies(e -> {
-                    var trace = new java.io.StringWriter();
-                    e.printStackTrace(new java.io.PrintWriter(trace));
-                    assertThat(trace.toString()).doesNotContain("my-plaintext-secret");
-                });
-        assertThat(migrated()).isFalse();
-    }
-
-    @Test
-    void demoModeRefusesAnyOtherPasswordHash() {
-        assertThatThrownBy(() -> start("--spring.profiles.active=dev", "--app.auth.password-hash=" + HASH))
-                .hasStackTraceContaining("Demo mode refuses to start");
-        assertThat(migrated()).isFalse();
-    }
-
-    @Test
     void anEmptyDatabaseGetsABaseScenarioAndTheFirstUseOnce() {
-        startWithPassword().close();
+        start().close();
         String since = jdbc.sql("select value from app_settings where key='tasks_since'").query(String.class).single();
-        startWithPassword().close();
+        start().close();
         assertThat(jdbc.sql("select key from app_settings").query(String.class).list()).containsExactly("tasks_since");
         assertThat(jdbc.sql("select value from app_settings").query(String.class).single()).isEqualTo(since);
         assertThat(count("select count(*) from scenario")).isOne();
@@ -120,7 +87,7 @@ class RunningAppTest {
     void moreThanOneUserStopsTheStartAndChangesNothing() {
         migrateTo("26"); // as 1.3.0 left it: even the migration that is fine on its own is not applied
         jdbc.sql("insert into app_user (username, password_hash) values ('a','x'),('b','x')").update();
-        assertThatThrownBy(this::startWithPassword).hasStackTraceContaining("The database has 2 users")
+        assertThatThrownBy(() -> start()).hasStackTraceContaining("The database has 2 users")
                 .hasStackTraceContaining("Nothing was changed");
         assertThat(count("select count(*) from app_user")).isEqualTo(2);
         assertThat(tableExists("auth_session")).isFalse();
@@ -131,7 +98,7 @@ class RunningAppTest {
 
     @Test
     void demoModeRefusesADatabaseWithRealDataAndKeepsIt() {
-        startWithPassword().close();
+        start().close();
         assertThatThrownBy(() -> start("--spring.profiles.active=dev"))
                 .hasStackTraceContaining("holds data that is not demo data");
         assertThat(count("select count(*) from scenario")).isOne();
@@ -177,56 +144,36 @@ class RunningAppTest {
             return response;
         }
 
-        int login(String password, String... headers) throws Exception {
+        /** The dev login (src/dev is on the test classpath); in production the SSO service's token does this. */
+        int login(String password) throws Exception {
             if (!cookies.containsKey("XSRF-TOKEN")) {
                 send("GET", "/api/auth/session", null);
             }
-            return send("POST", "/api/auth/login", "{\"password\":\"%s\"}".formatted(password), headers).statusCode();
+            return send("POST", "/api/dev/login", "{\"password\":\"%s\"}".formatted(password)).statusCode();
         }
     }
 
     @Test
-    void aSessionSurvivesARestartAndLogoutEndsIt() throws Exception {
-        Browser browser;
-        try (var app = startWithPassword()) {
-            browser = new Browser(app);
-            assertThat(browser.login(PASSWORD)).isEqualTo(204);
-        }
-        String session = browser.cookies.get(SessionCookie.NAME);
-
-        try (var app = startWithPassword()) {
-            var restarted = new Browser(app);
-            restarted.cookies.putAll(browser.cookies);
-            assertThat(restarted.send("GET", "/api/auth/session", null).statusCode()).isEqualTo(204);
-            assertThat(restarted.send("GET", "/api/scenarios", null).body()).contains("Monatsbudget");
+    void csrfAndLogoutOverRealHttp() throws Exception {
+        try (var app = start("--app.sso.enabled=false")) {
+            var browser = new Browser(app);
+            assertThat(browser.send("GET", "/api/scenarios", null).statusCode()).isEqualTo(401);
+            assertThat(browser.login("wrong")).isEqualTo(401);
+            assertThat(browser.login("demo-normal")).isEqualTo(204);
+            String session = browser.cookies.get(DevLogin.COOKIE);
+            assertThat(browser.send("GET", "/api/auth/session", null).statusCode()).isEqualTo(204);
+            assertThat(browser.send("GET", "/api/scenarios", null).body()).contains("Monatsbudget");
 
             // CSRF over real HTTP: the cookie's token works again and again, without it a change is refused
-            assertThat(restarted.send("POST", "/api/accounts", "{\"name\":\"Eins\"}").statusCode()).isEqualTo(201);
-            assertThat(restarted.send("POST", "/api/accounts", "{\"name\":\"Zwei\"}").statusCode()).isEqualTo(201);
-            String token = restarted.cookies.remove("XSRF-TOKEN");
-            assertThat(restarted.send("POST", "/api/accounts", "{\"name\":\"Drei\"}").statusCode()).isEqualTo(403);
+            assertThat(browser.send("POST", "/api/accounts", "{\"name\":\"Eins\"}").statusCode()).isEqualTo(201);
+            assertThat(browser.send("POST", "/api/accounts", "{\"name\":\"Zwei\"}").statusCode()).isEqualTo(201);
+            String token = browser.cookies.remove("XSRF-TOKEN");
+            assertThat(browser.send("POST", "/api/accounts", "{\"name\":\"Drei\"}").statusCode()).isEqualTo(403);
 
-            restarted.cookies.put("XSRF-TOKEN", token);
-            assertThat(restarted.send("POST", "/api/auth/logout", null).statusCode()).isEqualTo(204);
-            restarted.cookies.put(SessionCookie.NAME, session);
-            assertThat(restarted.send("GET", "/api/auth/session", null).statusCode()).isEqualTo(401);
-        }
-    }
-
-    @Test
-    void theRateLimitUsesTheAddressTheFrontendForwards() throws Exception {
-        try (var app = startWithPassword()) {
-            var browser = new Browser(app); // 127.0.0.1, a private address like the frontend container
-            for (int i = 0; i < 5; i++) {
-                assertThat(browser.login("wrong-password-1", "X-Forwarded-For", "203.0.113.7")).isEqualTo(401);
-            }
-            assertThat(browser.login(PASSWORD, "X-Forwarded-For", "203.0.113.7")).isEqualTo(429);
-            // anything put in front of the last public address is not believed
-            assertThat(browser.login(PASSWORD, "X-Forwarded-For", "198.51.100.1, 203.0.113.7")).isEqualTo(429);
-            // X-Real-IP and Forwarded do not change who the client is
-            assertThat(browser.login(PASSWORD, "X-Forwarded-For", "203.0.113.7", "X-Real-IP", "198.51.100.2",
-                    "Forwarded", "for=198.51.100.3")).isEqualTo(429);
-            assertThat(browser.login(PASSWORD, "X-Forwarded-For", "203.0.113.8")).isEqualTo(204);
+            browser.cookies.put("XSRF-TOKEN", token);
+            assertThat(browser.send("POST", "/api/dev/logout", null).statusCode()).isEqualTo(204);
+            browser.cookies.put(DevLogin.COOKIE, session);
+            assertThat(browser.send("GET", "/api/auth/session", null).statusCode()).isEqualTo(401);
         }
     }
 }

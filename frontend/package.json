@@ -5,8 +5,12 @@
     "ng": "ng",
     "prestart": "node scripts/copy-changelog.mjs",
     "start": "ng serve",
+    "prestart:full": "node scripts/copy-changelog.mjs",
+    "start:full": "ng serve -c full --port 4201",
     "prebuild": "node scripts/copy-changelog.mjs",
     "build": "ng build",
+    "prebuild:full": "node scripts/copy-changelog.mjs",
+    "build:full": "ng build -c production,full",
     "watch": "ng build --watch --configuration development",
     "test": "ng test"
   },
