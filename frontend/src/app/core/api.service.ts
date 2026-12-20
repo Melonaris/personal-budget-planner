@@ -11,20 +11,6 @@ import {
 export class ApiService {
   private readonly http = inject(HttpClient);
 
-  // auth
-  /** Succeeds while the session is valid, otherwise 401. */
-  session(): Observable<void> { return this.http.get<void>('/api/auth/session'); }
-  login(password: string): Observable<void> {
-    return this.http.post<void>('/api/auth/login', { password });
-  }
-  authMode(): Observable<{ demo: boolean }> {
-    return this.http.get<{ demo: boolean }>('/api/auth/mode');
-  }
-  demoLogin(empty: boolean): Observable<void> {
-    return this.http.post<void>('/api/auth/demo-login', { empty });
-  }
-  logout(): Observable<void> { return this.http.post<void>('/api/auth/logout', {}); }
-
   // scenarios
   scenarios(): Observable<Scenario[]> { return this.http.get<Scenario[]>('/api/scenarios'); }
   scenario(id: number): Observable<ScenarioDetail> { return this.http.get<ScenarioDetail>(`/api/scenarios/${id}`); }

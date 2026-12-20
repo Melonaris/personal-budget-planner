@@ -1,7 +1,6 @@
 package ch.personalbudget;
 
-import ch.personalbudget.security.DemoPasswordGuard;
-import ch.personalbudget.security.SessionCookie;
+import ch.personalbudget.dev.DevLogin;
 import jakarta.servlet.http.Cookie;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
@@ -10,21 +9,24 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** Logs in through the API and returns the session cookie, for tests that need a logged-in request. */
+/**
+ * Logs in through the dev login (src/dev, on the test classpath; profile "dev" switches the SSO service off) and returns
+ * its session cookie, for tests about the API itself. The SSO service's token is tested in security/SsoTest.
+ */
 public final class TestLogin {
 
     private TestLogin() {
     }
 
-    /** The filled demo (profile "dev"). */
+    /** The demo data, normal mode. */
     public static Cookie demo(MockMvc mvc) throws Exception {
-        return login(mvc, DemoPasswordGuard.PASSWORD);
+        return login(mvc, "demo-normal");
     }
 
     public static Cookie login(MockMvc mvc, String password) throws Exception {
-        return mvc.perform(post("/api/auth/login").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+        return mvc.perform(post("/api/dev/login").with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"password\":\"%s\"}".formatted(password)))
                 .andExpect(status().isNoContent())
-                .andReturn().getResponse().getCookie(SessionCookie.NAME);
+                .andReturn().getResponse().getCookie(DevLogin.COOKIE);
     }
 }

@@ -1,9 +1,12 @@
-# For `docker build -f frontend/Dockerfile .` from the repository root: only frontend/ and CHANGELOG.md are used.
+# For `docker build -f frontend/Dockerfile .` from the repository root: only frontend/, CHANGELOG.md and
+# CHANGELOG.full.md are used.
 *
 !frontend/
 !CHANGELOG.md
+!CHANGELOG.full.md
 frontend/node_modules/
 frontend/dist/
+frontend/public-full/
 frontend/.angular/
 frontend/.vscode/
 frontend/Dockerfile
