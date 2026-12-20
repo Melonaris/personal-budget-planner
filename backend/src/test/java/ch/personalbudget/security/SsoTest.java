@@ -21,6 +21,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -59,9 +60,11 @@ class SsoTest {
         for (String mode : List.of("normal", "full")) {
             String token = TestSsoService.token(mode);
             mvc.perform(bearer(get("/api/scenarios"), token)).andExpect(status().isOk());
-            // the answer is the same in both modes and says nothing about them
+            // the answer names only the opaque id of the fitting frontend build, never the mode
             mvc.perform(bearer(get("/api/auth/session"), token))
-                    .andExpect(status().isNoContent()).andExpect(content().string(""));
+                    .andExpect(status().isNoContent()).andExpect(content().string(""))
+                    .andExpect(header().string("X-Build", Mode.valueOf(mode.toUpperCase()).buildId()))
+                    .andExpect(header().doesNotExist("X-Sso-Mode"));
         }
     }
 
@@ -78,7 +81,8 @@ class SsoTest {
                 TestSsoService.tokenOfAnotherKey("full"),
                 "not-a-token");
         for (String token : wrong) {
-            mvc.perform(bearer(get("/api/scenarios"), token)).andExpect(status().isUnauthorized());
+            mvc.perform(bearer(get("/api/scenarios"), token)).andExpect(status().isUnauthorized())
+                    .andExpect(header().doesNotExist("X-Build"));
         }
     }
 

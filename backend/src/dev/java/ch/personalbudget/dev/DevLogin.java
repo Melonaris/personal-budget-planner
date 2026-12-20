@@ -31,8 +31,8 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * DEV BUILD ONLY (-Pdev, src/dev): a login without the SSO service, for app.sso.enabled=false on this machine. The
  * passwords demo-normal and demo-full open the two modes; the sessions live in memory. A session gets the same
- * authority as the SSO service's token of its mode, and its answers carry X-Sso-Mode like the ones of the gitops nginx,
- * so the rest of the app (and the full frontend build) sees no difference. The release jar must never contain this
+ * authority as the SSO service's token of its mode, so the rest of the app (X-Build included) sees no difference.
+ * /api/dev/check tells the local proxy the mode (X-Sso-Mode), as the SSO service tells the gitops nginx. The release jar must never contain this
  * class (backend/Dockerfile checks it).
  */
 @Configuration
@@ -42,7 +42,7 @@ public class DevLogin {
     public static final String COOKIE = "budget_dev_session";
     static final String NORMAL_PASSWORD = "demo-normal";
     static final String FULL_PASSWORD = "demo-full";
-    /** The header the gitops nginx puts on every answer of a site behind the SSO service. */
+    /** The header the SSO service's check answers the gitops nginx with; here the answer of /api/dev/check. */
     static final String MODE_HEADER = "X-Sso-Mode";
     /** A native form post like the SSO service's /_sso/leave-full: it carries no XSRF header. */
     static final String LEAVE_FULL = "/api/dev/leave-full";
@@ -85,6 +85,11 @@ public class DevLogin {
         return cookie("", 0);
     }
 
+    /** The session's mode, for /api/dev/check. */
+    Optional<Mode> mode(HttpServletRequest request) {
+        return read(request).map(sessions::get);
+    }
+
     /** Full → normal; the session stays. Nothing happens without a full session. */
     void leaveFull(HttpServletRequest request) {
         read(request).ifPresent(id -> sessions.computeIfPresent(id, (k, m) -> Mode.NORMAL));
@@ -114,7 +119,6 @@ public class DevLogin {
                     context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated("dev", null,
                             List.of(new SimpleGrantedAuthority(mode.get().role()))));
                     SecurityContextHolder.setContext(context);
-                    response.setHeader(MODE_HEADER, mode.get().name().toLowerCase());
                 }
                 chain.doFilter(request, response);
             }

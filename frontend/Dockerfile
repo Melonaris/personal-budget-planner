@@ -21,7 +21,8 @@ RUN node scripts/copy-changelog.mjs \
 RUN if [ "$NG_NORMAL" = production ]; then \
       if grep -rqE 'demo-normal|demo-full|/api/dev/|app-dev-login|login-enabled' dist/frontend dist/frontend-full; then \
         echo 'The dev login is in a release bundle' >&2; exit 1; fi; \
-      if grep -rqiE 'leave-full|vollzugriff|x-sso-mode|sso_mode|full access|full mode|changelog\.full' dist/frontend \
+      full_id=$(sed -nE "s/.*BUILD_ID = '([0-9a-f]+)'.*/\1/p" src/app/sso/build-id.full.ts); \
+      if [ -z "$full_id" ] || grep -rqiE "leave-full|vollzugriff|x-sso-mode|sso_mode|full access|full mode|changelog\.full|$full_id" dist/frontend \
          || [ -e dist/frontend/browser/CHANGELOG.full.md ]; then \
         echo 'The normal bundle contains something of full mode' >&2; exit 1; fi; \
       if ! grep -rq '/_sso/leave-full' dist/frontend-full || [ ! -e dist/frontend-full/browser/CHANGELOG.full.md ]; then \

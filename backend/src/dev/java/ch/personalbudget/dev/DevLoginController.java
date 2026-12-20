@@ -62,11 +62,13 @@ public class DevLoginController {
 
     /**
      * For the local compose proxy (dev/proxy.conf), which picks the frontend build by the mode like the gitops nginx:
-     * always 204, with X-Sso-Mode (set by {@link DevLogin}) only for a dev session.
+     * always 204, with X-Sso-Mode only for a dev session. The proxy keeps that header from the browser.
      */
     @GetMapping("/check")
-    public ResponseEntity<Void> check() {
-        return ResponseEntity.noContent().build();
+    public ResponseEntity<Void> check(HttpServletRequest request) {
+        var answer = ResponseEntity.noContent();
+        devLogin.mode(request).ifPresent(m -> answer.header(DevLogin.MODE_HEADER, m.name().toLowerCase()));
+        return answer.build();
     }
 
     /** Only the path of the Referer, so the answer can only lead to a page of this site. */

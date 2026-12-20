@@ -86,8 +86,8 @@
                   "with": "src/app/sso/header-extras.full.ts"
                 },
                 {
-                  "replace": "src/app/sso/session-watch.ts",
-                  "with": "src/app/sso/session-watch.full.ts"
+                  "replace": "src/app/sso/build-id.ts",
+                  "with": "src/app/sso/build-id.full.ts"
                 },
                 {
                   "replace": "src/app/sso/changelog-extra.ts",
@@ -163,8 +163,8 @@
                   "with": "src/app/sso/header-extras.full.ts"
                 },
                 {
-                  "replace": "src/app/sso/session-watch.ts",
-                  "with": "src/app/sso/session-watch.full.ts"
+                  "replace": "src/app/sso/build-id.ts",
+                  "with": "src/app/sso/build-id.full.ts"
                 },
                 {
                   "replace": "src/app/sso/changelog-extra.ts",
@@ -186,8 +186,8 @@
                   "with": "src/app/sso/header-extras.full.ts"
                 },
                 {
-                  "replace": "src/app/sso/session-watch.ts",
-                  "with": "src/app/sso/session-watch.full.ts"
+                  "replace": "src/app/sso/build-id.ts",
+                  "with": "src/app/sso/build-id.full.ts"
                 },
                 {
                   "replace": "src/app/sso/changelog-extra.ts",
