@@ -81,6 +81,20 @@ Open `http://localhost:8091` and log in with `demo-normal` or `demo-full` (the d
 - Everything is bound to `127.0.0.1`, because the dev passwords are public. `DEMO_PORT` (8091) and `DEMO_DB_PORT`
   (5434) change the ports.
 
+### Primary color
+
+The app takes its primary color from the CSS variable `--hue` (an oklch hue, 0-360), which the page loads from
+`/_sso/theme.css`. In production the gateway nginx answers that path (set in `schwiede-gitops`). In development the
+property `app.theme.hue` (env `APP_THEME_HUE`) sets it, and the backend serves the file; unset, the path is 404 and
+the app is neutral grey. The logo and the tab icon take the same color (`favicon.ico`, a static file,
+is always grey). Anything but a number from 0 to 360 stops the start. For the demo (or put it into `.env`):
+
+```powershell
+$env:APP_THEME_HUE = "155"; docker compose up -d
+```
+
+For a backend from source set the same variable before `spring-boot:run`.
+
 ### Backend or frontend from source, SSO off
 
 ```powershell

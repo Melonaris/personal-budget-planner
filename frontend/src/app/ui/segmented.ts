@@ -39,7 +39,7 @@ export interface SegmentedOption { value: string; labelKey: string; icon?: 'list
     }
     button, button:hover:not(:disabled) {
       position: relative; min-height: 38px; padding: 0 1rem; border: none; border-radius: 8px;
-      background: transparent; color: var(--primary); font-weight: 600; white-space: nowrap; transition: color .25s ease;
+      background: transparent; color: var(--primary-dark); font-weight: 600; white-space: nowrap; transition: color .25s ease;
     }
     button:hover:not(:disabled) { color: var(--primary-dark); }
     button.on, button.on:hover:not(:disabled) { color: #fff; }

@@ -207,7 +207,7 @@ export class CreditsPage {
   private toChart(v: CreditView, c: CreditCurve): Curve {
     const points = c.points.map((p) => ({ x: monthIndex(p.month), y: p.balance }));
     return {
-      series: [{ name: v.credit.name, color: '#2a6ebb', parts: [{ points, dashed: false }] }],
+      series: [{ name: v.credit.name, color: 'var(--primary)', parts: [{ points, dashed: false }] }],
       marks: [{ x: monthIndex(c.repaymentStart), label: this.translate.instant('charts.repaymentStart') }],
     };
   }

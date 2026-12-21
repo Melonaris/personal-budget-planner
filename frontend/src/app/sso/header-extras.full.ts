@@ -17,7 +17,7 @@ import { DEV_LOGIN } from './dev-login.token';
   styles: `
     :host, form { display: contents; }
     button { background: transparent; color: #fff; border-color: rgba(255, 255, 255, .7); }
-    button:hover:not(:disabled) { background: rgba(255, 255, 255, .15); }
+    button:hover:not(:disabled) { background: var(--primary-dark); }
   `,
 })
 class LeaveFull {

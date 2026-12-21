@@ -155,6 +155,30 @@ class RunningAppTest {
     }
 
     @Test
+    void theThemeStylesheetNeedsNoLoginAndExistsOnlyWithAHue() throws Exception {
+        try (var app = start("--app.theme.hue=155")) {
+            var css = new Browser(app).send("GET", "/_sso/theme.css", null);
+            assertThat(css.statusCode()).isEqualTo(200);
+            assertThat(css.body()).isEqualTo(":root { --hue: 155; }\n");
+            assertThat(css.headers().firstValue("Content-Type")).hasValueSatisfying(t -> assertThat(t).startsWith("text/css"));
+            assertThat(css.headers().allValues("Cache-Control")).containsExactly("no-store");
+        }
+        // unset and empty (compose passes an empty variable through) are the same
+        for (String[] args : new String[][] {{}, {"--app.theme.hue="}}) {
+            try (var app = start(args)) {
+                assertThat(new Browser(app).send("GET", "/_sso/theme.css", null).statusCode()).isEqualTo(404);
+            }
+        }
+    }
+
+    @Test
+    void anInvalidHueStopsTheStart() {
+        for (String hue : List.of("green", "NaN", "-1", "360.5")) {
+            assertThatThrownBy(() -> start("--app.theme.hue=" + hue)).hasStackTraceContaining("app.theme");
+        }
+    }
+
+    @Test
     void csrfAndLogoutOverRealHttp() throws Exception {
         try (var app = start("--app.sso.enabled=false")) {
             var browser = new Browser(app);
