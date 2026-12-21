@@ -5,6 +5,8 @@ New entries go under "Unreleased"; the release script gives them the version and
 
 ## [Unreleased]
 
+## [4.1.0] - 2026-12-21
+
 ### Changed
 - The app has a new logo, a wallet, in the header and as the tab icon.
 - The app and its logo have their own color, set where it runs; without a setting both are grey.
