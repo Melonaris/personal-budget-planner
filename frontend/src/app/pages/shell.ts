@@ -7,6 +7,7 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { AuthService } from '../core/auth.service';
 import { TaskService } from '../core/tasks';
 import { AppFooter } from '../ui/app-footer';
+import { LOGO_RADIUS, LOGO_SYMBOL_TRANSFORM, WALLET_PATH } from '../ui/wallet';
 import { HEADER_EXTRAS } from '../sso/header-extras';
 
 /**
@@ -18,7 +19,13 @@ import { HEADER_EXTRAS } from '../sso/header-extras';
   imports: [AppFooter, NgComponentOutlet, RouterOutlet, RouterLink, RouterLinkActive, TranslatePipe],
   template: `
     <header class="top">
-      <a class="brand" routerLink="/budget">{{ 'app.title' | translate }}</a>
+      <a class="brand" routerLink="/budget">
+        <svg class="logo" viewBox="0 0 256 256" aria-hidden="true">
+          <rect width="256" height="256" [attr.rx]="logo.radius" />
+          <path [attr.transform]="logo.transform" [attr.d]="logo.path" />
+        </svg>
+        {{ 'app.title' | translate }}
+      </a>
       <nav class="desktop-nav" [attr.aria-label]="'nav.main' | translate">
         <a routerLink="/budget" routerLinkActive="active">{{ 'nav.budget' | translate }}</a>
         <a routerLink="/kredite" routerLinkActive="active">{{ 'nav.credits' | translate }}</a>
@@ -65,22 +72,25 @@ import { HEADER_EXTRAS } from '../sso/header-extras';
   styles: `
     :host { display: flex; flex-direction: column; min-height: 100vh; }
     .top { display: flex; align-items: center; gap: 1rem; padding: .5rem 1rem; background: var(--primary); color: #fff; position: sticky; top: 0; z-index: 5; }
-    .brand { color: #fff; font-weight: 700; text-decoration: none; font-size: 1.1rem; }
+    .brand { color: #fff; font-weight: 700; text-decoration: none; font-size: 1.1rem; display: inline-flex; align-items: center; gap: .5rem; }
+    .logo { flex: none; width: 28px; height: 28px; }
+    .logo rect { fill: #fff; }
+    .logo path { fill: var(--primary); }
     .desktop-nav { display: flex; gap: .1rem; min-width: 0; }
     .desktop-nav a { color: #fff; text-decoration: none; padding: .55rem .6rem; border-radius: 8px; white-space: nowrap; font-size: .95rem; min-height: var(--tap); display: inline-flex; align-items: center; }
-    .desktop-nav a:hover { background: rgba(255, 255, 255, .12); }
-    .desktop-nav a.active { background: rgba(255, 255, 255, .2); font-weight: 600; }
+    .desktop-nav a:hover { background: var(--primary-dark); }
+    .desktop-nav a.active { background: var(--primary-dark); font-weight: 600; }
     .logout { display: contents; }
     .top button { background: transparent; color: #fff; border-color: rgba(255, 255, 255, .7); }
-    .top button:hover:not(:disabled) { background: rgba(255, 255, 255, .15); }
+    .top button:hover:not(:disabled) { background: var(--primary-dark); }
     .badge { display: inline-block; min-width: 1.3rem; margin-left: .35rem; padding: 0 .35rem; border-radius: 999px; background: #c0392b; color: #fff; font-size: .75rem; font-weight: 700; line-height: 1.3rem; text-align: center; }
     main { flex: 1; width: 100%; max-width: 1120px; margin: 0 auto; padding: 1rem; }
     .tabbar { display: none; }
     .more { position: relative; display: inline-flex; }
     .more-btn { min-height: var(--tap); padding: .3rem .8rem; font-size: 1.3rem; line-height: 1; border-radius: 8px; border: none; }
     .desktop-nav .more-btn { background: transparent; color: #fff; border: none; }
-    .desktop-nav .more-btn:hover:not(:disabled) { background: rgba(255, 255, 255, .12); }
-    .desktop-nav .more-btn.active { background: rgba(255, 255, 255, .2); }
+    .desktop-nav .more-btn:hover:not(:disabled) { background: var(--primary-dark); }
+    .desktop-nav .more-btn.active { background: var(--primary-dark); }
     .menu { position: absolute; top: 100%; right: 0; margin-top: .3rem; min-width: 11rem; background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 20px rgba(0, 0, 0, .15); padding: .3rem; display: flex; flex-direction: column; z-index: 10; }
     .menu.up { top: auto; bottom: 100%; margin: 0 0 .3rem; }
     .menu a { color: var(--text); text-decoration: none; padding: .6rem .8rem; border-radius: 8px; white-space: nowrap; }
@@ -105,6 +115,7 @@ import { HEADER_EXTRAS } from '../sso/header-extras';
 })
 export class Shell {
   protected readonly auth = inject(AuthService);
+  protected readonly logo = { path: WALLET_PATH, radius: LOGO_RADIUS, transform: LOGO_SYMBOL_TRANSFORM };
   /** Buttons only some builds have; none in this one means nothing at all in the page. */
   protected readonly extras = HEADER_EXTRAS;
   protected readonly tasks = inject(TaskService);

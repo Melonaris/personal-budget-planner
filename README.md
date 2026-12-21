@@ -13,7 +13,7 @@ Stack: Java 21 + Spring Boot 4 (backend), Angular 22 (frontend), PostgreSQL. `do
 | `develop` | The integration branch. It takes finished `feature/*` branches, no commits. |
 | `feature/<name>` | One piece of work, started from `develop`. Tests must pass before it is finished. |
 
-Once per clone: `sh scripts/setup-git-flow.sh` (git flow config, `merge.ff=false` and the hooks in `.githooks/`:
+Once per clone: `sh scripts/setup-git-flow.sh` (git flow config, `merge.ff=false` and the hooks of release-tools:
 `pre-commit` refuses commits on `main` / `develop`, `pre-merge-commit` refuses merging anything but `release/*`,
 `hotfix/*` or `origin/main` into `main`, `pre-push` refuses a tag whose commit is not on `main`). Hooks work only in
 a set-up clone, can be skipped with `--no-verify` and do not see a fast-forward (`git merge --ff` / `--ff-only`).
@@ -27,6 +27,9 @@ Run `./mvnw test` (backend) and `npx ng test --watch=false` (frontend) before fi
 A feature or fix the user can notice also adds a line to [CHANGELOG.md](CHANGELOG.md) under `Unreleased`, on its own
 branch (`### Added`, `### Changed` or `### Fixed`; see CLAUDE.md).
 Versions are only made by `scripts/release.sh` (see "Release"). Never tag by hand.
+The branching rules, the hooks and the release script are shared with my other projects and live in
+`~/dev/git/tools/release-tools` (set `RELEASE_TOOLS` if it is elsewhere); `scripts/release.sh` and
+`scripts/setup-git-flow.sh` only call it, and `release.conf` holds what is budget's own (the three images).
 Never committed (see `.gitignore`): `.env`, the original spreadsheet, logs, backups and build output.
 
 ## Status
@@ -77,6 +80,20 @@ Open `http://localhost:8091` and log in with `demo-normal` or `demo-full` (the d
 - The footer shows `development-SNAPSHOT`.
 - Everything is bound to `127.0.0.1`, because the dev passwords are public. `DEMO_PORT` (8091) and `DEMO_DB_PORT`
   (5434) change the ports.
+
+### Primary color
+
+The app takes its primary color from the CSS variable `--hue` (an oklch hue, 0-360), which the page loads from
+`/_sso/theme.css`. In production the gateway nginx answers that path (set in `schwiede-gitops`). In development the
+property `app.theme.hue` (env `APP_THEME_HUE`) sets it, and the backend serves the file; unset, the path is 404 and
+the app is neutral grey. The logo and the tab icon take the same color (`favicon.ico`, a static file,
+is always grey). Anything but a number from 0 to 360 stops the start. For the demo (or put it into `.env`):
+
+```powershell
+$env:APP_THEME_HUE = "155"; docker compose up -d
+```
+
+For a backend from source set the same variable before `spring-boot:run`.
 
 ### Backend or frontend from source, SSO off
 

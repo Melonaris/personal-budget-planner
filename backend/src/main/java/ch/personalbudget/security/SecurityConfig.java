@@ -5,9 +5,11 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import ch.personalbudget.web.ThemeController;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -26,7 +28,8 @@ import java.util.List;
 
 /**
  * Who is logged in is decided by exactly one {@link LoginMethod}: the SSO service's token in the release build. No HTTP
- * session, no form login, no basic auth. Everything under /api needs a login in either mode, except the health check.
+ * session, no form login, no basic auth. Everything under /api needs a login in either mode, except the health check; the
+ * theme stylesheet is open too.
  */
 @Configuration
 @EnableConfigurationProperties(SsoProperties.class)
@@ -48,7 +51,9 @@ public class SecurityConfig {
                 .authorizeHttpRequests(a -> {
                     // error pages of requests that already passed the checks (otherwise a 500 would look like a 401)
                     a.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-                            .requestMatchers("/actuator/health").permitAll();
+                            .requestMatchers("/actuator/health").permitAll()
+                            // the hue only, also for a page that is not logged in yet
+                            .requestMatchers(HttpMethod.GET, ThemeController.PATH).permitAll();
                     if (login.openPaths().length > 0) {
                         a.requestMatchers(login.openPaths()).permitAll();
                     }

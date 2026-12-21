@@ -263,7 +263,7 @@ export class PositionDetail {
     } else {
       part = { points: since(this.past(), this.from()), dashed: false };
     }
-    return [{ name: this.translate.instant('detail.balance'), color: '#1f4e79', parts: [part] }];
+    return [{ name: this.translate.instant('detail.balance'), color: 'var(--primary)', parts: [part] }];
   });
   protected readonly hasChart = computed(() => this.chartSeries()[0].parts.reduce((n, p) => n + p.points.length, 0) > 1);
   /** A forecast of more than three years: the axis names only the years. */
