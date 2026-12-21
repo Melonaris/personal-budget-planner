@@ -42,17 +42,17 @@ const DAYS = new Intl.DateTimeFormat('de-CH', { day: 'numeric', month: 'short' }
           <text [attr.x]="W - F.right" [attr.y]="py(r.y) - 5" text-anchor="end" class="tick">{{ r.label }}</text>
         }
         @if (area() && series().length > 0) {
-          <path [attr.d]="areaPath()" [attr.fill]="series()[0].color" class="area" />
+          <path [attr.d]="areaPath()" [style.fill]="series()[0].color" class="area" />
         }
         @for (s of series(); track s.name) {
           @for (p of s.parts; track $index) {
-            <path [attr.d]="path(p)" [attr.stroke]="s.color" [attr.stroke-dasharray]="p.dashed ? '7 6' : null" class="line" />
+            <path [attr.d]="path(p)" [style.stroke]="s.color" [attr.stroke-dasharray]="p.dashed ? '7 6' : null" class="line" />
           }
         }
         @if (hoverX() !== null) {
           <line [attr.x1]="px(hoverX()!)" [attr.x2]="px(hoverX()!)" [attr.y1]="F.top" [attr.y2]="H - F.bottom" class="cross" />
           @for (v of hoverValues(); track v.name) {
-            <circle [attr.cx]="px(hoverX()!)" [attr.cy]="py(v.value)" r="5" [attr.fill]="v.color" class="dot" />
+            <circle [attr.cx]="px(hoverX()!)" [attr.cy]="py(v.value)" r="5" [style.fill]="v.color" class="dot" />
           }
         }
       </svg>

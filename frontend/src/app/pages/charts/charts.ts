@@ -233,7 +233,7 @@ const HORIZONS: Horizon[] = ['THIS_YEAR', 'NEXT_YEAR', 'FIVE_YEARS'];
     .bars li { display: grid; grid-template-columns: minmax(6rem, 11rem) 1fr auto; align-items: center; gap: .6rem; }
     .bars .name { overflow-wrap: anywhere; }
     .track { display: block; height: 16px; }
-    .fill { display: block; height: 100%; min-width: 2px; background: #2a6ebb; border-radius: 0 4px 4px 0; }
+    .fill { display: block; height: 100%; min-width: 2px; background: var(--primary); border-radius: 0 4px 4px 0; }
     .value { white-space: nowrap; }
     .legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .4rem 1.1rem; }
     .sw { display: inline-block; width: .8rem; height: .8rem; border-radius: 50%; margin-right: .4rem; }
@@ -332,7 +332,7 @@ export class ChartsPage {
   protected readonly creditSeries = computed<LineSeries[]>(() => {
     const cv = this.curve();
     const name = this.credits().find((c) => c.credit.id === this.creditId())?.credit.name ?? '';
-    return cv ? [{ name, color: COLORS[0], parts: [{ points: cv.points.map((p) => ({ x: monthIndex(p.month), y: p.balance })), dashed: false }] }] : [];
+    return cv ? [{ name, color: 'var(--primary)', parts: [{ points: cv.points.map((p) => ({ x: monthIndex(p.month), y: p.balance })), dashed: false }] }] : [];
   });
 
   protected readonly creditMarks = computed<VMark[]>(() => {

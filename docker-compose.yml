@@ -43,6 +43,7 @@ services:
         restart: true   # a new database is empty: start again, so it is migrated and seeded
     environment:
       SPRING_PROFILES_ACTIVE: dev
+      APP_THEME_HUE: ${APP_THEME_HUE:-}   # primary color, 0-360; empty: grey
       APP_SSO_ENABLED: "false"   # the dev login instead of the SSO service
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/budget_demo
       SPRING_DATASOURCE_USERNAME: budget
