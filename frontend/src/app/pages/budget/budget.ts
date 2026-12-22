@@ -276,19 +276,19 @@ export class BudgetPage {
     this.loading.set(false);
   }
 
-  /** Reloads the selected scenario and its calculation (after every change). */
-  protected async loadSelected(): Promise<void> {
+  /** Reloads the selected scenario and its calculation (after every change). `background`: not because of the user. */
+  protected async loadSelected(background = false): Promise<void> {
     const id = this.selectedId();
     if (id === null) { return; }
     const [detail, calc] = await Promise.all([
-      firstValueFrom(this.api.scenario(id)),
-      firstValueFrom(this.api.calculation(id)).then(
+      firstValueFrom(this.api.scenario(id, background)),
+      firstValueFrom(this.api.calculation(id, background)).then(
         (c) => ({ ok: c as Calculation | null, error: null as string | null }),
         (e) => ({ ok: null, error: errorCode(e) }),
       ),
     ]);
     const partial = ['NO_TAX_TABLE', 'NO_MUNICIPALITY'].includes(calc.error ?? '')
-      ? await firstValueFrom(this.api.calculationWithoutTax(id)).catch(() => null)
+      ? await firstValueFrom(this.api.calculationWithoutTax(id, background)).catch(() => null)
       : null;
     if (this.selectedId() !== id) { return; } // another budget was picked meanwhile
     this.detail.set(detail);
@@ -296,16 +296,16 @@ export class BudgetPage {
     this.calc.set(calc.ok);
     this.calcError.set(calc.error);
     this.scenarios.update((list) => list.map((s) => (s.id === detail.scenario.id ? detail.scenario : s)));
-    void this.checkTax(id);
+    void this.checkTax(id, background);
   }
 
   /** Asks for the state of the tax table and keeps asking while it loads; then the result is calculated again. */
-  private async checkTax(id: number): Promise<void> {
+  private async checkTax(id: number, background: boolean): Promise<void> {
     clearTimeout(this.taxTimer);
     const request = ++this.taxRequest;
     let status: TaxStatus | null = null;
     try {
-      status = await firstValueFrom(this.api.taxStatus(id));
+      status = await firstValueFrom(this.api.taxStatus(id, background));
     } catch {
       // only a hint: without an answer the page stays as it is, and a running load is asked about again
     }
@@ -313,9 +313,9 @@ export class BudgetPage {
     const wasLoading = this.taxLoading() !== null;
     if (status) { this.taxStatus.set({ scenarioId: id, status }); }
     if (this.taxLoading()) {
-      this.taxTimer = setTimeout(() => void this.checkTax(id), TAX_POLL_MS);
+      this.taxTimer = setTimeout(() => void this.checkTax(id, true), TAX_POLL_MS);
     } else if (wasLoading) {
-      await this.loadSelected();
+      await this.loadSelected(true);
     }
   }
 

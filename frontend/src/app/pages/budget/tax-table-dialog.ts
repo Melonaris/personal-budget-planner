@@ -90,26 +90,35 @@ export class TaxTableDialog implements OnInit, OnDestroy {
   protected readonly error = signal<string | null>(null);
   protected readonly retryMessage = signal<string | null>(null);
   protected readonly busy = signal(false);
-  private timer: ReturnType<typeof setInterval> | null = null;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private destroyed = false;
 
   async ngOnInit(): Promise<void> {
-    // while the table is fetched in the background, show the progress
-    this.timer = setInterval(() => void this.load(), 3000);
-    await this.load();
+    await this.load(false);
   }
 
   ngOnDestroy(): void {
-    if (this.timer !== null) { clearInterval(this.timer); }
+    this.destroyed = true;
+    clearTimeout(this.timer);
   }
 
-  private async load(): Promise<void> {
+  /**
+   * Loads the table and its progress, and again every 3 s until the table is complete (also after an error or "try
+   * again"). `background`: asked by the timer, not because of the user.
+   */
+  private async load(background: boolean): Promise<void> {
+    let complete = false;
     try {
-      this.preview.set(await firstValueFrom(this.api.previewTaxTable(this.scenarioId(), this.query())));
-      this.status.set(await firstValueFrom(this.api.previewTaxStatus(this.scenarioId(), this.query())));
+      // the status first: once it says complete, the table asked for after it is the final one
+      const status = await firstValueFrom(this.api.previewTaxStatus(this.scenarioId(), this.query(), background));
+      this.preview.set(await firstValueFrom(this.api.previewTaxTable(this.scenarioId(), this.query(), background)));
+      this.status.set(status);
       this.error.set(null);
+      complete = status.state === 'OK';
     } catch (e) {
       this.error.set(this.translate.instant('error.' + errorCode(e)));
     }
+    if (!complete && !this.destroyed) { this.timer = setTimeout(() => void this.load(true), 3000); }
   }
 
   protected async retry(): Promise<void> {
