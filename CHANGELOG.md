@@ -5,6 +5,11 @@ New entries go under "Unreleased"; the release script gives them the version and
 
 ## [Unreleased]
 
+## [4.2.1] - 2026-12-22
+
+### Fixed
+- An open page that waits for tax data no longer keeps you logged in: only what you do yourself counts as activity. Before, an open tax table did this for as long as it was open.
+
 ## [4.2.0] - 2026-12-22
 
 ### Added

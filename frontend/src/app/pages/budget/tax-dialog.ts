@@ -1,4 +1,4 @@
-import { Component, DestroyRef, OnChanges, OnInit, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, OnChanges, OnInit, SimpleChanges, inject, input, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { TranslatePipe } from '@ngx-translate/core';
@@ -160,17 +160,18 @@ export class TaxSection implements OnInit, OnChanges {
     });
     this.form.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => void this.loadStatus());
     // the fetch runs in the background: keep asking until the data is complete
-    const timer = setInterval(() => void this.loadStatus(), 3000);
+    const timer = setInterval(() => void this.loadStatus(true), 3000);
     this.destroyRef.onDestroy(() => clearInterval(timer));
     void this.loadStatus();
     void this.loadWealth();
     this.municipalities.set(await firstValueFrom(this.api.municipalities()));
   }
 
-  ngOnChanges(): void {
+  ngOnChanges(changes: SimpleChanges): void {
     // the year is typed in the surrounding dialog; before ngOnInit the form does not hold the scenario yet
     if (this.statusKey !== '') {
-      void this.loadStatus();
+      // only the year is the user's; a new scenario object comes from the budget page reloading behind the dialog
+      void this.loadStatus(!changes['year']);
       void this.loadWealth();
     }
   }
@@ -200,7 +201,8 @@ export class TaxSection implements OnInit, OnChanges {
     };
   }
 
-  private async loadStatus(): Promise<void> {
+  /** `background`: asked by the page itself, not because of the user. */
+  private async loadStatus(background = false): Promise<void> {
     const query = this.query();
     const key = JSON.stringify(query);
     // complete data does not change any more
@@ -209,7 +211,7 @@ export class TaxSection implements OnInit, OnChanges {
     this.statusKey = key;
     if (!query) { return; }
     try {
-      const status = await firstValueFrom(this.api.previewTaxStatus(this.scenario().id, query));
+      const status = await firstValueFrom(this.api.previewTaxStatus(this.scenario().id, query, background));
       // an answer for inputs that were changed meanwhile is dropped
       if (key === this.statusKey) { this.status.set(status); }
     } catch {
