@@ -1,9 +1,10 @@
-import { Component, HostListener, computed, inject, signal } from '@angular/core';
+import { Component, ElementRef, HostListener, computed, effect, inject, signal } from '@angular/core';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService, errorCode } from '../../core/api.service';
 import { ChfPipe } from '../../core/chf.pipe';
 import { Deduction, EmployerView, SalaryChange, SalaryChangeView } from '../../core/models';
+import { TabContext } from '../../core/tab-context';
 import { TaskService, taskParams } from '../../core/tasks';
 import { Segmented, SegmentedOption } from '../../ui/segmented';
 import { ChangeDialog } from './change-dialog';
@@ -84,9 +85,9 @@ function localToday(): string {
         </div>
       </section>
 
-      <section class="card stack" aria-labelledby="hist-h">
+      <section class="card stack" [attr.aria-labelledby]="tab.uid('hist-h')">
         <div class="row">
-          <h2 id="hist-h" class="grow">{{ 'salary.history' | translate }}</h2>
+          <h2 [id]="tab.uid('hist-h')" class="grow">{{ 'salary.history' | translate }}</h2>
           <button type="button" class="secondary icon-btn" (click)="dialog.set({ change: null })"
                   [attr.aria-label]="'salary.new' | translate" [title]="'salary.new' | translate"><svg class="plus" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
           <app-segmented [options]="viewOptions" [label]="'salary.viewLabel' | translate" [(value)]="mode" />
@@ -148,9 +149,9 @@ function localToday(): string {
         }
       </section>
 
-      <section class="card stack" aria-labelledby="ded-h">
+      <section class="card stack" [attr.aria-labelledby]="tab.uid('ded-h')">
         <div class="row">
-          <h2 id="ded-h">{{ 'deduction.title' | translate }}</h2>
+          <h2 [id]="tab.uid('ded-h')">{{ 'deduction.title' | translate }}</h2>
           @if (deductionNow(); as d) { <span class="chip">{{ 'deduction.validSince' | translate: { date: dateText(d.validFrom) } }}</span> }
           <span class="grow"></span>
           <button type="button" class="secondary icon-btn" (click)="deductionDialog.set(true)" [disabled]="!deductionNow()"
@@ -217,6 +218,7 @@ function localToday(): string {
     .menu button.delete { color: var(--danger); }
     .menu button.delete:hover:not(:disabled) { background: var(--danger-soft); color: var(--danger); }
     .scroll { overflow-x: auto; }
+    @container (max-width: 520px) { table.grid th, table.grid td { padding: .5rem .3rem; font-size: .9rem; } }
     .chart { width: 100%; height: auto; max-height: 260px; }
     .axis { stroke: var(--line); stroke-width: 1; }
     .line { fill: none; stroke: var(--primary); stroke-width: 2.5; }
@@ -235,7 +237,9 @@ function localToday(): string {
 })
 export class SalaryPage {
   private readonly api = inject(ApiService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly translate = inject(TranslateService);
+  protected readonly tab = inject(TabContext);
   protected readonly tasks = inject(TaskService);
   protected readonly params = taskParams;
 
@@ -289,6 +293,14 @@ export class SalaryPage {
   ];
 
   constructor() {
+    effect(() => {
+      const id = this.employerId();
+      if (id !== null) { this.tab.setRef(id); }
+    });
+    this.tab.onStale(() => {
+      void this.tasks.refresh();
+      void this.init();
+    });
     void this.tasks.refresh();
     void this.init();
   }
@@ -308,14 +320,19 @@ export class SalaryPage {
     ]);
     this.employers.set(employers);
     this.views.set(views);
-    const wanted = select ?? this.employerId();
+    const wanted = select ?? this.employerId() ?? this.tab.ref();
     this.employerId.set(employers.find((e) => e.employer.id === wanted)?.employer.id ?? employers[0]?.employer.id ?? null);
+  }
+
+  /** Not one of the same page in another column. */
+  private inOwnMenu(target: Element): boolean {
+    return target.closest('.actions') !== null && this.host.nativeElement.contains(target);
   }
 
   /** A click outside the "⋯" menu or Escape closes it. */
   @HostListener('document:click', ['$event'])
   protected onDocumentClick(event: Event): void {
-    if (this.menuOpen() && !(event.target as Element).closest('.actions')) { this.menuOpen.set(false); }
+    if (this.menuOpen() && !this.inOwnMenu(event.target as Element)) { this.menuOpen.set(false); }
   }
 
   @HostListener('document:keydown.escape')

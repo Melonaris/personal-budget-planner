@@ -1,5 +1,6 @@
+/* The widths are those of the column the page is in (TabHost), not of the window. */
 /* the scenario selector and its icon buttons have the width of the groups column, the year that of the side column */
-.toolbar { display: grid; gap: .5rem; grid-template-columns: 1fr; margin-bottom: 1rem; align-items: center; }
+.toolbar { display: grid; gap: .5rem; grid-template-columns: minmax(0, 1fr); margin-bottom: 1rem; align-items: center; }
 /* budget select, forecast month, then the buttons; on a phone the month and the buttons wrap to a second line */
 .picker { display: flex; flex-wrap: wrap; gap: .5rem; min-width: 0; align-items: flex-start; }
 .picker .select { flex: 1 1 12rem; min-width: 0; }
@@ -14,14 +15,14 @@
 .picker button.highlight[aria-pressed='false']:hover:not(:disabled) { background: #d9dee6; }
 .picker button.highlight[aria-pressed='true'] { background: var(--primary-soft); border-color: var(--primary); color: var(--primary-dark); }
 .tool svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-@media (min-width: 900px) {
+@container (min-width: 880px) {
   .toolbar { grid-template-columns: minmax(0, 1fr) 380px; column-gap: 1rem; }
 }
 
-.layout { display: grid; gap: 1rem; grid-template-columns: 1fr; align-items: start; }
-@media (min-width: 900px) {
+.layout { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@container (min-width: 880px) {
   .layout { grid-template-columns: minmax(0, 1fr) 380px; grid-template-areas: 'groups side'; }
-  .layout > aside { grid-area: side; position: sticky; top: 4.5rem; }
+  .layout > aside { grid-area: side; position: sticky; top: calc(var(--page-top, 6.8rem) + .75rem); }
   .layout > .groups { grid-area: groups; }
 }
 
@@ -53,7 +54,7 @@ table.kv tr.tax-loading td { text-align: left; padding: .2rem 0; }
 .item-main .name-line { display: flex; align-items: center; gap: .5rem; min-width: 0; }
 .pill-side { flex: none; }
 .pill-inline { display: none; }
-@media (max-width: 599px) {
+@container (max-width: 599px) {
   .pill-side { display: none; }
   .pill-inline { display: inline-flex; }
 }
