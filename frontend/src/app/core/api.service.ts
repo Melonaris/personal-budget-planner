@@ -6,6 +6,14 @@ import {
   ScenarioBody, ScenarioDetail, ShareTarget, ShareTargetBody, Target, TargetBody, TaxStatus, TaxPreview, TaxPreviewBody, PersonalSettings, Task, TaskOverview, EstvLocation, WealthView, DeductionBody, EmployerBody,
 } from './models';
 
+/**
+ * The headers of a request. `background`: the page asks by itself (a timer), not the user, so the SSO service must not
+ * count it as use of the session (X-Background); otherwise an open page would keep the login alive.
+ */
+function by(background: boolean): { headers: Record<string, string> } {
+  return { headers: background ? { 'X-Background': '1' } : {} };
+}
+
 /** One place for every backend call. */
 @Injectable({ providedIn: 'root' })
 export class ApiService {
@@ -13,7 +21,9 @@ export class ApiService {
 
   // scenarios
   scenarios(): Observable<Scenario[]> { return this.http.get<Scenario[]>('/api/scenarios'); }
-  scenario(id: number): Observable<ScenarioDetail> { return this.http.get<ScenarioDetail>(`/api/scenarios/${id}`); }
+  scenario(id: number, background = false): Observable<ScenarioDetail> {
+    return this.http.get<ScenarioDetail>(`/api/scenarios/${id}`, by(background));
+  }
   createScenario(name: string, copyFromId: number, settings: ScenarioBody, savingsHidden: boolean | null): Observable<{ id: number }> {
     return this.http.post<{ id: number }>('/api/scenarios', { name, copyFromId, settings, savingsHidden });
   }
@@ -24,10 +34,12 @@ export class ApiService {
   saveTargets(id: number, targets: TargetBody[]): Observable<Target[]> {
     return this.http.put<Target[]>(`/api/scenarios/${id}/savings-targets`, targets);
   }
-  calculation(id: number): Observable<Calculation> { return this.http.get<Calculation>(`/api/scenarios/${id}/calculation`); }
+  calculation(id: number, background = false): Observable<Calculation> {
+    return this.http.get<Calculation>(`/api/scenarios/${id}/calculation`, by(background));
+  }
   /** While the tax table is missing: the tax and everything calculated from it are null, the split is empty. */
-  calculationWithoutTax(id: number): Observable<Calculation> {
-    return this.http.get<Calculation>(`/api/scenarios/${id}/calculation/without-tax`);
+  calculationWithoutTax(id: number, background = false): Observable<Calculation> {
+    return this.http.get<Calculation>(`/api/scenarios/${id}/calculation/without-tax`, by(background));
   }
 
   // groups and items
@@ -138,14 +150,14 @@ export class ApiService {
     if (year !== null) { params = params.set('year', year); }
     return this.http.get<EstvLocation[]>('/api/municipalities/search', { params });
   }
-  taxStatus(scenarioId: number): Observable<TaxStatus> {
-    return this.http.get<TaxStatus>(`/api/scenarios/${scenarioId}/tax-status`);
+  taxStatus(scenarioId: number, background = false): Observable<TaxStatus> {
+    return this.http.get<TaxStatus>(`/api/scenarios/${scenarioId}/tax-status`, by(background));
   }
-  previewTaxTable(scenarioId: number, body: TaxPreviewBody): Observable<TaxPreview> {
-    return this.http.post<TaxPreview>(`/api/scenarios/${scenarioId}/tax-table/preview`, body);
+  previewTaxTable(scenarioId: number, body: TaxPreviewBody, background = false): Observable<TaxPreview> {
+    return this.http.post<TaxPreview>(`/api/scenarios/${scenarioId}/tax-table/preview`, body, by(background));
   }
-  previewTaxStatus(scenarioId: number, body: TaxPreviewBody): Observable<TaxStatus> {
-    return this.http.post<TaxStatus>(`/api/scenarios/${scenarioId}/tax-status/preview`, body);
+  previewTaxStatus(scenarioId: number, body: TaxPreviewBody, background = false): Observable<TaxStatus> {
+    return this.http.post<TaxStatus>(`/api/scenarios/${scenarioId}/tax-status/preview`, body, by(background));
   }
   retryTaxFetch(scenarioId: number): Observable<void> {
     return this.http.post<void>(`/api/scenarios/${scenarioId}/tax-status/retry`, {});
