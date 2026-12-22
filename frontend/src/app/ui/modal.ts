@@ -1,5 +1,8 @@
-import { Component, ElementRef, afterNextRender, input, output, viewChild } from '@angular/core';
+import { Component, ElementRef, afterNextRender, inject, input, output, viewChild } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NavigationStart, Router } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
+import { filter } from 'rxjs';
 
 /**
  * Modal dialog on top of the native <dialog> element (focus trap, Esc to close, backdrop for free).
@@ -31,6 +34,10 @@ export class Modal {
   private readonly dlg = viewChild.required<ElementRef<HTMLDialogElement>>('dlg');
 
   constructor() {
+    // a link in the dialog, or "back", shows another tab: the dialog must not stay open over it (or block it, hidden).
+    // The tabs only replace the URL when another column gets the focus, which opening this dialog can do itself.
+    const router = inject(Router);
+    router.events.pipe(filter((e) => e instanceof NavigationStart && !router.currentNavigation()?.extras.replaceUrl), takeUntilDestroyed()).subscribe(() => this.close());
     afterNextRender(() => this.dlg().nativeElement.showModal());
   }
 

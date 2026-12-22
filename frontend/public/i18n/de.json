@@ -17,6 +17,19 @@
     "openTasks": "{{count}} offene Aufgaben",
     "more": "Mehr"
   },
+  "tabs": {
+    "new": "Neuer Tab",
+    "close": "{{name}} schliessen",
+    "split": "Tab daneben öffnen",
+    "resize": "Breite der Spalten ändern",
+    "column": "Spalte {{n}}",
+    "loadFailed": "Diese Seite konnte nicht geladen werden. Bitte die App neu laden.",
+    "drop": {
+      "in": "Als Tab hier einfügen",
+      "left": "Links daneben öffnen",
+      "right": "Rechts daneben öffnen"
+    }
+  },
   "changelog": {
     "title": "Änderungen",
     "unavailable": "Die Liste der Änderungen ist nicht verfügbar."

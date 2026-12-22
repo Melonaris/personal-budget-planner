@@ -1,10 +1,11 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, HostListener, computed, inject, signal } from '@angular/core';
+import { Component, ElementRef, HostListener, computed, inject, signal } from '@angular/core';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Observable, firstValueFrom } from 'rxjs';
 import { ApiService, errorCode } from '../../core/api.service';
 import { ChfPipe, PctPipe } from '../../core/chf.pipe';
 import { CreditCurve, CreditView } from '../../core/models';
+import { TabContext } from '../../core/tab-context';
 import { monthText } from '../../core/month';
 import { monthIndex } from '../charts/chart-geometry';
 import { LineChart, LineSeries, VMark } from '../charts/line-chart';
@@ -108,7 +109,7 @@ const MONTH_FORMAT = new Intl.DateTimeFormat('de-CH', { month: 'long', year: 'nu
     section { margin-bottom: 1rem; }
     .head h1, h2 { margin: 0; }
     .columns { display: grid; gap: 1rem 2rem; align-items: center; }
-    @media (min-width: 800px) { .columns { grid-template-columns: 1fr 1fr; } }
+    @container (min-width: 780px) { .columns { grid-template-columns: 1fr 1fr; } }
     .fold { background: none; border: none; color: inherit; font: inherit; padding: 0; gap: .5rem; width: 100%; justify-content: flex-start; }
     .fold:hover:not(:disabled) { background: none; color: var(--primary-dark); }
     ul { list-style: none; margin: .5rem 0 0; padding: 0; }
@@ -124,6 +125,7 @@ const MONTH_FORMAT = new Intl.DateTimeFormat('de-CH', { month: 'long', year: 'nu
 })
 export class CreditsPage {
   private readonly api = inject(ApiService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly translate = inject(TranslateService);
 
   protected readonly monthText = monthText;
@@ -144,6 +146,7 @@ export class CreditsPage {
   protected readonly openMenu = signal<number | null>(null);
 
   constructor() {
+    inject(TabContext).onStale(() => this.run());
     void this.run();
   }
 
@@ -177,10 +180,15 @@ export class CreditsPage {
     }
   }
 
+  /** Not one of the same page in another column. */
+  private inOwnMenu(target: Element): boolean {
+    return target.closest('.actions') !== null && this.host.nativeElement.contains(target);
+  }
+
   /** A click outside the "⋯" menu or Escape closes it. */
   @HostListener('document:click', ['$event'])
   protected onDocumentClick(event: Event): void {
-    if (this.openMenu() !== null && !(event.target as Element).closest('.actions')) { this.openMenu.set(null); }
+    if (this.openMenu() !== null && !this.inOwnMenu(event.target as Element)) { this.openMenu.set(null); }
   }
 
   @HostListener('document:keydown.escape')

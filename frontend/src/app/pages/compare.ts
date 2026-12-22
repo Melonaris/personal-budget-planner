@@ -3,6 +3,7 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService, errorCode } from '../core/api.service';
 import { ChfPipe } from '../core/chf.pipe';
+import { TabContext } from '../core/tab-context';
 import { CalcResult, Scenario, ShareCheck } from '../core/models';
 
 /** savings: how the savings target stands (null without one). */
@@ -104,15 +105,17 @@ export class ComparePage {
   });
 
   constructor() {
+    inject(TabContext).onStale(() => this.init(this.selected()));
     void this.init();
   }
 
-  private async init(): Promise<void> {
+  /** keep: the budgets that were picked before the data was loaded again. */
+  private async init(keep?: number[]): Promise<void> {
     const list = await firstValueFrom(this.api.scenarios());
     this.scenarios.set(list);
     const base = list.find((s) => s.isBase);
     const other = list.find((s) => !s.isBase);
-    this.selected.set([base?.id, other?.id].filter((x): x is number => x !== undefined));
+    this.selected.set(keep?.filter((id) => list.some((s) => s.id === id)) ?? [base?.id, other?.id].filter((x): x is number => x !== undefined));
     await this.reload();
   }
 

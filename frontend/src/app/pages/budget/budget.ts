@@ -1,6 +1,6 @@
 import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList } from '@angular/cdk/drag-drop';
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, DestroyRef, HostListener, Injector, afterNextRender, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, HostListener, Injector, afterNextRender, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Observable, firstValueFrom } from 'rxjs';
@@ -17,6 +17,8 @@ import { CreditPicker } from './credit-picker';
 import { DatePicker } from '../../ui/date-picker';
 import { ItemDialog } from './item-dialog';
 import { OrderQueue, moveWithin } from '../../core/order';
+import { SELECTED_KEY, rememberScenario } from '../../core/selected-scenario';
+import { TabContext } from '../../core/tab-context';
 import { NoteIcon } from '../../ui/note-icon';
 import { ElementInjector } from '../../ui/element-injector';
 import { PositionDetail } from './position-detail';
@@ -29,7 +31,6 @@ import { TaxQueue } from './tax-queue';
 
 type NameAction = { kind: 'newGroup' } | { kind: 'renameGroup'; group: Group };
 
-const SELECTED_KEY = 'budget.selectedScenario';
 const TAX_POLL_MS = 3000;
 /** Stands for the Kredite group, which is not a stored group and so has no id. */
 const CREDITS_ID = 0;
@@ -43,8 +44,10 @@ const CREDITS_ID = 0;
 })
 export class BudgetPage {
   private readonly api = inject(ApiService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly translate = inject(TranslateService);
   private readonly injector = inject(Injector);
+  protected readonly tab = inject(TabContext);
   private readonly orders = new OrderQueue(() => this.loadSelected(), (e) => this.actionError.set(errorCode(e)));
 
   protected readonly warningParts = warningParts;
@@ -247,6 +250,13 @@ export class BudgetPage {
       this.taxRequest++;
       clearTimeout(this.taxTimer);
     });
+    effect(() => {
+      const id = this.selectedId();
+      if (id === null) { return; }
+      this.tab.setRef(id);
+      if (this.tab.focused()) { rememberScenario(id); }
+    });
+    this.tab.onStale(() => this.loadAll());
     void this.loadAll();
   }
 
@@ -257,7 +267,7 @@ export class BudgetPage {
     const list = await firstValueFrom(this.api.scenarios());
     this.scenarios.set(list);
     const stored = Number(localStorage.getItem(SELECTED_KEY));
-    const wanted = selectId ?? this.selectedId() ?? (stored || null);
+    const wanted = selectId ?? this.selectedId() ?? this.tab.ref() ?? (stored || null);
     const pick = list.find((s) => s.id === wanted) ?? list.find((s) => s.isBase) ?? list[0] ?? null;
     this.selectedId.set(pick?.id ?? null);
     if (pick) {
@@ -270,7 +280,6 @@ export class BudgetPage {
   protected async loadSelected(): Promise<void> {
     const id = this.selectedId();
     if (id === null) { return; }
-    localStorage.setItem(SELECTED_KEY, String(id));
     const [detail, calc] = await Promise.all([
       firstValueFrom(this.api.scenario(id)),
       firstValueFrom(this.api.calculation(id)).then(
@@ -281,6 +290,7 @@ export class BudgetPage {
     const partial = ['NO_TAX_TABLE', 'NO_MUNICIPALITY'].includes(calc.error ?? '')
       ? await firstValueFrom(this.api.calculationWithoutTax(id)).catch(() => null)
       : null;
+    if (this.selectedId() !== id) { return; } // another budget was picked meanwhile
     this.detail.set(detail);
     this.partial.set(partial);
     this.calc.set(calc.ok);
@@ -423,10 +433,15 @@ export class BudgetPage {
     this.openMenu.set(this.openMenu() === groupId ? null : groupId);
   }
 
+  /** Not one of the same page in another column. */
+  private inOwnMenu(target: Element): boolean {
+    return target.closest('.menu') !== null && this.host.nativeElement.contains(target);
+  }
+
   /** A click outside the "⋯" menu or Escape closes it. */
   @HostListener('document:click', ['$event'])
   protected onDocumentClick(event: Event): void {
-    if (this.openMenu() !== null && !(event.target as Element).closest('.menu')) {
+    if (this.openMenu() !== null && !this.inOwnMenu(event.target as Element)) {
       this.openMenu.set(null);
     }
   }
