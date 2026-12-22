@@ -2,6 +2,7 @@ import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
 import { Task } from '../core/models';
+import { TabContext } from '../core/tab-context';
 import { TaskService, taskLinks, taskParams } from '../core/tasks';
 
 /** "Aufgaben": things the app asks you to do (for example the year-end check on 31 December). */
@@ -55,6 +56,7 @@ export class TasksPage {
   protected readonly params = taskParams;
 
   constructor() {
+    inject(TabContext).onStale(() => this.tasks.refresh());
     void this.tasks.refresh();
   }
 

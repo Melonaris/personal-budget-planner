@@ -1,22 +1,25 @@
 import { NgComponentOutlet } from '@angular/common';
 import { Component, HostListener, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { filter } from 'rxjs';
 import { TranslatePipe } from '@ngx-translate/core';
 import { AuthService } from '../core/auth.service';
 import { TaskService } from '../core/tasks';
+import { Workspace } from '../core/workspace';
 import { AppFooter } from '../ui/app-footer';
 import { LOGO_RADIUS, LOGO_SYMBOL_TRANSFORM, WALLET_PATH } from '../ui/wallet';
 import { HEADER_EXTRAS } from '../sso/header-extras';
+import { WorkspaceView } from './workspace/workspace';
 
 /**
- * Frame around all pages: top bar on desktop, bottom tab bar on phones.
+ * Frame around all pages: top bar on desktop, bottom tab bar on phones; the pages are in tabs (WorkspaceView).
  * "Diagramme" and "Vergleich" are not in the menu for now (see future-feature.md); their routes still work.
  */
 @Component({
   selector: 'app-shell',
-  imports: [AppFooter, NgComponentOutlet, RouterOutlet, RouterLink, RouterLinkActive, TranslatePipe],
+  imports: [AppFooter, NgComponentOutlet, RouterLink, RouterLinkActive, TranslatePipe, WorkspaceView],
+  providers: [Workspace],
   template: `
     <header class="top">
       <a class="brand" routerLink="/budget">
@@ -50,7 +53,7 @@ import { HEADER_EXTRAS } from '../sso/header-extras';
         <button class="secondary" type="submit">{{ 'nav.logout' | translate }}</button>
       </form>
     </header>
-    <main><router-outlet /></main>
+    <main><app-workspace /></main>
     <app-footer />
     <nav class="tabbar" [attr.aria-label]="'nav.main' | translate">
       <a routerLink="/budget" routerLinkActive="active">{{ 'nav.budget' | translate }}</a>
@@ -84,7 +87,7 @@ import { HEADER_EXTRAS } from '../sso/header-extras';
     .top button { background: transparent; color: #fff; border-color: rgba(255, 255, 255, .7); }
     .top button:hover:not(:disabled) { background: var(--primary-dark); }
     .badge { display: inline-block; min-width: 1.3rem; margin-left: .35rem; padding: 0 .35rem; border-radius: 999px; background: #c0392b; color: #fff; font-size: .75rem; font-weight: 700; line-height: 1.3rem; text-align: center; }
-    main { flex: 1; width: 100%; max-width: 1120px; margin: 0 auto; padding: 1rem; }
+    main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
     .tabbar { display: none; }
     .more { position: relative; display: inline-flex; }
     .more-btn { min-height: var(--tap); padding: .3rem .8rem; font-size: 1.3rem; line-height: 1; border-radius: 8px; border: none; }
@@ -155,6 +158,8 @@ export class Shell {
   }
 
   constructor() {
+    // here and not only in its view: it must see the end of the navigation that shows this frame
+    inject(Workspace);
     // load once and again after every navigation, so a task that appeared at midnight shows up soon
     void this.tasks.refresh();
     inject(Router).events.pipe(filter((e) => e instanceof NavigationEnd), takeUntilDestroyed())

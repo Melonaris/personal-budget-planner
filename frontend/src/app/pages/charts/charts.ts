@@ -7,6 +7,7 @@ import {
   Calculation, CreditCurve, CreditView, Horizon, LedgerEntry, LedgerView, PILLAR_3A, SavingsChart, Scenario,
 } from '../../core/models';
 import { pickScenario, rememberScenario } from '../../core/selected-scenario';
+import { TabContext } from '../../core/tab-context';
 import { forecastStartX, historyX, monthIndex, monthKey } from './chart-geometry';
 import { EntryDialog } from './entry-dialog';
 import { LineChart, LineSeries, RefLine, VMark } from './line-chart';
@@ -242,7 +243,7 @@ const HORIZONS: Horizon[] = ['THIS_YEAR', 'NEXT_YEAR', 'FIVE_YEARS'];
     .projected th, .projected td { color: var(--muted); }
     .neg { color: var(--danger); }
     .chip.warn { background: var(--warn-soft); color: var(--warn); margin-left: .4rem; }
-    @media (max-width: 720px) { .bars li { grid-template-columns: 1fr auto; } .bars .track { grid-column: 1 / -1; grid-row: 2; } }
+    @container (max-width: 720px) { .bars li { grid-template-columns: 1fr auto; } .bars .track { grid-column: 1 / -1; grid-row: 2; } }
   `,
 })
 export class ChartsPage {
@@ -348,6 +349,7 @@ export class ChartsPage {
   protected readonly emergencyNow = computed(() => this.calc()?.emergencyBalance ?? 0);
 
   constructor() {
+    inject(TabContext).onStale(() => this.init());
     void this.init();
   }
 
@@ -356,7 +358,8 @@ export class ChartsPage {
   private async init(): Promise<void> {
     const list = await firstValueFrom(this.api.scenarios());
     this.scenarios.set(list);
-    this.selectedId.set(pickScenario(list)?.id ?? null);
+    // loaded again: the picked budget stays, if it still exists
+    this.selectedId.set((list.find((s) => s.id === this.selectedId()) ?? pickScenario(list))?.id ?? null);
     await this.loadAll();
   }
 

@@ -61,8 +61,8 @@
       @if (shown()?.result; as r) {
         <!-- false while the tax data is missing: everything that depends on it is pending -->
         @let full = result() !== null;
-        <section class="card" aria-labelledby="sum-h">
-          <h2 id="sum-h">{{ 'calc.monthly' | translate }}</h2>
+        <section class="card" [attr.aria-labelledby]="tab.uid('sum-h')">
+          <h2 [id]="tab.uid('sum-h')">{{ 'calc.monthly' | translate }}</h2>
           <table class="kv">
             <tbody>
               <tr class="strong"><th scope="row">{{ 'calc.gross' | translate }}</th><td>{{ r.grossMonthly | chf }}</td></tr>
@@ -88,8 +88,8 @@
                     @if (taxLoading()) { <span class="spinner" aria-hidden="true"></span> }
                     @if (full) {
                       <!-- hover or focus shows what the yearly tax consists of -->
-                      <span class="muted small tax-tip" tabindex="0" [attr.aria-describedby]="'tax-parts'">({{ r.taxYearly | chf }} / {{ 'calc.year' | translate }})
-                        <span class="tax-card" id="tax-parts" role="tooltip">
+                      <span class="muted small tax-tip" tabindex="0" [attr.aria-describedby]="tab.uid('tax-parts')">({{ r.taxYearly | chf }} / {{ 'calc.year' | translate }})
+                        <span class="tax-card" [id]="tab.uid('tax-parts')" role="tooltip">
                           <span class="line"><span>{{ 'calc.taxIncome' | translate }}</span><span>{{ r.taxYearly - (calc()?.wealthTaxYearly ?? 0) | chf }}</span></span>
                           <span class="line"><span>{{ 'calc.taxWealth' | translate }}</span><span>{{ calc()?.wealthTaxYearly ?? 0 | chf }}</span></span>
                           <span class="line total"><span>{{ 'calc.taxTotal' | translate }}</span><span>{{ r.taxYearly | chf }}</span></span>
@@ -154,8 +154,8 @@
 
         <!-- the Sparen card goes away together with the Sparen group (hidden in the scenario settings) -->
         @if (!savingsHidden()) {
-        <section class="card" aria-labelledby="sav-h">
-          <h2 id="sav-h" class="row sav-title">
+        <section class="card" [attr.aria-labelledby]="tab.uid('sav-h')">
+          <h2 [id]="tab.uid('sav-h')" class="row sav-title">
             <span>{{ 'savings.title' | translate }}</span>
             @if (savingsPill(); as p) {
               @if (p.tone === 'pending') {
