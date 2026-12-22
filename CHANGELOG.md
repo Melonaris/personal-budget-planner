@@ -5,6 +5,8 @@ New entries go under "Unreleased"; the release script gives them the version and
 
 ## [Unreleased]
 
+## [4.2.0] - 2026-12-22
+
 ### Added
 - Several pages can be open at once in tabs, for example two budgets, or a budget and a "Lohn". Each tab says what it shows ("Budget: Monatsbudget", "Lohn: Muster AG"); "+" opens another one.
 - Tabs can be shown side by side: drag a tab to the left or right side of the page, or use the button at the end of the tabs. Up to three columns fit next to each other. They are equally wide until you drag the border between them, and each one scrolls on its own.
